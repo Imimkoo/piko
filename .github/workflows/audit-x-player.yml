@@ -92,6 +92,68 @@ jobs:
           PY
           find decompiled -type f -name '*.java' | grep -Ei 'player|video|media|playback|stream|exoplayer' | head -n 300 > likely-player-files.txt || true
 
+      - name: Capture exact X player implementation
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import re, shutil, zipfile
+          root = Path("decompiled/sources")
+          bundle = Path("x-player-sources")
+          bundle.mkdir(exist_ok=True)
+          wanted = [
+              "com/x/media/playback",
+              "com/x/composer/videoclip",
+              "androidx/media3/exoplayer",
+              "androidx/media3/datasource",
+          ]
+          copied = []
+          for rel in wanted:
+              source = root / rel
+              if not source.exists():
+                  continue
+              for file in source.rglob("*.java"):
+                  dest = bundle / file.relative_to(root)
+                  dest.parent.mkdir(parents=True, exist_ok=True)
+                  shutil.copy2(file, dest)
+                  copied.append(file)
+          Path("player-package-index.txt").write_text(
+              "X 12.48.1-prod.01 player source inventory\\n" +
+              "\\n".join(f"{f.relative_to(root)} ({f.stat().st_size} bytes)" for f in sorted(copied)) +
+              f"\\n\\nTotal source files: {len(copied)}\\n"
+          )
+          rx = re.compile(r"buffer|load.?control|load.?policy|getBuffered|isLoading|preload|setMediaSource|setLoadControl|DefaultLoadControl", re.I)
+          callers = []
+          if root.exists():
+              for file in root.rglob("*.java"):
+                  try:
+                      lines = file.read_text(errors="ignore").splitlines()
+                  except Exception:
+                      continue
+                  joined = "\\n".join(lines)
+                  if "com.x.media.playback" not in joined and "androidx.media3.exoplayer.ExoPlayer" not in joined:
+                      continue
+                  hits = [i for i, line in enumerate(lines) if rx.search(line)]
+                  if hits:
+                      callers.append((file, lines, hits))
+          with Path("player-caller-hotspots.txt").open("w") as out:
+              out.write(f"Callers with playback + buffer/load terms: {len(callers)}\\n")
+              for file, lines, hits in callers:
+                  out.write(f"\\n===== {file.relative_to(root)} ({len(hits)} hits) =====\\n")
+                  selected = set()
+                  for i in hits[:50]:
+                      selected.update(range(max(0, i-3), min(len(lines), i+4)))
+                  for i in sorted(selected):
+                      out.write(f"{i+1}: {lines[i]}\\n")
+          with zipfile.ZipFile("x-player-sources.zip", "w", zipfile.ZIP_DEFLATED) as z:
+              for file in sorted(bundle.rglob("*.java")):
+                  z.write(file, file.relative_to(bundle))
+          print(Path("player-package-index.txt").read_text()[:20000])
+          print(Path("player-caller-hotspots.txt").read_text()[:25000])
+          PY
+
       - name: Upload audit results
         uses: actions/upload-artifact@v4
         with:
@@ -103,5 +165,8 @@ jobs:
             jadx.log
             player-audit.txt
             likely-player-files.txt
+            player-package-index.txt
+            player-caller-hotspots.txt
+            x-player-sources.zip
           if-no-files-found: warn
           retention-days: 14
