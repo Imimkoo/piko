@@ -42,7 +42,7 @@ public final class IbrahimBufferControl {
     private static final String STABILITY = "stability_ms";
 
     private static final Object STATE_LOCK = new Object();
-    private static final Map<Object, IbrahimBufferPolicy> POLICIES =
+    private static final Map<Object, BufferState> POLICIES =
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<ViewGroup, Boolean> ATTACHED_VIEWS =
             Collections.synchronizedMap(new WeakHashMap<>());
@@ -65,7 +65,8 @@ public final class IbrahimBufferControl {
             if (context == null) return false;
 
             Object playerIdentity = readField(loadingParameters, "a");
-            if (playerIdentity == null) playerIdentity = loadingParameters;
+            Object periodIdentity = readField(loadingParameters, "c");
+            if (playerIdentity == null) return false;
             long bufferedUs = readLongField(loadingParameters, "d");
             lastBufferedUs = Math.max(0L, bufferedUs);
 
@@ -77,12 +78,17 @@ public final class IbrahimBufferControl {
 
             final boolean throttled;
             synchronized (STATE_LOCK) {
-                IbrahimBufferPolicy policy = POLICIES.get(playerIdentity);
-                if (policy == null) {
-                    policy = new IbrahimBufferPolicy();
-                    POLICIES.put(playerIdentity, policy);
+                BufferState state = POLICIES.get(playerIdentity);
+                if (state == null) {
+                    state = new BufferState(periodIdentity);
+                    POLICIES.put(playerIdentity, state);
+                } else if (!samePeriod(state.periodIdentity, periodIdentity)) {
+                    // ExoPlayer reuses the analytics identity for the next media item. Never
+                    // carry a previous item's throttled state into a newly selected period.
+                    state.periodIdentity = periodIdentity;
+                    state.policy.reset();
                 }
-                throttled = policy.shouldThrottle(
+                throttled = state.policy.shouldThrottle(
                         bufferedUs,
                         enabled,
                         target,
@@ -261,8 +267,8 @@ public final class IbrahimBufferControl {
                                 .putInt(STABILITY, stabilitySeek.getProgress() * 250)
                                 .apply();
                         synchronized (STATE_LOCK) {
-                            for (IbrahimBufferPolicy policy : POLICIES.values()) {
-                                if (policy != null) policy.reset();
+                            for (BufferState state : POLICIES.values()) {
+                                if (state != null) state.policy.reset();
                             }
                         }
                         Toast.makeText(context, "تم حفظ إعدادات البفر", Toast.LENGTH_SHORT).show();
@@ -271,6 +277,19 @@ public final class IbrahimBufferControl {
             dialog.show();
         } catch (Throwable error) {
             Log.w(TAG, "Could not show Ibrahim buffer settings", error);
+        }
+    }
+
+    private static boolean samePeriod(Object left, Object right) {
+        return left == right || (left != null && left.equals(right));
+    }
+
+    private static final class BufferState {
+        Object periodIdentity;
+        final IbrahimBufferPolicy policy = new IbrahimBufferPolicy();
+
+        BufferState(Object periodIdentity) {
+            this.periodIdentity = periodIdentity;
         }
     }
 
