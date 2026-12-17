@@ -14,7 +14,6 @@ import app.crimera.patches.common.requireExactlyOne
 import app.crimera.patches.common.scopedMatchAllOrNull
 import app.crimera.patches.newx.misc.extension.newXExtensionPatch
 import app.crimera.patches.newx.utils.unsupportedOnMount
-import app.crimera.patches.settings.settingStrings
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.methodCall
 import app.morphe.patcher.extensions.InstructionExtensions.instructions
@@ -42,13 +41,13 @@ private val IBRAHIM_X_BUFFER_COMPATIBILITY =
     )
 
 /**
- * X 12.48.1's Timeline pool supplies this adapter as its LoadControl. Its b(v0) method delegates
- * to a per-player DefaultLoadControl; the Failover branch constructs DefaultLoadControl directly
- * and does not pass through this class.
+ * Both the standard timeline path and the vertical-video failover path call the same
+ * Media3 DefaultLoadControl implementation. Hooking this common method avoids relying on
+ * X's Timeline-only adapter, which the vertical swipe path bypasses.
  */
-private val TIMELINE_LOAD_CONTROL_FINGERPRINT =
+private val DEFAULT_LOAD_CONTROL_FINGERPRINT =
     Fingerprint(
-        definingClass = "Lcom/x/media/playback/exoplayerpool/g;",
+        definingClass = "Landroidx/media3/exoplayer/i;",
         name = "b",
         returnType = "Z",
         parameters = listOf(LOAD_PARAMETERS_DESCRIPTOR),
@@ -62,10 +61,7 @@ private val TIMELINE_LOAD_CONTROL_FINGERPRINT =
         ),
     )
 
-/**
- * The common inline PlayerView binding lambda used by the X media playback Compose component.
- * This callback receives the actual PlayerView instance in its sole Object argument.
- */
+/** Common inline PlayerView binding callback used by X's in-app video player. */
 private val PLAYER_VIEW_BINDING_FINGERPRINT =
     Fingerprint(
         definingClass = "Lcom/x/media/playback/v1;",
@@ -85,7 +81,7 @@ val newXIbrahimBufferControlPatch =
     patch(
         name = "NewX: Ibrahim in-player buffer control",
         description =
-            "Adds an Arabic Ibrahim control inside X's video player and applies target/resume/stability limits to Timeline pre-buffering.",
+            "Applies two-threshold forward-buffer control to the shared Media3 LoadControl path and shows live codec/buffer telemetry in every X PlayerView.",
     ) {
         unsupportedOnMount()
         compatibleWith(IBRAHIM_X_BUFFER_COMPATIBILITY)
@@ -94,20 +90,17 @@ val newXIbrahimBufferControlPatch =
         execute {
             val loadControlMatch =
                 requireExactlyOne(
-                    "NewX Timeline LoadControl shouldContinueLoading method",
-                    TIMELINE_LOAD_CONTROL_FINGERPRINT.scopedMatchAllOrNull().orEmpty(),
+                    "NewX shared Media3 DefaultLoadControl.shouldContinueLoading method",
+                    DEFAULT_LOAD_CONTROL_FINGERPRINT.scopedMatchAllOrNull().orEmpty(),
                 )
             val loadControlMethod = loadControlMatch.method
             val parameterRegister = loadControlMethod.p0Register + 1
             if (loadControlMethod.parameterTypes.map(CharSequence::toString) != listOf(LOAD_PARAMETERS_DESCRIPTOR)) {
                 throw PatchException(
-                    "Unexpected NewX Timeline LoadControl parameter layout: " +
-                        loadControlMethod.parameterTypes,
+                    "Unexpected DefaultLoadControl parameter layout: " + loadControlMethod.parameterTypes,
                 )
             }
 
-            // Early-return false only while the Ibrahim hysteresis policy is holding the Timeline
-            // loader. Otherwise the original per-player DefaultLoadControl runs unchanged.
             loadControlMethod.insertHook(
                 index = 0,
                 excludedRegisters = (loadControlMethod.p0Register until
@@ -147,11 +140,7 @@ val newXIbrahimBufferControlPatch =
                     val reference = instruction.getReference<MethodReference>()
                     if (reference?.definingClass == "Landroidx/media3/ui/PlayerView;" &&
                         reference.name == "setPlayer"
-                    ) {
-                        index
-                    } else {
-                        null
-                    }
+                    ) index else null
                 }
             if (setPlayerIndices.size != 2) {
                 throw PatchException(
@@ -160,8 +149,6 @@ val newXIbrahimBufferControlPatch =
                 )
             }
 
-            // Inject from the later callsite to the earlier one because both branches live in the
-            // same synthetic callback and each insertion shifts the following instruction indexes.
             setPlayerIndices.sortedDescending().forEach { index ->
                 if (playerViewMethod.parameterTypes.map(CharSequence::toString) != listOf(OBJECT_DESCRIPTOR)) {
                     throw PatchException(
