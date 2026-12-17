@@ -110,8 +110,8 @@ val newXIbrahimBufferControlPatch =
             // loader. Otherwise the original per-player DefaultLoadControl runs unchanged.
             loadControlMethod.insertHook(
                 index = 0,
-                excludedRegisters = loadControlMethod.p0Register until
-                    (loadControlMethod.p0Register + loadControlMethod.numberOfParameterRegisters),
+                excludedRegisters = (loadControlMethod.p0Register until
+                    (loadControlMethod.p0Register + loadControlMethod.numberOfParameterRegisters)).toList(),
                 relocateBranchTargets = false,
             ) {
                 val throttleRegister = scratchRegister(RegisterLimit.BYTE)
@@ -171,8 +171,8 @@ val newXIbrahimBufferControlPatch =
                 val viewRegister = playerViewMethod.p0Register + 1
                 playerViewMethod.insertHook(
                     index = index + 1,
-                    excludedRegisters = playerViewMethod.p0Register until
-                        (playerViewMethod.p0Register + playerViewMethod.numberOfParameterRegisters),
+                    excludedRegisters = (playerViewMethod.p0Register until
+                        (playerViewMethod.p0Register + playerViewMethod.numberOfParameterRegisters)).toList(),
                     relocateBranchTargets = false,
                 ) {
                     val viewCopy = scratchRegister(RegisterLimit.BYTE)
