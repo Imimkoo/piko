@@ -3,6 +3,7 @@ package app.morphe.extension.newx.misc;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -12,14 +13,16 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.CheckBox;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.util.Collections;
 import java.util.Map;
 import java.util.WeakHashMap;
@@ -27,36 +30,34 @@ import java.util.WeakHashMap;
 import app.morphe.extension.shared.Utils;
 
 /**
- * Ibrahim's Timeline-only pre-buffer control.
+ * Ibrahim's two-threshold video buffer control for both X Timeline and Failover players.
  *
- * <p>The bytecode hook is inserted into X's {@code com.x.media.playback.exoplayerpool.g.b(v0)}
- * method. That class is the app's Timeline LoadControl adapter; Failover players use a separate
- * DefaultLoadControl path and are not changed.</p>
+ * The in-player pill reports the active video codec and live buffered-ahead duration. Its
+ * miniature progress bar is refreshed from the actual ExoPlayer position every 350 ms.
  */
 public final class IbrahimBufferControl {
     private static final String TAG = "IbrahimBufferControl";
     private static final String PREFS = "ibrahim_x_buffer_control";
-    private static final String ENABLED = "enabled";
     private static final String TARGET = "target_seconds";
     private static final String RESUME = "resume_seconds";
-    private static final String STABILITY = "stability_ms";
 
     private static final Object STATE_LOCK = new Object();
     private static final Map<Object, BufferState> POLICIES =
             Collections.synchronizedMap(new WeakHashMap<>());
-    private static final Map<ViewGroup, Boolean> ATTACHED_VIEWS =
+    private static final Map<ViewGroup, PlayerViewState> PLAYER_VIEWS =
             Collections.synchronizedMap(new WeakHashMap<>());
 
     private static volatile Context appContext;
-    private static volatile long lastBufferedUs = -1L;
+    private static volatile long lastBufferedMs = -1L;
+    private static volatile String lastCodec = "—";
     private static volatile boolean lastThrottled;
 
     private IbrahimBufferControl() {
     }
 
     /**
-     * Called at the start of the Timeline LoadControl's shouldContinueLoading method.
-     * Returns true only when the policy requires X to pause additional media requests.
+     * Hooked at the entry of X's Timeline and Failover LoadControl adapters.
+     * The original native LoadControl continues unchanged until the target is reached.
      */
     public static boolean shouldThrottle(Object loadingParameters) {
         try {
@@ -67,14 +68,11 @@ public final class IbrahimBufferControl {
             Object playerIdentity = readField(loadingParameters, "a");
             Object periodIdentity = readField(loadingParameters, "c");
             if (playerIdentity == null) return false;
-            long bufferedUs = readLongField(loadingParameters, "d");
-            lastBufferedUs = Math.max(0L, bufferedUs);
 
+            long bufferedUs = readLongField(loadingParameters, "d");
             SharedPreferences preferences = preferences(context);
-            boolean enabled = preferences.getBoolean(ENABLED, true);
             int target = preferences.getInt(TARGET, 3);
             int resume = preferences.getInt(RESUME, 2);
-            int stability = preferences.getInt(STABILITY, 500);
 
             final boolean throttled;
             synchronized (STATE_LOCK) {
@@ -83,32 +81,44 @@ public final class IbrahimBufferControl {
                     state = new BufferState(periodIdentity);
                     POLICIES.put(playerIdentity, state);
                 } else if (!samePeriod(state.periodIdentity, periodIdentity)) {
-                    // ExoPlayer reuses the analytics identity for the next media item. Never
-                    // carry a previous item's throttled state into a newly selected period.
+                    // A pooled ExoPlayer can move to a different media period. Start that item
+                    // with a clean hysteresis state rather than inheriting the previous video.
                     state.periodIdentity = periodIdentity;
                     state.policy.reset();
                 }
-                throttled = state.policy.shouldThrottle(
-                        bufferedUs,
-                        enabled,
-                        target,
-                        resume,
-                        stability,
-                        SystemClock.elapsedRealtime());
+                throttled = state.policy.shouldThrottle(bufferedUs, target, resume);
             }
+            lastBufferedMs = Math.max(0L, bufferedUs / 1_000L);
             lastThrottled = throttled;
             return throttled;
         } catch (Throwable error) {
-            // A diagnostics/settings failure must never break X's native playback path.
-            Log.w(TAG, "Could not evaluate the Timeline buffer policy; using native LoadControl", error);
+            // Fail open: an extension/settings problem must never break X's native playback.
+            Log.w(TAG, "Could not evaluate Ibrahim buffer policy; using native LoadControl", error);
             return false;
         }
     }
 
     /**
-     * Called after X binds an ExoPlayer to its in-app PlayerView. The control is inserted into
-     * the PlayerView itself, so it is recycled together with the player rather than floating
-     * above the application window.
+     * X's vertical swipe path creates a stock DefaultLoadControl instead of its Timeline
+     * adapter. Replace that one Failover LoadControl with the same native X adapter used by
+     * Timeline. If construction fails, preserve and return X's original instance.
+     */
+    public static Object wrapFailoverLoadControl(Object mediaConfig, Object originalLoadControl) {
+        if (mediaConfig == null || originalLoadControl == null) return originalLoadControl;
+        try {
+            Class<?> adapterClass = Class.forName("com.x.media.playback.exoplayerpool.g");
+            Class<?> configClass = Class.forName("com.x.media.playback.fs.a");
+            Constructor<?> constructor = adapterClass.getConstructor(configClass);
+            return constructor.newInstance(mediaConfig);
+        } catch (Throwable error) {
+            Log.w(TAG, "Could not wrap X Failover LoadControl; keeping the native instance", error);
+            return originalLoadControl;
+        }
+    }
+
+    /**
+     * Called after X binds an ExoPlayer to its pooled Media3 PlayerView.
+     * The pill is a child of that PlayerView, not a window overlay.
      */
     public static void attachPlayerView(Object candidate) {
         if (!(candidate instanceof ViewGroup)) return;
@@ -119,49 +129,161 @@ public final class IbrahimBufferControl {
         Context applicationContext = context.getApplicationContext();
         appContext = applicationContext != null ? applicationContext : context;
 
-        synchronized (ATTACHED_VIEWS) {
-            if (ATTACHED_VIEWS.containsKey(playerView)) return;
-            ATTACHED_VIEWS.put(playerView, Boolean.TRUE);
+        PlayerViewState state;
+        synchronized (PLAYER_VIEWS) {
+            state = PLAYER_VIEWS.get(playerView);
+            if (state == null) {
+                try {
+                    state = createPlayerViewState(playerView, context);
+                    PLAYER_VIEWS.put(playerView, state);
+                } catch (Throwable error) {
+                    Log.w(TAG, "Could not attach Ibrahim's in-player status control", error);
+                    return;
+                }
+            }
+        }
+        state.refreshNow();
+        state.start();
+    }
+
+    private static PlayerViewState createPlayerViewState(ViewGroup playerView, Context context) {
+        LinearLayout pill = new LinearLayout(context);
+        pill.setOrientation(LinearLayout.HORIZONTAL);
+        pill.setGravity(Gravity.CENTER_VERTICAL);
+        pill.setPadding(dp(context, 10), dp(context, 5), dp(context, 9), dp(context, 5));
+        pill.setElevation(dp(context, 7));
+        pill.setContentDescription("إبراهيم — الترميز والبفر الفعلي");
+
+        GradientDrawable background = new GradientDrawable();
+        background.setColor(0xE6121D2B);
+        background.setCornerRadius(dp(context, 18));
+        background.setStroke(dp(context, 1), 0x8849DDF5);
+        pill.setBackground(background);
+
+        TextView status = new TextView(context);
+        status.setText("— · 0.0s");
+        status.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
+        status.setTextColor(Color.WHITE);
+        status.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        status.setSingleLine(true);
+        status.setGravity(Gravity.CENTER_VERTICAL);
+        status.setIncludeFontPadding(false);
+        pill.addView(status, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        ProgressBar progress = new ProgressBar(
+                context, null, android.R.attr.progressBarStyleHorizontal);
+        progress.setIndeterminate(false);
+        progress.setMax(3_000);
+        progress.setProgress(0);
+        progress.setProgressTintList(ColorStateList.valueOf(0xFF25D8F1));
+        progress.setProgressBackgroundTintList(ColorStateList.valueOf(0x665D7189));
+        LinearLayout.LayoutParams progressParams = new LinearLayout.LayoutParams(
+                dp(context, 42), dp(context, 3));
+        progressParams.leftMargin = dp(context, 8);
+        pill.addView(progress, progressParams);
+
+        pill.setOnClickListener(view -> showPanel(context));
+
+        if (playerView instanceof FrameLayout) {
+            FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    dp(context, 35),
+                    Gravity.TOP | Gravity.END);
+            params.topMargin = dp(context, 10);
+            params.setMarginEnd(dp(context, 10));
+            ((FrameLayout) playerView).addView(pill, params);
+        } else {
+            playerView.addView(pill, new ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, dp(context, 35)));
+        }
+        pill.bringToFront();
+
+        PlayerViewState state = new PlayerViewState(playerView, status, progress, pill);
+        playerView.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override public void onViewAttachedToWindow(View view) {
+                state.start();
+            }
+
+            @Override public void onViewDetachedFromWindow(View view) {
+                state.stop();
+            }
+        });
+        return state;
+    }
+
+    private static final class PlayerViewState implements Runnable {
+        final ViewGroup playerView;
+        final TextView status;
+        final ProgressBar progress;
+        final View button;
+        Object player;
+        boolean scheduled;
+
+        PlayerViewState(ViewGroup playerView, TextView status, ProgressBar progress, View button) {
+            this.playerView = playerView;
+            this.status = status;
+            this.progress = progress;
+            this.button = button;
         }
 
-        try {
-            TextView button = new TextView(context);
-            button.setText("إبراهيم");
-            button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-            button.setTextColor(Color.WHITE);
-            button.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-            button.setGravity(Gravity.CENTER);
-            button.setSingleLine(true);
-            button.setPadding(dp(context, 11), 0, dp(context, 11), 0);
-            button.setMinHeight(dp(context, 32));
-            button.setElevation(dp(context, 7));
-            GradientDrawable background = new GradientDrawable();
-            background.setColor(0xE619202B);
-            background.setCornerRadius(dp(context, 18));
-            background.setStroke(dp(context, 1), 0x66FFFFFF);
-            button.setBackground(background);
-            button.setContentDescription("إعدادات التحكم في البفر من إبراهيم");
-            button.setOnClickListener(view -> showPanel(context));
+        void start() {
+            if (scheduled || !playerView.isAttachedToWindow()) return;
+            scheduled = true;
+            playerView.post(this);
+        }
 
-            if (playerView instanceof FrameLayout) {
-                FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                        dp(context, 34),
-                        Gravity.TOP | Gravity.END);
-                params.topMargin = dp(context, 10);
-                params.setMarginEnd(dp(context, 10));
-                ((FrameLayout) playerView).addView(button, params);
-            } else {
-                playerView.addView(button, new ViewGroup.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                        dp(context, 34)));
+        void stop() {
+            scheduled = false;
+            playerView.removeCallbacks(this);
+        }
+
+        void refreshNow() {
+            update();
+        }
+
+        @Override public void run() {
+            if (!scheduled || !playerView.isAttachedToWindow()) {
+                scheduled = false;
+                return;
             }
-            button.bringToFront();
-        } catch (Throwable error) {
-            synchronized (ATTACHED_VIEWS) {
-                ATTACHED_VIEWS.remove(playerView);
+            update();
+            playerView.postDelayed(this, 350L);
+        }
+
+        private void update() {
+            try {
+                Object boundPlayer = invokeNoArgs(playerView, "getPlayer");
+                if (boundPlayer != player) player = boundPlayer;
+                if (player == null) {
+                    status.setText("— · 0.0s");
+                    progress.setProgress(0);
+                    button.setContentDescription("لا يوجد فيديو نشط");
+                    return;
+                }
+
+                long currentMs = invokeLong(player, "getCurrentPosition", 0L);
+                long bufferedMs = invokeLong(player, "getBufferedPosition", currentMs);
+                long aheadMs = Math.max(0L, bufferedMs - currentMs);
+                String codec = videoCodec(player);
+                int target = getTargetSeconds();
+                int max = Math.max(1, target * 1_000);
+
+                status.setText(codec + " · " + String.format(
+                        java.util.Locale.US, "%.1fs", aheadMs / 1_000.0));
+                progress.setMax(max);
+                progress.setProgress((int) Math.min(max, aheadMs));
+                button.setContentDescription(
+                        "الترميز " + codec + "، البفر الفعلي " +
+                        String.format(java.util.Locale.US, "%.1f", aheadMs / 1_000.0) +
+                        " ثانية. اضغط للتحكم في البفر.");
+                lastBufferedMs = aheadMs;
+                lastCodec = codec;
+            } catch (Throwable error) {
+                Log.d(TAG, "Could not refresh live player status", error);
+                status.setText("— · —");
+                progress.setProgress(0);
             }
-            Log.w(TAG, "Could not attach Ibrahim's in-player control", error);
         }
     }
 
@@ -174,79 +296,55 @@ public final class IbrahimBufferControl {
             content.setPadding(horizontal, dp(context, 8), horizontal, dp(context, 8));
 
             TextView description = label(context,
-                    "تحكم فعلي في التحميل المسبق لفيديوهات الخط الزمني. لا يغيّر الترميز أو الصوت.",
+                    "تتحكم هذه القيم في فيديوهات المنشورات والتقليب العمودي.",
                     13, 0xFFB8C1CE, false);
             content.addView(description);
 
-            CheckBox enabled = new CheckBox(context);
-            enabled.setText("تفعيل التحكم في التحميل المسبق");
-            enabled.setTextColor(Color.WHITE);
-            enabled.setTextSize(14);
-            enabled.setChecked(preferences.getBoolean(ENABLED, true));
-            content.addView(enabled);
-
-            int savedTarget = Math.max(0, Math.min(120, preferences.getInt(TARGET, 3)));
-            int savedResume = Math.max(0, Math.min(60, preferences.getInt(RESUME, 2)));
-            int savedStability = Math.max(0, Math.min(20, preferences.getInt(STABILITY, 500) / 250));
+            int targetValue = Math.max(1, Math.min(60, preferences.getInt(TARGET, 3)));
+            int resumeValue = Math.max(0, Math.min(targetValue - 1,
+                    preferences.getInt(RESUME, 2)));
 
             TextView targetLabel = label(context, "", 14, Color.WHITE, true);
             SeekBar targetSeek = new SeekBar(context);
-            targetSeek.setMax(120);
-            targetSeek.setProgress(savedTarget);
+            targetSeek.setMax(60);
+            targetSeek.setProgress(targetValue);
             content.addView(targetLabel);
             content.addView(targetSeek);
 
             TextView resumeLabel = label(context, "", 14, Color.WHITE, false);
             SeekBar resumeSeek = new SeekBar(context);
-            resumeSeek.setMax(60);
-            resumeSeek.setProgress(savedResume);
+            resumeSeek.setMax(Math.max(0, targetValue - 1));
+            resumeSeek.setProgress(resumeValue);
             LinearLayout.LayoutParams resumeParams = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            resumeParams.topMargin = dp(context, 10);
+            resumeParams.topMargin = dp(context, 12);
             content.addView(resumeLabel, resumeParams);
             content.addView(resumeSeek);
 
-            TextView stabilityLabel = label(context, "", 14, Color.WHITE, false);
-            SeekBar stabilitySeek = new SeekBar(context);
-            stabilitySeek.setMax(20);
-            stabilitySeek.setProgress(savedStability);
-            LinearLayout.LayoutParams stabilityParams = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            stabilityParams.topMargin = dp(context, 10);
-            content.addView(stabilityLabel, stabilityParams);
-            content.addView(stabilitySeek);
-
-            TextView currentStatus = label(context, currentStatusText(context), 12, 0xFFB8C1CE, false);
+            TextView status = label(context, currentStatusText(), 12, 0xFFB8C1CE, false);
             LinearLayout.LayoutParams statusParams = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            statusParams.topMargin = dp(context, 14);
-            content.addView(currentStatus, statusParams);
+            statusParams.topMargin = dp(context, 12);
+            content.addView(status, statusParams);
 
             Runnable updateLabels = () -> {
-                int target = targetSeek.getProgress();
-                targetLabel.setText("الحد الأقصى للبفر: " +
-                        (target == 0 ? "غير محدود" : target + " ثانية"));
-                int resume = resumeSeek.getProgress();
+                int target = Math.max(1, targetSeek.getProgress());
+                int resume = Math.min(resumeSeek.getProgress(), target - 1);
+                targetLabel.setText("البفر الأمامي: " + target + " ثانية");
                 resumeLabel.setText("استئناف التحميل عند: " + resume + " ثانية");
-                stabilityLabel.setText("فترة الثبات قبل الاستئناف: " +
-                        String.format(java.util.Locale.US, "%.2f", stabilitySeek.getProgress() * 0.25f)
-                        + " ثانية");
             };
             targetSeek.setOnSeekBarChangeListener(new SimpleSeekListener() {
-                @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
-                    if (progress > 0 && resumeSeek.getProgress() >= progress) {
-                        resumeSeek.setProgress(Math.max(0, progress - 1));
+                @Override public void onProgressChanged(SeekBar seekBar, int progressValue, boolean fromUser) {
+                    int target = Math.max(1, progressValue);
+                    resumeSeek.setMax(Math.max(0, target - 1));
+                    if (resumeSeek.getProgress() >= target) {
+                        resumeSeek.setProgress(Math.max(0, target - 1));
                     }
                     updateLabels.run();
                 }
             });
             resumeSeek.setOnSeekBarChangeListener(new SimpleSeekListener() {
-                @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
-                    updateLabels.run();
-                }
-            });
-            stabilitySeek.setOnSeekBarChangeListener(new SimpleSeekListener() {
-                @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                @Override public void onProgressChanged(SeekBar seekBar, int progressValue, boolean fromUser) {
                     updateLabels.run();
                 }
             });
@@ -257,18 +355,20 @@ public final class IbrahimBufferControl {
                     .setView(content)
                     .setNegativeButton("إغلاق", null)
                     .setPositiveButton("حفظ", (which, buttonIndex) -> {
-                        int target = targetSeek.getProgress();
-                        int resume = resumeSeek.getProgress();
-                        if (target > 0) resume = Math.min(resume, target - 1);
+                        int target = Math.max(1, targetSeek.getProgress());
+                        int resume = Math.min(resumeSeek.getProgress(), target - 1);
                         preferences.edit()
-                                .putBoolean(ENABLED, enabled.isChecked())
                                 .putInt(TARGET, target)
                                 .putInt(RESUME, resume)
-                                .putInt(STABILITY, stabilitySeek.getProgress() * 250)
                                 .apply();
                         synchronized (STATE_LOCK) {
                             for (BufferState state : POLICIES.values()) {
                                 if (state != null) state.policy.reset();
+                            }
+                        }
+                        synchronized (PLAYER_VIEWS) {
+                            for (PlayerViewState state : PLAYER_VIEWS.values()) {
+                                if (state != null) state.refreshNow();
                             }
                         }
                         Toast.makeText(context, "تم حفظ إعدادات البفر", Toast.LENGTH_SHORT).show();
@@ -277,6 +377,87 @@ public final class IbrahimBufferControl {
             dialog.show();
         } catch (Throwable error) {
             Log.w(TAG, "Could not show Ibrahim buffer settings", error);
+        }
+    }
+
+    private static String currentStatusText() {
+        if (lastBufferedMs < 0L) return "لا توجد قراءة من مشغل الفيديو حتى الآن";
+        return "القراءة الحالية: " + lastCodec + " · " +
+                String.format(java.util.Locale.US, "%.1f", lastBufferedMs / 1_000.0) +
+                " ثانية" + (lastThrottled ? " · التحميل متوقف عند الحد" : " · التحميل متاح");
+    }
+
+    private static String videoCodec(Object player) {
+        try {
+            Object tracks = invokeNoArgs(player, "getCurrentTracks");
+            Object groups = invokeNoArgs(tracks, "getGroups");
+            if (!(groups instanceof Iterable)) return "—";
+            for (Object group : (Iterable<?>) groups) {
+                Object type = invokeNoArgs(group, "getType");
+                if (!(type instanceof Number) || ((Number) type).intValue() != 2) continue;
+                Object lengthValue = invokeNoArgs(group, "length");
+                if (!(lengthValue instanceof Number)) {
+                    lengthValue = invokeNoArgs(group, "getLength");
+                }
+                int length = lengthValue instanceof Number ? ((Number) lengthValue).intValue() : 0;
+                for (int i = 0; i < length; i++) {
+                    Object selected = invoke(group, "isTrackSelected", new Class<?>[]{int.class}, i);
+                    if (!(selected instanceof Boolean) || !((Boolean) selected)) continue;
+                    Object format = invoke(group, "getTrackFormat", new Class<?>[]{int.class}, i);
+                    String codecs = stringField(format, "codecs");
+                    String mime = stringField(format, "sampleMimeType");
+                    String identifier = (codecs + " " + mime).toLowerCase(java.util.Locale.ROOT);
+                    if (identifier.contains("av01") || identifier.contains("video/av01")) return "AV1";
+                    if (identifier.contains("avc") || identifier.contains("video/avc")) return "H.264";
+                    if (identifier.contains("hev") || identifier.contains("hvc") || identifier.contains("video/hevc")) return "HEVC";
+                    if (identifier.contains("vp09") || identifier.contains("vp9")) return "VP9";
+                    if (identifier.contains("dolby")) return "Dolby";
+                    if (!codecs.isEmpty()) return codecs.toUpperCase(java.util.Locale.ROOT);
+                    if (!mime.isEmpty()) return mime.replace("video/", "").toUpperCase(java.util.Locale.ROOT);
+                }
+            }
+        } catch (Throwable ignored) {
+            // Fall through to the format's native MIME identifier when possible.
+        }
+        return "—";
+    }
+
+    private static String stringField(Object target, String name) {
+        try {
+            Object value = readField(target, name);
+            return value == null ? "" : String.valueOf(value);
+        } catch (Throwable ignored) {
+            return "";
+        }
+    }
+
+    private static Object invokeNoArgs(Object target, String name) throws Exception {
+        return invoke(target, name, new Class<?>[0]);
+    }
+
+    private static Object invoke(Object target, String name, Class<?>[] parameterTypes, Object... args)
+            throws Exception {
+        if (target == null) return null;
+        Class<?> type = target.getClass();
+        while (type != null) {
+            try {
+                Method method = type.getDeclaredMethod(name, parameterTypes);
+                method.setAccessible(true);
+                return method.invoke(target, args);
+            } catch (NoSuchMethodException ignored) {
+                type = type.getSuperclass();
+            }
+        }
+        Method method = target.getClass().getMethod(name, parameterTypes);
+        return method.invoke(target, args);
+    }
+
+    private static long invokeLong(Object target, String name, long fallback) {
+        try {
+            Object value = invokeNoArgs(target, name);
+            return value instanceof Number ? ((Number) value).longValue() : fallback;
+        } catch (Throwable ignored) {
+            return fallback;
         }
     }
 
@@ -291,12 +472,6 @@ public final class IbrahimBufferControl {
         BufferState(Object periodIdentity) {
             this.periodIdentity = periodIdentity;
         }
-    }
-
-    private static String currentStatusText(Context context) {
-        if (lastBufferedUs < 0L) return "حالة البفر: لم تصل قراءة من المشغل بعد";
-        return "آخر قراءة للبفر: " + String.format(java.util.Locale.US, "%.2f", lastBufferedUs / 1_000_000.0)
-                + " ثانية | " + (lastThrottled ? "التحميل متوقف عند الحد" : "التحميل مسموح");
     }
 
     private static TextView label(Context context, String value, float size, int color, boolean bold) {
@@ -348,6 +523,12 @@ public final class IbrahimBufferControl {
             }
         }
         throw new NoSuchFieldException(name);
+    }
+
+    private static int getTargetSeconds() {
+        Context context = getContext();
+        return context == null ? 3 : Math.max(1, Math.min(60,
+                preferences(context).getInt(TARGET, 3)));
     }
 
     private static int dp(Context context, float value) {
