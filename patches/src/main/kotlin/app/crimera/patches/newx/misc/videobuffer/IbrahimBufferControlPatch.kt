@@ -19,6 +19,9 @@ import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.methodCall
 import app.morphe.patcher.extensions.InstructionExtensions.instructions
 import app.morphe.patcher.util.getReference
+import com.android.tools.smali.dexlib2.Opcode
+import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
+import com.android.tools.smali.dexlib2.iface.reference.FieldReference
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 import app.morphe.patcher.patch.ApkFileType
 import app.morphe.patcher.patch.AppTarget
@@ -30,6 +33,8 @@ import app.morphe.patcher.util.p0Register
 
 private const val OBJECT_DESCRIPTOR = "Ljava/lang/Object;"
 private const val LOAD_PARAMETERS_DESCRIPTOR = "Landroidx/media3/exoplayer/v0;"
+private const val MEDIA_CONFIG_DESCRIPTOR = "Lcom/x/media/playback/fs/a;"
+private const val DEFAULT_LOAD_CONTROL_DESCRIPTOR = "Landroidx/media3/exoplayer/w0;"
 private const val BUFFER_CONTROL_DESCRIPTOR = "Lapp/morphe/extension/newx/misc/IbrahimBufferControl;"
 
 private val IBRAHIM_X_BUFFER_COMPATIBILITY =
@@ -63,6 +68,28 @@ private val TIMELINE_LOAD_CONTROL_FINGERPRINT =
     )
 
 /**
+ * Failover's player factory builds a stock DefaultLoadControl (10 seconds on the swipe-feed
+ * path). Replace only that result with X's own per-player LoadControl adapter. The adapter
+ * preserves X's existing size/bandwidth policy and exposes the same shouldContinueLoading hook
+ * already used by Timeline.
+ */
+private val FAILOVER_LOAD_CONTROL_BUILD_FINGERPRINT =
+    Fingerprint(
+        definingClass = "Lcom/x/media/playback/exoplayerpool/e;",
+        name = "j",
+        returnType = "Landroidx/media3/exoplayer/j0;",
+        parameters = emptyList(),
+        filters = listOf(
+            methodCall(
+                definingClass = "Landroidx/media3/exoplayer/f;",
+                name = "a",
+                parameters = emptyList(),
+                returnType = DEFAULT_LOAD_CONTROL_DESCRIPTOR,
+            ),
+        ),
+    )
+
+/**
  * The common inline PlayerView binding lambda used by the X media playback Compose component.
  * This callback receives the actual PlayerView instance in its sole Object argument.
  */
@@ -85,7 +112,7 @@ val newXIbrahimBufferControlPatch =
     patch(
         name = "NewX: Ibrahim in-player buffer control",
         description =
-            "Adds an Arabic Ibrahim control inside X's video player and applies target/resume/stability limits to Timeline pre-buffering.",
+            "Adds a live codec/buffer pill and applies the same two-threshold pre-buffer policy to Timeline and vertical-swipe Failover playback.",
     ) {
         unsupportedOnMount()
         compatibleWith(IBRAHIM_X_BUFFER_COMPATIBILITY)
@@ -124,6 +151,75 @@ val newXIbrahimBufferControlPatch =
                 ifEqz(throttleRegister, Target.Original)
                 constInt(throttleRegister, 0)
                 returnValue(throttleRegister)
+            }
+
+
+            // X uses a different LoadControl when a video is opened in the vertical swipe feed.
+            // In 12.48.1 that Failover branch builds the stock 10-second DefaultLoadControl.
+            // Wrap only that builder result in the same X adapter used by Timeline.
+            val failoverMatch =
+                requireExactlyOne(
+                    "NewX Failover LoadControl builder",
+                    FAILOVER_LOAD_CONTROL_BUILD_FINGERPRINT.scopedMatchAllOrNull().orEmpty(),
+                )
+            val failoverMethod = failoverMatch.method
+            val builderCall =
+                requireExactlyOne(
+                    "NewX Failover DefaultLoadControl build call",
+                    failoverMatch.instructionMatches,
+                )
+            val builderIndex = builderCall.index
+            val resultInstruction = failoverMethod.instructions.getOrNull(builderIndex + 1)
+            if (resultInstruction?.opcode != Opcode.MOVE_RESULT_OBJECT) {
+                throw PatchException(
+                    "NewX Failover LoadControl build call no longer has an object result: $failoverMethod",
+                )
+            }
+            val loadControlRegister =
+                (resultInstruction as? OneRegisterInstruction)?.registerA
+                    ?: throw PatchException("NewX Failover LoadControl result has no destination register")
+
+            val configField =
+                requireExactlyOne(
+                    "NewX Failover media configuration field",
+                    failoverMethod.instructions.mapIndexedNotNull { index, instruction ->
+                        if (instruction.opcode == Opcode.IGET_OBJECT &&
+                            instruction.getReference<FieldReference>()?.toString() ==
+                                "Lcom/x/media/playback/exoplayerpool/c;->f:$MEDIA_CONFIG_DESCRIPTOR"
+                        ) {
+                            (instruction as? OneRegisterInstruction)?.registerA?.let { index to it }
+                        } else {
+                            null
+                        }
+                    },
+                )
+            if (configField.first >= builderIndex) {
+                throw PatchException(
+                    "NewX Failover media configuration is not loaded before DefaultLoadControl construction: $failoverMethod",
+                )
+            }
+
+            failoverMethod.insertHook(
+                index = builderIndex + 2,
+                excludedRegisters = (failoverMethod.p0Register until
+                    (failoverMethod.p0Register + failoverMethod.numberOfParameterRegisters)).toList() +
+                    loadControlRegister + configField.second,
+                relocateBranchTargets = false,
+            ) {
+                val configScratch = scratchRegister(RegisterLimit.FOUR_BIT)
+                val loadControlScratch = scratchRegister(RegisterLimit.FOUR_BIT)
+                move(configScratch, configField.second, MEDIA_CONFIG_DESCRIPTOR)
+                move(loadControlScratch, loadControlRegister, DEFAULT_LOAD_CONTROL_DESCRIPTOR)
+                invokeStatic(
+                    methodReference(
+                        "$BUFFER_CONTROL_DESCRIPTOR->wrapFailoverLoadControl(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;",
+                    ),
+                    configScratch,
+                    loadControlScratch,
+                )
+                moveResult(loadControlScratch, OBJECT_DESCRIPTOR)
+                checkCast(loadControlScratch, DEFAULT_LOAD_CONTROL_DESCRIPTOR)
+                move(loadControlRegister, loadControlScratch, DEFAULT_LOAD_CONTROL_DESCRIPTOR)
             }
 
             val playerViewMethods =
