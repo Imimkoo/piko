@@ -24,6 +24,8 @@ import app.morphe.patcher.patch.AppTarget
 import app.morphe.patcher.patch.Compatibility
 import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.patch
+import app.morphe.patcher.patch.resourceFile
+import app.morphe.patcher.patch.resourceXml
 import app.morphe.patcher.util.numberOfParameterRegisters
 import app.morphe.patcher.util.p0Register
 
@@ -51,14 +53,6 @@ private val DEFAULT_LOAD_CONTROL_FINGERPRINT =
         name = "b",
         returnType = "Z",
         parameters = listOf(LOAD_PARAMETERS_DESCRIPTOR),
-        filters = listOf(
-            methodCall(
-                definingClass = "Landroidx/media3/exoplayer/i;",
-                name = "b",
-                parameters = listOf(LOAD_PARAMETERS_DESCRIPTOR),
-                returnType = "Z",
-            ),
-        ),
     )
 
 /** Common inline PlayerView binding callback used by X's in-app video player. */
@@ -169,6 +163,46 @@ val newXIbrahimBufferControlPatch =
                         viewCopy,
                     )
                 }
+            }
+        }
+    }
+
+
+/**
+ * Gives the cloned build an Ibrahim launcher mark instead of retaining the upstream Piko/X icon.
+ * The clone patch separately supplies the package name and the visible app label.
+ */
+@Suppress("unused")
+val newXIbrahimIdentityPatch =
+    patch(
+        name = "NewX: Ibrahim identity",
+        description = "Replaces the launcher icon with Ibrahim's own monogram.",
+    ) {
+        unsupportedOnMount()
+        compatibleWith(IBRAHIM_X_BUFFER_COMPATIBILITY)
+        dependsOn(newXExtensionPatch)
+
+        execute {
+            resourceFile("res/drawable/ibrahim_launcher.xml", copy = false).writeText(
+                """
+                <?xml version="1.0" encoding="utf-8"?>
+                <vector xmlns:android="http://schemas.android.com/apk/res/android"
+                    android:width="108dp"
+                    android:height="108dp"
+                    android:viewportWidth="108"
+                    android:viewportHeight="108">
+                    <path android:fillColor="#FF101B2B" android:pathData="M0,0h108v108h-108z" />
+                    <path android:fillColor="#FF38D6C2"
+                        android:pathData="M24,28h60v12h-60z M24,72h60v12h-60z M48,40h12v32h-12z" />
+                    <path android:fillColor="#FFFFFFFF"
+                        android:pathData="M51,15h6v7h-6z" />
+                </vector>
+                """.trimIndent(),
+            )
+            resourceXml("AndroidManifest.xml").use { document ->
+                val application = document.root.elements("application").first()
+                application.setAttribute("android:icon", "@drawable/ibrahim_launcher")
+                application.setAttribute("android:roundIcon", "@drawable/ibrahim_launcher")
             }
         }
     }
