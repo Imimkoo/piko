@@ -7,48 +7,40 @@ import static org.junit.Assert.assertTrue;
 
 public final class IbrahimBufferPolicyTest {
     @Test
-    public void startsThrottlingAtTargetAndResumesAfterStableLowWaterMark() {
+    public void stopsAtForwardBufferTargetAndResumesAtLowerThreshold() {
         IbrahimBufferPolicy policy = new IbrahimBufferPolicy();
 
-        assertFalse(policy.shouldThrottle(2_900_000L, true, 3, 2, 500, 0L));
-        assertTrue(policy.shouldThrottle(3_000_000L, true, 3, 2, 500, 100L));
-
-        // Being above the resume threshold must keep loading paused.
-        assertTrue(policy.shouldThrottle(2_100_000L, true, 3, 2, 500, 200L));
-
-        // Crossing the low-water mark starts, but does not complete, the stability window.
-        assertTrue(policy.shouldThrottle(1_900_000L, true, 3, 2, 500, 300L));
-        assertTrue(policy.shouldThrottle(1_900_000L, true, 3, 2, 500, 799L));
-        assertFalse(policy.shouldThrottle(1_900_000L, true, 3, 2, 500, 800L));
+        assertFalse(policy.shouldThrottle(2_900_000L, 3, 2));
+        assertTrue(policy.shouldThrottle(3_000_000L, 3, 2));
+        assertTrue(policy.shouldThrottle(2_100_000L, 3, 2));
+        assertFalse(policy.shouldThrottle(2_000_000L, 3, 2));
+        assertFalse(policy.shouldThrottle(2_500_000L, 3, 2));
+        assertTrue(policy.shouldThrottle(3_000_000L, 3, 2));
     }
 
     @Test
-    public void risingAboveResumeResetsTheStabilityWindow() {
+    public void targetOfZeroRestoresNativeLoadControl() {
         IbrahimBufferPolicy policy = new IbrahimBufferPolicy();
 
-        assertTrue(policy.shouldThrottle(3_000_000L, true, 3, 2, 500, 0L));
-        assertTrue(policy.shouldThrottle(1_900_000L, true, 3, 2, 500, 100L));
-        assertTrue(policy.shouldThrottle(2_100_000L, true, 3, 2, 500, 400L));
-        assertTrue(policy.shouldThrottle(1_900_000L, true, 3, 2, 500, 600L));
-        assertTrue(policy.shouldThrottle(1_900_000L, true, 3, 2, 500, 1_099L));
-        assertFalse(policy.shouldThrottle(1_900_000L, true, 3, 2, 500, 1_100L));
+        assertTrue(policy.shouldThrottle(3_000_000L, 3, 2));
+        assertFalse(policy.shouldThrottle(10_000_000L, 0, 0));
+        assertFalse(policy.shouldThrottle(1_000_000L, 3, 2));
     }
 
     @Test
-    public void disablingOrRemovingTargetRestoresNativeBehavior() {
+    public void resumeThresholdCannotExceedTarget() {
         IbrahimBufferPolicy policy = new IbrahimBufferPolicy();
 
-        assertTrue(policy.shouldThrottle(3_000_000L, true, 3, 2, 500, 0L));
-        assertFalse(policy.shouldThrottle(3_000_000L, false, 3, 2, 500, 100L));
-        assertFalse(policy.shouldThrottle(30_000_000L, true, 0, 0, 500, 200L));
-        assertFalse(policy.shouldThrottle(1_000_000L, true, 3, 2, 500, 300L));
+        assertTrue(policy.shouldThrottle(5_000_000L, 5, 40));
+        assertFalse(policy.shouldThrottle(4_000_000L, 5, 40));
     }
 
     @Test
-    public void zeroStabilityResumesImmediatelyAtResumeThreshold() {
+    public void eachPlayerPolicyCanBeResetWhenMediaChanges() {
         IbrahimBufferPolicy policy = new IbrahimBufferPolicy();
 
-        assertTrue(policy.shouldThrottle(3_000_000L, true, 3, 2, 0, 0L));
-        assertFalse(policy.shouldThrottle(2_000_000L, true, 3, 2, 0, 10L));
+        assertTrue(policy.shouldThrottle(3_000_000L, 3, 2));
+        policy.reset();
+        assertFalse(policy.shouldThrottle(2_500_000L, 3, 2));
     }
 }
