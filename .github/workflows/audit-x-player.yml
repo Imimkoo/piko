@@ -154,6 +154,52 @@ jobs:
           print(Path("player-caller-hotspots.txt").read_text()[:25000])
           PY
 
+      - name: Index every ExoPlayer call site in the app
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          root = Path("decompiled/sources")
+          out = Path("exoplayer-callsites.txt")
+          patterns = {
+              "ExoPlayer type": re.compile(r"androidx\\.media3\\.exoplayer\\.ExoPlayer|Landroidx/media3/exoplayer/ExoPlayer;"),
+              "PlayerView type": re.compile(r"androidx\\.media3\\.ui\\.PlayerView|Landroidx/media3/ui/PlayerView;"),
+              "X player pool": re.compile(r"com\\.x\\.media\\.playback\\.exoplayerpool|Lcom/x/media/playback/exoplayerpool/"),
+              "LoadControl interface": re.compile(r"androidx\\.media3\\.exoplayer\\.w0|Landroidx/media3/exoplayer/w0;|DefaultLoadControl|LoadControl"),
+              "buffer position": re.compile(r"getBufferedPosition|bufferedDuration|bufferedPosition|totalBufferedDurationUs|shouldContinueLoading"),
+              "player view factories": re.compile(r"PlayerView\\s*\\(|setPlayer\\(|setMediaSource\\(|setLoadControl\\("),
+          }
+          counts = {k: 0 for k in patterns}
+          matches = []
+          if root.exists():
+              for f in root.rglob("*.java"):
+                  try:
+                      lines = f.read_text(errors="ignore").splitlines()
+                  except Exception:
+                      continue
+                  hit_map = {k: [i for i, line in enumerate(lines) if rx.search(line)] for k, rx in patterns.items()}
+                  hit_map = {k: v for k, v in hit_map.items() if v}
+                  if not hit_map:
+                      continue
+                  for k, v in hit_map.items(): counts[k] += len(v)
+                  matches.append((f, lines, hit_map))
+          with out.open("w") as w:
+              w.write("COMPLETE ExoPlayer / PlayerView / LoadControl call-site index\\n")
+              w.write(f"Java sources scanned: {len(list(root.rglob('*.java'))) if root.exists() else 0}\\n")
+              w.write(f"Files with relevant references: {len(matches)}\\n")
+              for k, n in counts.items(): w.write(f"{k}: {n}\\n")
+              for f, lines, hit_map in matches:
+                  w.write(f"\\n===== {f.relative_to(root)} | " + ", ".join(f"{k}={len(v)}" for k, v in hit_map.items()) + " =====\\n")
+                  selected = set()
+                  for hits in hit_map.values():
+                      for i in hits[:40]: selected.update(range(max(0, i-3), min(len(lines), i+4)))
+                  for i in sorted(selected): w.write(f"{i+1}: {lines[i]}\\n")
+          print(out.read_text()[:60000])
+          PY
+
       - name: Upload audit results
         uses: actions/upload-artifact@v4
         with:
@@ -168,5 +214,6 @@ jobs:
             player-package-index.txt
             player-caller-hotspots.txt
             x-player-sources.zip
+            exoplayer-callsites.txt
           if-no-files-found: warn
           retention-days: 14
