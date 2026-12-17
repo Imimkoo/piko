@@ -257,7 +257,10 @@ public final class IbrahimBufferControl {
                 for (Object group : (Iterable<?>) groups) {
                     Object type = invokeNoArgs(group, "getType");
                     if (!(type instanceof Number) || ((Number) type).intValue() != 2) continue;
-                    Object length = invokeNoArgs(group, "length");
+                    Object length = null;
+                    try { length = readField(group, "length"); } catch (Throwable ignoredLength) {
+                        try { length = invokeNoArgs(group, "length"); } catch (Throwable ignoredMethod) {}
+                    }
                     int count = length instanceof Number ? ((Number) length).intValue() : 0;
                     for (int i = 0; i < count; i++) {
                         Object selected = invoke(group, "isTrackSelected", new Class<?>[]{int.class}, i);
