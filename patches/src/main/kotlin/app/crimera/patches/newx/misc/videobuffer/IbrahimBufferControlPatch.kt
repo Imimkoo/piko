@@ -17,6 +17,9 @@ import app.crimera.patches.newx.utils.unsupportedOnMount
 import app.crimera.patches.settings.settingStrings
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.methodCall
+import app.morphe.patcher.extensions.InstructionExtensions.instructions
+import app.morphe.patcher.util.getReference
+import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 import app.morphe.patcher.patch.ApkFileType
 import app.morphe.patcher.patch.AppTarget
 import app.morphe.patcher.patch.Compatibility
@@ -122,35 +125,53 @@ val newXIbrahimBufferControlPatch =
                 returnValue(throttleRegister)
             }
 
-            val playerViewMatches = PLAYER_VIEW_BINDING_FINGERPRINT.scopedMatchAllOrNull().orEmpty()
-            if (playerViewMatches.size != 2) {
+            val playerViewMethods =
+                PLAYER_VIEW_BINDING_FINGERPRINT
+                    .scopedMatchAllOrNull()
+                    .orEmpty()
+                    .distinctBy { match ->
+                        val method = match.originalMethod
+                        "${method.definingClass}->${method.name}(${method.parameterTypes.joinToString("")})"
+                    }
+            if (playerViewMethods.size != 1) {
                 throw PatchException(
-                    "Expected both X PlayerView binding branches, found ${playerViewMatches.size}: " +
-                        playerViewMatches.joinToString { it.originalMethod.toString() },
+                    "Expected one X PlayerView binding callback, found ${playerViewMethods.size}: " +
+                        playerViewMethods.joinToString { it.originalMethod.toString() },
+                )
+            }
+
+            val playerViewMethod = playerViewMethods.single().method
+            val setPlayerIndices =
+                playerViewMethod.instructions.mapIndexedNotNull { index, instruction ->
+                    val reference = instruction.getReference<MethodReference>()
+                    if (reference?.definingClass == "Landroidx/media3/ui/PlayerView;" &&
+                        reference.name == "setPlayer"
+                    ) {
+                        index
+                    } else {
+                        null
+                    }
+                }
+            if (setPlayerIndices.size != 2) {
+                throw PatchException(
+                    "Expected both X PlayerView.setPlayer branches, found ${setPlayerIndices.size} in " +
+                        playerViewMethod,
                 )
             }
 
             // Inject from the later callsite to the earlier one because both branches live in the
             // same synthetic callback and each insertion shifts the following instruction indexes.
-            val callSites =
-                playerViewMatches.map { match ->
-                    val instructionMatch =
-                        requireExactlyOne(
-                            "PlayerView.setPlayer call in ${match.originalMethod}",
-                            match.instructionMatches,
-                        )
-                    Triple(match.method, instructionMatch.index, match)
-                }.sortedByDescending { it.second }
-
-            callSites.forEach { (method, index, _) ->
-                if (method.parameterTypes.map(CharSequence::toString) != listOf(OBJECT_DESCRIPTOR)) {
-                    throw PatchException("Unexpected X PlayerView binding callback parameters: ${method.parameterTypes}")
+            setPlayerIndices.sortedDescending().forEach { index ->
+                if (playerViewMethod.parameterTypes.map(CharSequence::toString) != listOf(OBJECT_DESCRIPTOR)) {
+                    throw PatchException(
+                        "Unexpected X PlayerView binding callback parameters: ${playerViewMethod.parameterTypes}",
+                    )
                 }
-                val viewRegister = method.p0Register + 1
-                method.insertHook(
+                val viewRegister = playerViewMethod.p0Register + 1
+                playerViewMethod.insertHook(
                     index = index + 1,
-                    excludedRegisters = method.p0Register until
-                        (method.p0Register + method.numberOfParameterRegisters),
+                    excludedRegisters = playerViewMethod.p0Register until
+                        (playerViewMethod.p0Register + playerViewMethod.numberOfParameterRegisters),
                     relocateBranchTargets = false,
                 ) {
                     val viewCopy = scratchRegister(RegisterLimit.BYTE)
