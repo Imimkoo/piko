@@ -19,14 +19,15 @@ on:
 
 permissions:
   contents: read
+  packages: read
   actions: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
-      - name: Checkout Piko fork
+      - name: Checkout Ibrahim X source
         uses: actions/checkout@v7
         with:
           ref: ibrahim/x-apk-build
@@ -37,24 +38,27 @@ jobs:
           distribution: temurin
           java-version: "21"
 
+      - name: Cache Gradle
+        uses: burrunan/gradle-cache-action@v3
+
+      - name: Build a fresh MPP from the modified source
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon clean buildAndroid
+          MPP="$(find patches/build/libs -maxdepth 1 -type f -name '*.mpp' -print -quit)"
+          test -n "$MPP"
+          test -s "$MPP"
+          sha256sum "$MPP"
+          echo "MPP_PATH=$MPP" >> "$GITHUB_ENV"
+
       - name: Install uv and Python 3.14
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
         with:
           python-version: "3.14"
           enable-cache: true
           quiet: true
-
-      - name: Download the verified Piko MPP
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          mkdir -p patch-bundle
-          gh run download 50081660683 --repo "${GITHUB_REPOSITORY}" --name patches-bundle --dir patch-bundle
-          MPP="$(find patch-bundle -maxdepth 1 -type f -name '*.mpp' -print -quit)"
-          test -n "$MPP"
-          sha256sum "$MPP"
-          echo "MPP_PATH=$MPP" >> "$GITHUB_ENV"
 
       - name: Get Morphe Desktop CLI
         run: |
@@ -95,8 +99,6 @@ jobs:
               print("APKMirror confirms package:", metadata.pkg_name)
               print("Target:", version, "versionCode:", version_code)
 
-              # Fetch the explicitly identified 12.48.1-prod.01 release page instead of relying
-              # on APKMirror's search redirect, which can omit older uploads from its search page.
               release_soup = parse_html(network.get(release_url))
               variants = scraper._pick_variants(
                   release_soup,
@@ -117,7 +119,10 @@ jobs:
                       (v.title, v.version_code, v.arch, v.dpi, v.is_bundle, v.url)
                       for v in variants
                   ]
-                  raise SystemExit(f"Expected one exact Android 12L+ ARM64+ARM32 bundle; found {len(candidates)}. Candidates: {details}")
+                  raise SystemExit(
+                      f"Expected one exact Android 12L+ ARM64+ARM32 bundle; found {len(candidates)}. "
+                      f"Candidates: {details}"
+                  )
 
               chosen = candidates[0]
               print("Selected exact variant:", chosen.title, chosen.version_code, chosen.arch, chosen.dpi)
@@ -127,38 +132,35 @@ jobs:
                   Path("../../x-original.apk"),
               )
               if not result.is_bundle or not result.path.is_file() or result.path.stat().st_size < 50_000_000:
-                  raise SystemExit(f"Unexpected original X download: {result.path}, bundle={result.is_bundle}")
+                  raise SystemExit(
+                      f"Unexpected original X download: {result.path}, bundle={result.is_bundle}"
+                  )
               print(f"Downloaded exact original bundle: {result.path} ({result.path.stat().st_size} bytes)")
           PY
           uv run python download_exact_x.py
 
-      - name: Patch ARM64 and ARM32 with Ibrahim control
+      - name: Patch ARM64 and ARM32 with Ibrahim controls and identity
         run: |
           set -euo pipefail
           mkdir -p output
           test -s x-original.apkm
-          java -jar morphe-desktop.jar patch \
-            --patches "$MPP_PATH" \
-            --enable "NewX: Ibrahim in-player buffer control" \
-            --enable "NewX: Browse tweet object" \
-            --enable "NewX: Clone" \
-            -OpackageName=com.twitter.android.ibrahim \
-            "-OappName=إبراهيم X" \
-            --enable "NewX: Ibrahim identity" \
-            --striplibs arm64-v8a \
-            --out output/x-piko-ibrahim-v12.48.1-arm64.apk \
-            x-original.apkm 2>&1 | tee output/arm64-build.log
-          java -jar morphe-desktop.jar patch \
-            --patches "$MPP_PATH" \
-            --enable "NewX: Ibrahim in-player buffer control" \
-            --enable "NewX: Browse tweet object" \
-            --enable "NewX: Clone" \
-            -OpackageName=com.twitter.android.ibrahim \
-            "-OappName=إبراهيم X" \
-            --enable "NewX: Ibrahim identity" \
-            --striplibs armeabi-v7a \
-            --out output/x-piko-ibrahim-v12.48.1-arm32.apk \
-            x-original.apkm 2>&1 | tee output/arm32-build.log
+          for ABI in arm64-v8a armeabi-v7a; do
+            case "$ABI" in
+              arm64-v8a) OUT="output/x-ibrahim-12.48.1-arm64.apk" ;;
+              armeabi-v7a) OUT="output/x-ibrahim-12.48.1-arm32.apk" ;;
+            esac
+            java -jar morphe-desktop.jar patch \
+              --patches "$MPP_PATH" \
+              --enable "NewX: Ibrahim in-player buffer control" \
+              --enable "NewX: Ibrahim identity" \
+              --enable "NewX: Browse tweet object" \
+              --enable "NewX: Clone" \
+              -OpackageName=com.twitter.android.ibrahim \
+              "-OappName=إبراهيم X" \
+              --striplibs "$ABI" \
+              --out "$OUT" \
+              x-original.apkm 2>&1 | tee "output/${ABI}-build.log"
+          done
 
       - name: Verify APK archives and checksums
         run: |
@@ -168,13 +170,13 @@ jobs:
             sha256sum "$apk"
             stat -c '%n %s bytes' "$apk"
           done
-          test -s output/x-piko-ibrahim-v12.48.1-arm64.apk
-          test -s output/x-piko-ibrahim-v12.48.1-arm32.apk
+          test -s output/x-ibrahim-12.48.1-arm64.apk
+          test -s output/x-ibrahim-12.48.1-arm32.apk
 
       - name: Upload installable APKs
         uses: actions/upload-artifact@v4
         with:
-          name: X-Ibrahim-12.48.1-APK-ARM64-ARM32
+          name: X-Ibrahim-12.48.1-v2-APK-ARM64-ARM32
           path: |
             output/*.apk
             output/*.log
