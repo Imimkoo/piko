@@ -1,0 +1,96 @@
+name: Focused X player source audit
+
+on:
+  push:
+    branches:
+      - ibrahim/x-buffer-audit-focused
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Download exact X 12.48.1 APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK_URL="https://github.com/krvstek/uni-apks/releases/download/26.12.06-piko/x-piko-v12.48.1-prod.01-arm64-v8a.apk"
+          curl -fL --retry 3 --retry-delay 2 "$APK_URL" -o x.apk
+          unzip -tq x.apk
+          sha256sum x.apk | tee apk-sha256.txt
+
+      - name: Install JADX
+        shell: bash
+        run: |
+          set -euo pipefail
+          RELEASE="$(curl -fsSL https://api.github.com/repos/skylot/jadx/releases/latest)"
+          URL="$(printf '%s' "$RELEASE" | jq -r '.assets[] | select(.name | startswith("jadx-") and endswith(".zip")) | .browser_download_url' | head -n 1)"
+          test -n "$URL"
+          curl -fL --retry 3 "$URL" -o jadx.zip
+          mkdir jadx
+          unzip -q jadx.zip -d jadx
+          find jadx -type f -path '*/bin/jadx' -print -quit | tee jadx-bin.txt
+          test -s jadx-bin.txt
+          chmod +x "$(cat jadx-bin.txt)"
+          "$(cat jadx-bin.txt)" --version | tee jadx-version.txt
+
+      - name: Decompile only player and buffer classes
+        shell: bash
+        run: |
+          set -uo pipefail
+          JADX_BIN="$(cat jadx-bin.txt)"
+          mkdir -p focused
+          classes=(
+            "com.x.media.playback.exoplayerpool.p"
+            "com.x.media.playback.exoplayerpool.a0"
+            "com.x.media.playback.exoplayerpool.m0"
+            "com.x.media.playback.exoplayerpool.y"
+            "com.x.media.playback.exoplayerpool.s"
+            "com.x.media.playback.exoplayerpool.w"
+            "com.x.media.playback.exoplayerpool.o"
+            "com.x.media.playback.exoplayerpool.c"
+            "com.x.media.playback.exoplayerpool.c0"
+            "com.x.media.playback.exoplayerpool.x"
+            "com.x.media.playback.exoplayerpool.l0"
+            "com.x.media.playback.exoplayerpool.f"
+            "com.x.media.playback.preloadmanager.w"
+            "com.x.media.playback.mediaprefetcher.m"
+            "com.x.media.playback.rendition.h"
+            "com.x.media.playback.rendition.q"
+            "com.x.media.playback.fs.a"
+            "androidx.media3.exoplayer.ExoPlayerImpl"
+            "androidx.media3.exoplayer.DefaultLoadControl"
+            "androidx.media3.exoplayer.source.preload.DefaultPreloadManager"
+          )
+          : > focused/class-results.txt
+          for class_name in "${classes[@]}"; do
+            safe_name="$(printf '%s' "$class_name" | tr '.\$' '__')"
+            output="focused/${safe_name}.java"
+            log="focused/${safe_name}.log"
+            echo "===== $class_name =====" | tee -a focused/class-results.txt
+            if "$JADX_BIN" --no-res --threads-count 2 --single-class "$class_name" --single-class-output "$output" x.apk >"$log" 2>&1; then
+              if test -s "$output"; then
+                echo "OK $output ($(wc -c < "$output") bytes)" | tee -a focused/class-results.txt
+              else
+                echo "NO_SOURCE (empty output)" | tee -a focused/class-results.txt
+              fi
+            else
+              echo "FAILED $(tail -n 3 "$log" | tr '\n' ' ')" | tee -a focused/class-results.txt
+            fi
+          done
+          cat focused/class-results.txt
+
+      - name: Upload focused source
+        uses: actions/upload-artifact@v4
+        with:
+          name: x-12.48.1-focused-player-classes
+          path: |
+            apk-sha256.txt
+            jadx-version.txt
+            focused/
+          if-no-files-found: warn
+          retention-days: 14
