@@ -1,0 +1,107 @@
+name: Audit X video player internals
+
+on:
+  push:
+    branches:
+      - ibrahim/x-buffer-audit
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Download exact X 12.48.1 APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK_URL="https://github.com/krvstek/uni-apks/releases/download/26.12.06-piko/x-piko-v12.48.1-prod.01-arm64-v8a.apk"
+          curl -fL --retry 3 --retry-delay 2 "$APK_URL" -o x.apk
+          unzip -tq x.apk
+          sha256sum x.apk | tee apk-sha256.txt
+          unzip -l x.apk | grep -E 'classes[0-9]*\\.dex$' | tee dex-files.txt
+
+      - name: Install JADX
+        shell: bash
+        run: |
+          set -euo pipefail
+          RELEASE="$(curl -fsSL https://api.github.com/repos/skylot/jadx/releases/latest)"
+          URL="$(printf '%s' "$RELEASE" | jq -r '.assets[] | select(.name | startswith("jadx-") and endswith(".zip")) | .browser_download_url' | head -n 1)"
+          test -n "$URL"
+          curl -fL --retry 3 "$URL" -o jadx.zip
+          mkdir jadx
+          unzip -q jadx.zip -d jadx
+          find jadx -type f -path '*/bin/jadx' -print -quit | tee jadx-bin.txt
+          test -s jadx-bin.txt
+          chmod +x "$(cat jadx-bin.txt)"
+          "$(cat jadx-bin.txt)" --version | tee jadx-version.txt
+
+      - name: Decompile APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          JADX_BIN="$(cat jadx-bin.txt)"
+          "$JADX_BIN" --no-res --threads-count 4 -d decompiled x.apk 2>&1 | tee jadx.log
+        continue-on-error: true
+
+      - name: Extract player and buffering references
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import re, hashlib
+          root = Path("decompiled")
+          out = Path("player-audit.txt")
+          patterns = [
+              r"androidx\\.media3", r"com\\.google\\.android\\.exoplayer",
+              r"ExoPlayer", r"DefaultLoadControl", r"LoadControl", r"LoadPolicy",
+              r"getBufferedPosition", r"bufferedPosition", r"bufferedDuration",
+              r"bufferedPercentage", r"MediaCodec", r"MediaPlayer", r"VideoView",
+              r"PlayerView", r"PlayerControlView", r"DefaultMediaSourceFactory",
+              r"MediaSource", r"DataSource", r"ProgressiveMediaSource",
+              r"HlsMediaSource", r"video\\.twitter\\.com", r"amplify_video"
+          ]
+          rx = re.compile("|".join(patterns), re.IGNORECASE)
+          files = sorted(root.rglob("*.java")) if root.exists() else []
+          matches = []
+          for f in files:
+              try:
+                  lines = f.read_text(errors="ignore").splitlines()
+              except Exception:
+                  continue
+              hits = [i for i, line in enumerate(lines) if rx.search(line)]
+              if hits:
+                  matches.append((f, lines, hits))
+          with out.open("w") as w:
+              w.write("X 12.48.1-prod.01 ARM64 video-player audit\\n")
+              w.write(f"Decompiled Java files: {len(files)}\\n")
+              w.write(f"Files with player/buffer references: {len(matches)}\\n\\n")
+              for f, lines, hits in matches[:180]:
+                  w.write(f"\\n===== {f} ({len(hits)} hits) =====\\n")
+                  selected = set()
+                  for i in hits[:35]:
+                      for j in range(max(0, i-2), min(len(lines), i+3)):
+                          selected.add(j)
+                  for j in sorted(selected):
+                      w.write(f"{j+1}: {lines[j]}\\n")
+          print(out.read_text()[:30000])
+          PY
+          find decompiled -type f -name '*.java' | grep -Ei 'player|video|media|playback|stream|exoplayer' | head -n 300 > likely-player-files.txt || true
+
+      - name: Upload audit results
+        uses: actions/upload-artifact@v4
+        with:
+          name: x-12.48.1-player-audit
+          path: |
+            apk-sha256.txt
+            dex-files.txt
+            jadx-version.txt
+            jadx.log
+            player-audit.txt
+            likely-player-files.txt
+          if-no-files-found: warn
+          retention-days: 14
