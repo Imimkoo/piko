@@ -141,6 +141,10 @@ jobs:
             --patches "$MPP_PATH" \
             --enable "NewX: Ibrahim in-player buffer control" \
             --enable "NewX: Browse tweet object" \
+            --enable "NewX: Clone" \
+            -OpackageName=com.twitter.android.ibrahim \
+            "-OappName=إبراهيم X" \
+            --enable "NewX: Ibrahim identity" \
             --striplibs arm64-v8a \
             --out output/x-piko-ibrahim-v12.48.1-arm64.apk \
             x-original.apkm 2>&1 | tee output/arm64-build.log
@@ -148,6 +152,10 @@ jobs:
             --patches "$MPP_PATH" \
             --enable "NewX: Ibrahim in-player buffer control" \
             --enable "NewX: Browse tweet object" \
+            --enable "NewX: Clone" \
+            -OpackageName=com.twitter.android.ibrahim \
+            "-OappName=إبراهيم X" \
+            --enable "NewX: Ibrahim identity" \
             --striplibs armeabi-v7a \
             --out output/x-piko-ibrahim-v12.48.1-arm32.apk \
             x-original.apkm 2>&1 | tee output/arm32-build.log
