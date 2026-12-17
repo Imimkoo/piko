@@ -1,0 +1,166 @@
+name: Build Ibrahim X APKs
+
+on:
+  workflow_dispatch:
+    inputs:
+      app_version:
+        description: Exact X version name
+        required: true
+        default: "12.48.1-prod.01"
+        type: string
+      version_code:
+        description: Exact X version code
+        required: true
+        default: "312481001"
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout Piko fork
+        uses: actions/checkout@v7
+        with:
+          ref: ibrahim/x-apk-build
+
+      - name: Install Java 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install uv and Python 3.14
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+        with:
+          python-version: "3.14"
+          enable-cache: true
+          quiet: true
+
+      - name: Download the verified Piko MPP
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p patch-bundle
+          gh run download 50081660683 --repo "${GITHUB_REPOSITORY}" --name patches-bundle --dir patch-bundle
+          MPP="$(find patch-bundle -maxdepth 1 -type f -name '*.mpp' -print -quit)"
+          test -n "$MPP"
+          sha256sum "$MPP"
+          echo "MPP_PATH=$MPP" >> "$GITHUB_ENV"
+
+      - name: Get Morphe Desktop CLI
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 \
+            https://github.com/MorpheApp/morphe-desktop/releases/download/v2.6.3/morphe-desktop-2.6.3-all.jar \
+            -o morphe-desktop.jar
+          echo "21f8c7a3f92a809d1d0f1927e6cd132eb3c0b5cc044341f55a3892ae90254628  morphe-desktop.jar" | sha256sum -c -
+
+      - name: Get the exact original X APK from APKMirror
+        shell: bash
+        env:
+          APP_VERSION: ${{ inputs.app_version }}
+          VERSION_CODE: ${{ inputs.version_code }}
+        run: |
+          set -euo pipefail
+          git clone --depth 1 https://github.com/krvstek/uni-apks.git tools/uni-apks
+          cd tools/uni-apks
+          uv sync --frozen
+          docker run -d --name cf-solver -p 8000:8000 ghcr.io/sarperavci/cloudflarebypassforscraping:latest
+          sleep 8
+          cat > /tmp/download_exact_x.py <<'PY'
+          import os
+          from pathlib import Path
+          from src.core.network import NetworkManager
+          from src.scrapers.apkmirror import APKMirrorScraper
+
+          source_url = "https://www.apkmirror.com/apk/x-corp/twitter"
+          version = os.environ["APP_VERSION"]
+          version_code = os.environ["VERSION_CODE"]
+
+          with NetworkManager() as network:
+              scraper = APKMirrorScraper(network)
+              metadata = scraper.fetch_metadata(source_url)
+              print("APKMirror package:", metadata.pkg_name)
+              print("Versions containing target:", [v for v in metadata.versions if "12.48.1" in v])
+              if metadata.pkg_name != "com.twitter.android":
+                  raise SystemExit(f"Unexpected APK package: {metadata.pkg_name}")
+              for arch, output in (
+                  ("arm64-v8a", Path("../../x-original-arm64.apk")),
+                  ("armeabi-v7a", Path("../../x-original-arm32.apk")),
+              ):
+                  result = scraper.download(
+                      source_url,
+                      version,
+                      output,
+                      arch,
+                      "nodpi",
+                      version_code=version_code,
+                  )
+                  print(f"Downloaded {arch}: {result.path} (bundle={result.is_bundle})")
+                  if not result.path.is_file() or result.path.stat().st_size < 5_000_000:
+                      raise SystemExit(f"Downloaded file for {arch} is missing or unexpectedly small")
+          PY
+          uv run python /tmp/download_exact_x.py
+
+      - name: Patch ARM64 and ARM32 with Ibrahim control
+        run: |
+          set -euo pipefail
+          mkdir -p output
+          java -jar morphe-desktop.jar patch \
+            --patches "$MPP_PATH" \
+            --enable "NewX: Ibrahim in-player buffer control" \
+            --enable "NewX: Browse tweet object" \
+            --striplibs arm64-v8a \
+            --out output/x-piko-ibrahim-v12.48.1-arm64.apk \
+            x-original-arm64.apkm 2>&1 | tee output/arm64-build.log || {
+              # APKMirror may return a standalone APK for a specific split variant.
+              java -jar morphe-desktop.jar patch \
+                --patches "$MPP_PATH" \
+                --enable "NewX: Ibrahim in-player buffer control" \
+                --enable "NewX: Browse tweet object" \
+                --striplibs arm64-v8a \
+                --out output/x-piko-ibrahim-v12.48.1-arm64.apk \
+                x-original-arm64.apk 2>&1 | tee -a output/arm64-build.log
+            }
+          java -jar morphe-desktop.jar patch \
+            --patches "$MPP_PATH" \
+            --enable "NewX: Ibrahim in-player buffer control" \
+            --enable "NewX: Browse tweet object" \
+            --striplibs armeabi-v7a \
+            --out output/x-piko-ibrahim-v12.48.1-arm32.apk \
+            x-original-arm32.apkm 2>&1 | tee output/arm32-build.log || {
+              java -jar morphe-desktop.jar patch \
+                --patches "$MPP_PATH" \
+                --enable "NewX: Ibrahim in-player buffer control" \
+                --enable "NewX: Browse tweet object" \
+                --striplibs armeabi-v7a \
+                --out output/x-piko-ibrahim-v12.48.1-arm32.apk \
+                x-original-arm32.apk 2>&1 | tee -a output/arm32-build.log
+            }
+
+      - name: Verify APK archives and checksums
+        run: |
+          set -euo pipefail
+          for apk in output/*.apk; do
+            unzip -tq "$apk"
+            sha256sum "$apk"
+            stat -c '%n %s bytes' "$apk"
+          done
+          test -s output/x-piko-ibrahim-v12.48.1-arm64.apk
+          test -s output/x-piko-ibrahim-v12.48.1-arm32.apk
+
+      - name: Upload installable APKs
+        uses: actions/upload-artifact@v4
+        with:
+          name: X-Ibrahim-12.48.1-APK-ARM64-ARM32
+          path: |
+            output/*.apk
+            output/*.log
+          if-no-files-found: error
+          retention-days: 30
