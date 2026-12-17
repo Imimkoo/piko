@@ -1,6 +1,9 @@
 name: Build Ibrahim X APKs
 
 on:
+  push:
+    branches:
+      - ibrahim/x-apk-build
   workflow_dispatch:
     inputs:
       app_version:
@@ -73,7 +76,7 @@ jobs:
           uv sync --frozen
           docker run -d --name cf-solver -p 8000:8000 ghcr.io/sarperavci/cloudflarebypassforscraping:latest
           sleep 8
-          cat > /tmp/download_exact_x.py <<'PY'
+          cat > download_exact_x.py <<'PY'
           import os
           from pathlib import Path
           from src.core.network import NetworkManager
@@ -106,7 +109,7 @@ jobs:
                   if not result.path.is_file() or result.path.stat().st_size < 5_000_000:
                       raise SystemExit(f"Downloaded file for {arch} is missing or unexpectedly small")
           PY
-          uv run python /tmp/download_exact_x.py
+          uv run python download_exact_x.py
 
       - name: Patch ARM64 and ARM32 with Ibrahim control
         run: |
