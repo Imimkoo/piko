@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="piko_newx_settings_title">إعدادات Piko</string>
+    <string name="piko_newx_settings_title">إعدادات إبراهيم</string>
     <string name="piko_newx_settings_ok">موافق</string>
     <string name="piko_newx_settings_cancel">إلغاء</string>
-    <string name="piko_newx_settings_open_failed">تعذر فتح إعدادات Piko NewX</string>
+    <string name="piko_newx_settings_open_failed">تعذر فتح إعدادات إبراهيم NewX</string>
     <string name="piko_newx_category_timeline_title">الخطّ الزمنيّ</string>
     <string name="piko_newx_category_timeline_summary">إدارة سلوك ومظهر الخطّ الزمنيّ</string>
     <string name="piko_newx_category_content_title">المحتوى</string>
@@ -19,7 +19,7 @@
     <string name="piko_newx_category_advanced_title">متقدم</string>
     <string name="piko_newx_category_advanced_summary">أدوات المستخدمين المحترفين، التصحيح، وصيانة الإعدادات</string>
     <string name="piko_newx_backup_restore_title">النسخ الاحتياطي والإستعادة</string>
-    <string name="piko_newx_backup_restore_summary">حفظ أو استعادة إعدادات Piko NewX الخاصة بك</string>
+    <string name="piko_newx_backup_restore_summary">حفظ أو استعادة إعدادات إبراهيم NewX الخاصة بك</string>
     <string name="piko_newx_disable_timeline_refresh_title">تعطيل التحديث التلقائي للخطّ الزمنيّ</string>
     <string name="piko_newx_disable_timeline_refresh_summary">يمنع قفز الخطّ الزمنيّ عند بدء تشغيل X أو عودته إلى البداية</string>
     <string name="piko_newx_restore_timeline_position_title">استعادة موضع الخطّ الزمنيّ</string>
@@ -285,8 +285,8 @@
     <string name="piko_newx_profile_tabs_editor_reset_confirm">إعادة تعيين إلى الافتراضي</string>
     <string name="piko_newx_drawer_title">عناصر القائمة الجانبية المراد إخفاؤها</string>
     <string name="piko_newx_drawer_summary">اختر أي العناصر تُخفى من قائمة التنقّل الجانبية بـ X</string>
-    <string name="piko_newx_show_piko_settings_in_drawer_title">عرض إعدادات Piko في أسفل القائمة الجانبية</string>
-    <string name="piko_newx_show_piko_settings_in_drawer_summary">يُضيف اختصارًا إلى إعدادات Piko في أسفل القائمة الجانبية بـ X</string>
+    <string name="piko_newx_show_piko_settings_in_drawer_title">عرض إعدادات إبراهيم في أسفل القائمة الجانبية</string>
+    <string name="piko_newx_show_piko_settings_in_drawer_summary">يُضيف اختصارًا إلى إعدادات إبراهيم في أسفل القائمة الجانبية بـ X</string>
     <string name="piko_newx_show_messages_in_drawer_title">عرض الدردشة في القائمة الجانبية</string>
     <string name="piko_newx_show_messages_in_drawer_summary">يُضيف اختصار الدردشة أسفل الملف الشخصيّ في القائمة الجانبية بـ X</string>
     <string name="piko_newx_show_grok_in_drawer_title">عرض Grok في القائمة الجانبية</string>
@@ -441,9 +441,9 @@
     <string name="piko_newx_feature_switch_type_string">String</string>
     <string name="piko_newx_feature_switch_type_list">List</string>
     <string name="piko_newx_backup_title">نسخ الإعدادات الاحتياطيًا</string>
-    <string name="piko_newx_backup_summary">حفظ إعدادات Piko NewX إلى ملف JSON</string>
+    <string name="piko_newx_backup_summary">حفظ إعدادات إبراهيم NewX إلى ملف JSON</string>
     <string name="piko_newx_restore_title">إستعادة الإعدادات</string>
-    <string name="piko_newx_restore_summary">استعادة إعدادات Piko NewX من ملف JSON</string>
+    <string name="piko_newx_restore_summary">استعادة إعدادات إبراهيم NewX من ملف JSON</string>
     <string name="piko_newx_backup_success">تم نسخ إعدادات NewX احتياطيًا</string>
     <string name="piko_newx_backup_failed">تعذر نسخ إعدادات NewX احتياطيًا</string>
     <string name="piko_newx_restore_failed">تعذر استعادة إعدادات NewX احتياطيًا</string>
