@@ -67,8 +67,8 @@ jobs:
       - name: Get the exact original X APK from APKMirror
         shell: bash
         env:
-          APP_VERSION: ${{ inputs.app_version }}
-          VERSION_CODE: ${{ inputs.version_code }}
+          APP_VERSION: ${{ inputs.app_version || '12.48.1-prod.01' }}
+          VERSION_CODE: ${{ inputs.version_code || '312481001' }}
         run: |
           set -euo pipefail
           git clone --depth 1 https://github.com/krvstek/uni-apks.git tools/uni-apks
@@ -80,34 +80,55 @@ jobs:
           import os
           from pathlib import Path
           from src.core.network import NetworkManager
-          from src.scrapers.apkmirror import APKMirrorScraper
+          from src.scrapers.apkmirror import APKMirrorScraper, parse_html
 
-          source_url = "https://www.apkmirror.com/apk/x-corp/twitter"
           version = os.environ["APP_VERSION"]
           version_code = os.environ["VERSION_CODE"]
+          source_url = "https://www.apkmirror.com/apk/x-corp/twitter"
+          release_url = "https://www.apkmirror.com/apk/x-corp/twitter/x-12-48-1-prod-01-release/"
 
           with NetworkManager() as network:
               scraper = APKMirrorScraper(network)
               metadata = scraper.fetch_metadata(source_url)
-              print("APKMirror package:", metadata.pkg_name)
-              print("Versions containing target:", [v for v in metadata.versions if "12.48.1" in v])
               if metadata.pkg_name != "com.twitter.android":
                   raise SystemExit(f"Unexpected APK package: {metadata.pkg_name}")
-              for arch, output in (
-                  ("arm64-v8a", Path("../../x-original-arm64.apk")),
-                  ("armeabi-v7a", Path("../../x-original-arm32.apk")),
-              ):
-                  result = scraper.download(
-                      source_url,
-                      version,
-                      output,
-                      arch,
-                      "nodpi",
-                      version_code=version_code,
-                  )
-                  print(f"Downloaded {arch}: {result.path} (bundle={result.is_bundle})")
-                  if not result.path.is_file() or result.path.stat().st_size < 5_000_000:
-                      raise SystemExit(f"Downloaded file for {arch} is missing or unexpectedly small")
+              print("APKMirror confirms package:", metadata.pkg_name)
+              print("Target:", version, "versionCode:", version_code)
+
+              # Fetch the explicitly identified 12.48.1-prod.01 release page instead of relying
+              # on APKMirror's search redirect, which can omit older uploads from its search page.
+              release_soup = parse_html(network.get(release_url))
+              variants = scraper._pick_variants(
+                  release_soup,
+                  "120-480dpi",
+                  "arm64-v8a",
+                  version_code=version_code,
+                  version=version,
+              )
+              candidates = [
+                  item for item in variants
+                  if item.is_bundle
+                  and item.version_code == version_code
+                  and item.arch.replace(" ", "").lower() == "arm64-v8a+armeabi-v7a"
+                  and item.dpi == "120-480dpi"
+              ]
+              if len(candidates) != 1:
+                  details = [
+                      (v.title, v.version_code, v.arch, v.dpi, v.is_bundle, v.url)
+                      for v in variants
+                  ]
+                  raise SystemExit(f"Expected one exact Android 12L+ ARM64+ARM32 bundle; found {len(candidates)}. Candidates: {details}")
+
+              chosen = candidates[0]
+              print("Selected exact variant:", chosen.title, chosen.version_code, chosen.arch, chosen.dpi)
+              result = scraper._download_from_page(
+                  parse_html(network.get(chosen.url)),
+                  chosen.is_bundle,
+                  Path("../../x-original.apk"),
+              )
+              if not result.is_bundle or not result.path.is_file() or result.path.stat().st_size < 50_000_000:
+                  raise SystemExit(f"Unexpected original X download: {result.path}, bundle={result.is_bundle}")
+              print(f"Downloaded exact original bundle: {result.path} ({result.path.stat().st_size} bytes)")
           PY
           uv run python download_exact_x.py
 
@@ -115,37 +136,21 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p output
+          test -s x-original.apkm
           java -jar morphe-desktop.jar patch \
             --patches "$MPP_PATH" \
             --enable "NewX: Ibrahim in-player buffer control" \
             --enable "NewX: Browse tweet object" \
             --striplibs arm64-v8a \
             --out output/x-piko-ibrahim-v12.48.1-arm64.apk \
-            x-original-arm64.apkm 2>&1 | tee output/arm64-build.log || {
-              # APKMirror may return a standalone APK for a specific split variant.
-              java -jar morphe-desktop.jar patch \
-                --patches "$MPP_PATH" \
-                --enable "NewX: Ibrahim in-player buffer control" \
-                --enable "NewX: Browse tweet object" \
-                --striplibs arm64-v8a \
-                --out output/x-piko-ibrahim-v12.48.1-arm64.apk \
-                x-original-arm64.apk 2>&1 | tee -a output/arm64-build.log
-            }
+            x-original.apkm 2>&1 | tee output/arm64-build.log
           java -jar morphe-desktop.jar patch \
             --patches "$MPP_PATH" \
             --enable "NewX: Ibrahim in-player buffer control" \
             --enable "NewX: Browse tweet object" \
             --striplibs armeabi-v7a \
             --out output/x-piko-ibrahim-v12.48.1-arm32.apk \
-            x-original-arm32.apkm 2>&1 | tee output/arm32-build.log || {
-              java -jar morphe-desktop.jar patch \
-                --patches "$MPP_PATH" \
-                --enable "NewX: Ibrahim in-player buffer control" \
-                --enable "NewX: Browse tweet object" \
-                --striplibs armeabi-v7a \
-                --out output/x-piko-ibrahim-v12.48.1-arm32.apk \
-                x-original-arm32.apk 2>&1 | tee -a output/arm32-build.log
-            }
+            x-original.apkm 2>&1 | tee output/arm32-build.log
 
       - name: Verify APK archives and checksums
         run: |
