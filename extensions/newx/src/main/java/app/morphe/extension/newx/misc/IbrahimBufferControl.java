@@ -114,19 +114,35 @@ public final class IbrahimBufferControl {
     public static void applyLoadControlThresholds(Object loadControl, Object parameters) {
         if (loadControl == null || parameters == null) return;
         try {
+            // X 12.53.0 Media3 DefaultLoadControl: h/i are forward thresholds
+            // (remote/local), j/k are resume-after-rebuffer thresholds (remote/local).
             Field forwardField = declaredField(loadControl.getClass(), "h");
+            Field localForwardField = declaredField(loadControl.getClass(), "i");
             Field resumeField = declaredField(loadControl.getClass(), "j");
-            Field speedField = declaredField(parameters.getClass(), "f");
-            Field rebufferField = declaredField(parameters.getClass(), "g");
+            Field localResumeField = declaredField(loadControl.getClass(), "k");
+            // Media3 LoadControl.Parameters: e = playback speed, f = rebuffering.
+            Field speedField = declaredField(parameters.getClass(), "e");
+            Field rebufferField = declaredField(parameters.getClass(), "f");
+
             long[] base;
             synchronized (BASE_THRESHOLDS) {
                 base = BASE_THRESHOLDS.get(loadControl);
                 if (base == null) {
-                    base = new long[]{forwardField.getLong(loadControl), resumeField.getLong(loadControl)};
+                    base = new long[]{
+                            forwardField.getLong(loadControl),
+                            localForwardField.getLong(loadControl),
+                            resumeField.getLong(loadControl),
+                            localResumeField.getLong(loadControl)
+                    };
                     BASE_THRESHOLDS.put(loadControl, base);
                 }
             }
+
             float speed = speedField.getFloat(parameters);
+            // Read this boolean to verify the pinned parameters layout. Both resume thresholds
+            // are adjusted continuously so the value is ready for whichever branch is selected.
+            rebufferField.getBoolean(parameters);
+
             Context context = Utils.getContext();
             int forwardMs = UNSET;
             int resumeMs = UNSET;
@@ -135,14 +151,16 @@ public final class IbrahimBufferControl {
                 forwardMs = prefs.getInt(FORWARD_MS, UNSET);
                 resumeMs = prefs.getInt(RESUME_MS, UNSET);
             }
-            long forwardUs = forwardMs >= 0 ? forwardMs * 1000L : base[0];
-            long resumeUs = resumeMs >= 0 ? resumeMs * 1000L : base[1];
-            if (Math.abs(speed - 2.0f) < 0.001f) {
-                forwardUs += 1_000_000L;
-                resumeUs += 1_000_000L;
-            }
-            forwardField.setLong(loadControl, Math.max(0L, forwardUs));
-            resumeField.setLong(loadControl, Math.max(0L, resumeUs));
+
+            long extraUs = Math.abs(speed - 2.0f) < 0.001f ? 1_000_000L : 0L;
+            forwardField.setLong(loadControl, Math.max(0L,
+                    (forwardMs >= 0 ? forwardMs * 1000L : base[0]) + extraUs));
+            localForwardField.setLong(loadControl, Math.max(0L,
+                    (forwardMs >= 0 ? forwardMs * 1000L : base[1]) + extraUs));
+            resumeField.setLong(loadControl, Math.max(0L,
+                    (resumeMs >= 0 ? resumeMs * 1000L : base[2]) + extraUs));
+            localResumeField.setLong(loadControl, Math.max(0L,
+                    (resumeMs >= 0 ? resumeMs * 1000L : base[3]) + extraUs));
         } catch (Throwable ignored) {
             // Reflection mismatch must never interrupt playback.
         }
