@@ -22,7 +22,7 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-import java.lang.ref.WeakReference;
+import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
@@ -44,6 +44,7 @@ public final class IbrahimBufferControl {
     private static final int UNSET = -1;
 
     private static final Map<Activity, OverlayState> STATES = new WeakHashMap<>();
+    private static final Map<Object, long[]> BASE_THRESHOLDS = new WeakHashMap<>();
     private static boolean installed;
 
     private IbrahimBufferControl() {
@@ -103,6 +104,54 @@ public final class IbrahimBufferControl {
         } catch (Throwable ignored) {
             return originalThresholdUs;
         }
+    }
+
+    /**
+     * Updates the two X 12.53.0 Media3 DefaultLoadControl thresholds immediately before
+     * shouldStartPlayback evaluates them. Field names are from the pinned target build.
+     * Baselines are cached once per instance, so changing 1x/2x never accumulates seconds.
+     */
+    public static void applyLoadControlThresholds(Object loadControl, Object parameters) {
+        if (loadControl == null || parameters == null) return;
+        try {
+            Field forwardField = declaredField(loadControl.getClass(), "h");
+            Field resumeField = declaredField(loadControl.getClass(), "j");
+            Field speedField = declaredField(parameters.getClass(), "f");
+            Field rebufferField = declaredField(parameters.getClass(), "g");
+            long[] base;
+            synchronized (BASE_THRESHOLDS) {
+                base = BASE_THRESHOLDS.get(loadControl);
+                if (base == null) {
+                    base = new long[]{forwardField.getLong(loadControl), resumeField.getLong(loadControl)};
+                    BASE_THRESHOLDS.put(loadControl, base);
+                }
+            }
+            float speed = speedField.getFloat(parameters);
+            Context context = Utils.getContext();
+            int forwardMs = UNSET;
+            int resumeMs = UNSET;
+            if (context != null) {
+                SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+                forwardMs = prefs.getInt(FORWARD_MS, UNSET);
+                resumeMs = prefs.getInt(RESUME_MS, UNSET);
+            }
+            long forwardUs = forwardMs >= 0 ? forwardMs * 1000L : base[0];
+            long resumeUs = resumeMs >= 0 ? resumeMs * 1000L : base[1];
+            if (Math.abs(speed - 2.0f) < 0.001f) {
+                forwardUs += 1_000_000L;
+                resumeUs += 1_000_000L;
+            }
+            forwardField.setLong(loadControl, Math.max(0L, forwardUs));
+            resumeField.setLong(loadControl, Math.max(0L, resumeUs));
+        } catch (Throwable ignored) {
+            // Reflection mismatch must never interrupt playback.
+        }
+    }
+
+    private static Field declaredField(Class<?> owner, String name) throws NoSuchFieldException {
+        Field field = owner.getDeclaredField(name);
+        field.setAccessible(true);
+        return field;
     }
 
     private static synchronized void attachToActivity(Activity activity) {
@@ -200,7 +249,8 @@ public final class IbrahimBufferControl {
         List<View> playerViews = new ArrayList<>();
         List<View> surfaces = new ArrayList<>();
         collectVideoViews(root, overlay, playerViews, surfaces);
-        return playerViews.isEmpty() ? surfaces : playerViews;
+        playerViews.addAll(surfaces);
+        return playerViews;
     }
 
     private static void collectVideoViews(
