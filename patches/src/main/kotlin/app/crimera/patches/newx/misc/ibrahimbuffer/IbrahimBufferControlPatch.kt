@@ -10,6 +10,7 @@ import app.crimera.patches.newx.utils.unsupportedOnMount
 import app.morphe.patcher.patch.mutableClassDefBy
 import app.morphe.patcher.patch.patch
 import app.morphe.patcher.util.p0Register
+import com.android.tools.smali.dexlib2.AccessFlags
 
 private const val LOAD_CONTROL_DESCRIPTOR = "Landroidx/media3/exoplayer/i;"
 private const val LOAD_PARAMETERS_DESCRIPTOR = "Landroidx/media3/exoplayer/x0;"
@@ -42,6 +43,19 @@ val ibrahimBufferControlPatch =
             }
 
             val loadControlClass = mutableClassDefBy(LOAD_CONTROL_DESCRIPTOR)
+            // These thresholds are FINAL in stock Media3. Remove FINAL so the
+            // runtime helper can update the values on the existing shared LoadControl instance.
+            val thresholdFields = loadControlClass.fields.filter { it.name in setOf("h", "i", "j", "k") }
+            if (thresholdFields.size != 4 || thresholdFields.any { it.type != "J" }) {
+                throw IllegalStateException(
+                    "Unexpected X 12.53.0 Media3 buffer fields: " +
+                        thresholdFields.joinToString { "${it.name}:${it.type}" }
+                )
+            }
+            thresholdFields.forEach { field ->
+                field.accessFlags = field.accessFlags and AccessFlags.FINAL.value.inv()
+            }
+
             val startPlaybackMethod = requireExactlyOne(
                 "X 12.53.0 Media3 DefaultLoadControl.shouldStartPlayback",
                 loadControlClass.methods.filter { method ->
