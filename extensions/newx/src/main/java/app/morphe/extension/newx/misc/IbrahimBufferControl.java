@@ -3,12 +3,16 @@ package app.morphe.extension.newx.misc;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.Application;
+import android.app.LocaleManager;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.Rect;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
+import android.os.Build;
+import android.os.LocaleList;
+import android.util.Log;
 import android.text.InputType;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -23,6 +27,9 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import java.lang.reflect.Field;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.Locale;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
@@ -42,6 +49,11 @@ public final class IbrahimBufferControl {
     private static final String FORWARD_MS = "forward_ms";
     private static final String RESUME_MS = "resume_ms";
     private static final int UNSET = -1;
+    private static final String TAG = "IbrahimBuffer";
+    private static volatile boolean loadControlHookReached;
+    private static volatile String lastApplyStatus = "لم تصل بيانات المشغل بعد";
+    private static volatile long lastForwardAppliedUs = -1L;
+    private static volatile long lastResumeAppliedUs = -1L;
 
     private static final Map<Activity, OverlayState> STATES = new WeakHashMap<>();
     private static final Map<Object, long[]> BASE_THRESHOLDS = new WeakHashMap<>();
@@ -57,6 +69,19 @@ public final class IbrahimBufferControl {
         if (context == null) return;
         Context appContext = context.getApplicationContext();
         if (!(appContext instanceof Application application)) return;
+
+        // X already ships Arabic resources. Set Arabic as the app's default only when the
+        // user has not explicitly selected an app language.
+        if (Build.VERSION.SDK_INT >= 33) {
+            try {
+                LocaleManager localeManager = appContext.getSystemService(LocaleManager.class);
+                if (localeManager != null && localeManager.getApplicationLocales().isEmpty()) {
+                    localeManager.setApplicationLocales(LocaleList.forLanguageTags("ar"));
+                }
+            } catch (Throwable error) {
+                Log.w(TAG, "Could not set the default app language to Arabic", error);
+            }
+        }
 
         application.registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
             @Override public void onActivityCreated(Activity activity, Bundle state) { }
@@ -113,14 +138,16 @@ public final class IbrahimBufferControl {
      */
     public static void applyLoadControlThresholds(Object loadControl, Object parameters) {
         if (loadControl == null || parameters == null) return;
+        loadControlHookReached = true;
         try {
-            // X 12.53.0 Media3 DefaultLoadControl: h/i are forward thresholds
-            // (remote/local), j/k are resume-after-rebuffer thresholds (remote/local).
+            // X 12.53.0 Media3 DefaultLoadControl: h/i = forward (remote/local),
+            // j/k = resume-after-rebuffer (remote/local). The patch removes FINAL from
+            // these instance fields before runtime so ART can observe their new values.
             Field forwardField = declaredField(loadControl.getClass(), "h");
             Field localForwardField = declaredField(loadControl.getClass(), "i");
             Field resumeField = declaredField(loadControl.getClass(), "j");
             Field localResumeField = declaredField(loadControl.getClass(), "k");
-            // Media3 LoadControl.Parameters: e = playback speed, f = rebuffering.
+            // LoadControl.Parameters fields in this exact X build: e = speed, f = rebuffering.
             Field speedField = declaredField(parameters.getClass(), "e");
             Field rebufferField = declaredField(parameters.getClass(), "f");
 
@@ -139,10 +166,7 @@ public final class IbrahimBufferControl {
             }
 
             float speed = speedField.getFloat(parameters);
-            // Read this boolean to verify the pinned parameters layout. Both resume thresholds
-            // are adjusted continuously so the value is ready for whichever branch is selected.
             rebufferField.getBoolean(parameters);
-
             Context context = Utils.getContext();
             int forwardMs = UNSET;
             int resumeMs = UNSET;
@@ -153,16 +177,33 @@ public final class IbrahimBufferControl {
             }
 
             long extraUs = Math.abs(speed - 2.0f) < 0.001f ? 1_000_000L : 0L;
-            forwardField.setLong(loadControl, Math.max(0L,
-                    (forwardMs >= 0 ? forwardMs * 1000L : base[0]) + extraUs));
-            localForwardField.setLong(loadControl, Math.max(0L,
-                    (forwardMs >= 0 ? forwardMs * 1000L : base[1]) + extraUs));
-            resumeField.setLong(loadControl, Math.max(0L,
-                    (resumeMs >= 0 ? resumeMs * 1000L : base[2]) + extraUs));
-            localResumeField.setLong(loadControl, Math.max(0L,
-                    (resumeMs >= 0 ? resumeMs * 1000L : base[3]) + extraUs));
-        } catch (Throwable ignored) {
-            // Reflection mismatch must never interrupt playback.
+            long forwardUs = Math.max(0L,
+                    (forwardMs >= 0 ? forwardMs * 1000L : base[0]) + extraUs);
+            long localForwardUs = Math.max(0L,
+                    (forwardMs >= 0 ? forwardMs * 1000L : base[1]) + extraUs);
+            long resumeUs = Math.max(0L,
+                    (resumeMs >= 0 ? resumeMs * 1000L : base[2]) + extraUs);
+            long localResumeUs = Math.max(0L,
+                    (resumeMs >= 0 ? resumeMs * 1000L : base[3]) + extraUs);
+
+            forwardField.setLong(loadControl, forwardUs);
+            localForwardField.setLong(loadControl, localForwardUs);
+            resumeField.setLong(loadControl, resumeUs);
+            localResumeField.setLong(loadControl, localResumeUs);
+
+            // Read back the fields. A successful UI save alone does not count as an applied value.
+            if (forwardField.getLong(loadControl) != forwardUs ||
+                    localForwardField.getLong(loadControl) != localForwardUs ||
+                    resumeField.getLong(loadControl) != resumeUs ||
+                    localResumeField.getLong(loadControl) != localResumeUs) {
+                throw new IllegalStateException("Media3 did not retain the requested buffer thresholds");
+            }
+            lastForwardAppliedUs = forwardUs;
+            lastResumeAppliedUs = resumeUs;
+            lastApplyStatus = "تم تطبيق العتبات على المشغل";
+        } catch (Throwable error) {
+            lastApplyStatus = "تعذر تطبيق البفر: " + error.getClass().getSimpleName();
+            Log.e(TAG, "Failed to apply X Media3 buffer thresholds", error);
         }
     }
 
@@ -296,9 +337,9 @@ public final class IbrahimBufferControl {
 
     private static TextView createButton(Activity activity) {
         TextView button = new TextView(activity);
-        button.setText("B");
+        button.setText("بفر");
         button.setTextColor(Color.WHITE);
-        button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
         button.setGravity(Gravity.CENTER);
         button.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
         GradientDrawable background = new GradientDrawable();
@@ -307,7 +348,7 @@ public final class IbrahimBufferControl {
         background.setStroke(dp(activity, 1), 0x99FFFFFF);
         button.setBackground(background);
         button.setElevation(dp(activity, 5));
-        button.setContentDescription("Ibrahim video buffer controls");
+        button.setContentDescription("التحكم في البفر");
         button.setClickable(true);
         button.setFocusable(true);
         button.setOnClickListener(view -> showControls(activity));
@@ -316,84 +357,136 @@ public final class IbrahimBufferControl {
 
     private static void showControls(Activity activity) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
-        Context context = activity;
+        Context context = activity.getApplicationContext();
         SharedPreferences preferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
 
-        LinearLayout form = new LinearLayout(context);
+        LinearLayout form = new LinearLayout(activity);
         form.setOrientation(LinearLayout.VERTICAL);
         int side = dp(activity, 22);
         form.setPadding(side, dp(activity, 4), side, 0);
 
-        TextView forwardLabel = new TextView(context);
-        forwardLabel.setText("Forward Buffer (ms)");
-        form.addView(forwardLabel, new LinearLayout.LayoutParams(-1, -2));
+        TextView currentValues = new TextView(activity);
+        currentValues.setText("القيم المحفوظة: الأمامي " +
+                (preferences.getInt(FORWARD_MS, UNSET) == UNSET ? "افتراضي" :
+                        formatSeconds(preferences.getInt(FORWARD_MS, UNSET))) +
+                " ث · الاستئناف " +
+                (preferences.getInt(RESUME_MS, UNSET) == UNSET ? "افتراضي" :
+                        formatSeconds(preferences.getInt(RESUME_MS, UNSET))) + " ث");
+        currentValues.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        form.addView(currentValues, new LinearLayout.LayoutParams(-1, -2));
 
-        EditText forwardInput = numberInput(context, preferences.getInt(FORWARD_MS, UNSET));
+        TextView liveStatus = new TextView(activity);
+        liveStatus.setText(loadControlHookReached ? lastApplyStatus : "في انتظار وصول مشغل الفيديو إلى نقطة التحكم");
+        liveStatus.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        liveStatus.setTextColor(loadControlHookReached && lastForwardAppliedUs >= 0 ? 0xFF248A42 : 0xFFB36A00);
+        LinearLayout.LayoutParams statusParams = new LinearLayout.LayoutParams(-1, -2);
+        statusParams.topMargin = dp(activity, 8);
+        form.addView(liveStatus, statusParams);
+
+        TextView appliedValues = new TextView(activity);
+        if (lastForwardAppliedUs >= 0 && lastResumeAppliedUs >= 0) {
+            appliedValues.setText("المطبق فعليًا: الأمامي " + formatSeconds((int)(lastForwardAppliedUs / 1000L)) +
+                    " ث · الاستئناف " + formatSeconds((int)(lastResumeAppliedUs / 1000L)) + " ث");
+        } else {
+            appliedValues.setText("لم يتم تأكيد قيم البفر الفعلية حتى الآن");
+        }
+        appliedValues.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        form.addView(appliedValues, new LinearLayout.LayoutParams(-1, -2));
+
+        TextView forwardLabel = new TextView(activity);
+        forwardLabel.setText("البفر الأمامي (ثانية)");
+        LinearLayout.LayoutParams forwardLabelParams = new LinearLayout.LayoutParams(-1, -2);
+        forwardLabelParams.topMargin = dp(activity, 14);
+        form.addView(forwardLabel, forwardLabelParams);
+
+        EditText forwardInput = secondsInput(activity, preferences.getInt(FORWARD_MS, UNSET));
         LinearLayout.LayoutParams forwardParams = new LinearLayout.LayoutParams(-1, -2);
         forwardParams.topMargin = dp(activity, 6);
         form.addView(forwardInput, forwardParams);
 
-        TextView resumeLabel = new TextView(context);
-        resumeLabel.setText("Resume Buffer (ms)");
+        TextView resumeLabel = new TextView(activity);
+        resumeLabel.setText("بفر الاستئناف بعد التقطيع (ثانية)");
         LinearLayout.LayoutParams labelParams = new LinearLayout.LayoutParams(-1, -2);
-        labelParams.topMargin = dp(activity, 16);
+        labelParams.topMargin = dp(activity, 12);
         form.addView(resumeLabel, labelParams);
 
-        EditText resumeInput = numberInput(context, preferences.getInt(RESUME_MS, UNSET));
+        EditText resumeInput = secondsInput(activity, preferences.getInt(RESUME_MS, UNSET));
         LinearLayout.LayoutParams resumeParams = new LinearLayout.LayoutParams(-1, -2);
         resumeParams.topMargin = dp(activity, 6);
         form.addView(resumeInput, resumeParams);
 
-        TextView hint = new TextView(context);
-        hint.setText("Blank keeps X's default value. At 2x, one extra second is added to the selected threshold.");
+        TextView hint = new TextView(activity);
+        hint.setText("اكتب الثواني مباشرة، مثل 3 أو 2.5. اترك الحقل فارغًا لاستخدام القيمة الافتراضية. عند سرعة 2× تضاف ثانية واحدة لكل قيمة.");
         hint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         hint.setTextColor(0xFF777777);
         LinearLayout.LayoutParams hintParams = new LinearLayout.LayoutParams(-1, -2);
         hintParams.topMargin = dp(activity, 12);
         form.addView(hint, hintParams);
 
-        AlertDialog dialog = new AlertDialog.Builder(context)
-                .setTitle("Video Buffer")
+        AlertDialog dialog = new AlertDialog.Builder(activity)
+                .setTitle("إعدادات بفر الفيديو")
                 .setView(form)
-                .setNegativeButton("Cancel", null)
-                .setPositiveButton("Apply", null)
+                .setNegativeButton("إلغاء", null)
+                .setPositiveButton("حفظ وتطبيق", null)
                 .create();
         dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
-            Integer forward = parseMillis(forwardInput);
-            Integer resume = parseMillis(resumeInput);
-            if (forward == null || resume == null) {
-                forwardInput.setError("Enter 0–60000 ms or leave blank");
-                resumeInput.setError("Enter 0–60000 ms or leave blank");
+            Integer forward = parseSeconds(forwardInput);
+            Integer resume = parseSeconds(resumeInput);
+            if (forward == null) {
+                forwardInput.setError("أدخل من 0 إلى 60 ثانية أو اتركه فارغًا");
+                return;
+            }
+            if (resume == null) {
+                resumeInput.setError("أدخل من 0 إلى 60 ثانية أو اتركه فارغًا");
                 return;
             }
             SharedPreferences.Editor editor = preferences.edit();
             if (forward == UNSET) editor.remove(FORWARD_MS); else editor.putInt(FORWARD_MS, forward);
             if (resume == UNSET) editor.remove(RESUME_MS); else editor.putInt(RESUME_MS, resume);
             editor.apply();
+            // The player reevaluates these on its next shouldStartPlayback call.
             dialog.dismiss();
         }));
         dialog.show();
     }
 
-    private static EditText numberInput(Context context, int value) {
+    private static EditText secondsInput(Context context, int valueMs) {
         EditText input = new EditText(context);
         input.setSingleLine(true);
-        input.setInputType(InputType.TYPE_CLASS_NUMBER);
-        input.setHint("Default");
-        if (value != UNSET) input.setText(String.valueOf(value));
+        input.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        input.setHint("افتراضي");
+        if (valueMs != UNSET) input.setText(formatSeconds(valueMs));
         return input;
     }
 
-    /** Returns UNSET for blank, null for invalid, or a value in the inclusive 0..60000ms range. */
-    private static Integer parseMillis(EditText input) {
-        String text = input.getText() == null ? "" : input.getText().toString().trim();
-        if (text.isEmpty()) return UNSET;
+    /** Returns milliseconds, accepting seconds (including Arabic-Indic digits and decimals). */
+    private static Integer parseSeconds(EditText input) {
+        String value = input.getText() == null ? "" : input.getText().toString().trim();
+        if (value.isEmpty()) return UNSET;
+        StringBuilder normalized = new StringBuilder();
+        for (int i = 0; i < value.length(); i++) {
+            char ch = value.charAt(i);
+            if (ch >= '٠' && ch <= '٩') ch = (char) ('0' + (ch - '٠'));
+            else if (ch >= '۰' && ch <= '۹') ch = (char) ('0' + (ch - '۰'));
+            if (ch == '٫' || ch == '،') ch = '.';
+            normalized.append(ch);
+        }
         try {
-            int value = Integer.parseInt(text);
-            return value >= 0 && value <= 60000 ? value : null;
-        } catch (NumberFormatException ignored) {
+            BigDecimal seconds = new BigDecimal(normalized.toString());
+            if (seconds.compareTo(BigDecimal.ZERO) < 0 || seconds.compareTo(BigDecimal.valueOf(60)) > 0) {
+                return null;
+            }
+            return seconds.multiply(BigDecimal.valueOf(1000))
+                    .setScale(0, RoundingMode.HALF_UP).intValueExact();
+        } catch (Throwable ignored) {
             return null;
         }
+    }
+
+    private static String formatSeconds(int valueMs) {
+        BigDecimal seconds = BigDecimal.valueOf(valueMs).divide(BigDecimal.valueOf(1000), 2, RoundingMode.HALF_UP)
+                .stripTrailingZeros();
+        return seconds.toPlainString();
     }
 
     private static int dp(Context context, int value) {
