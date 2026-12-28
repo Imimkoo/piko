@@ -49,7 +49,7 @@ final class IbrahimBufferPolicy {
     }
 
     static double effectiveSeconds(int configuredSeconds, float playbackSpeed) {
-        if (configuredSeconds <= 0) return 0d;
+        if (configuredSeconds < 0) return 0d;
         float speed = validSpeed(playbackSpeed) ? playbackSpeed : 1f;
         return configuredSeconds + Math.max(0d, speed - 1d);
     }
