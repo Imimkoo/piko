@@ -154,53 +154,111 @@ jobs:
           print(Path("player-caller-hotspots.txt").read_text()[:25000])
           PY
 
-      - name: Index every ExoPlayer call site in the app
+      - name: Index PlayerView and LoadControl call sites
         if: always()
         shell: bash
         run: |
           set -euo pipefail
           python3 - <<'PY'
           from pathlib import Path
-          import re
+
           root = Path("decompiled/sources")
-          out = Path("exoplayer-callsites.txt")
-          patterns = {
-              "ExoPlayer type": re.compile(r"androidx\\.media3\\.exoplayer\\.ExoPlayer|Landroidx/media3/exoplayer/ExoPlayer;"),
-              "PlayerView type": re.compile(r"androidx\\.media3\\.ui\\.PlayerView|Landroidx/media3/ui/PlayerView;"),
-              "X player pool": re.compile(r"com\\.x\\.media\\.playback\\.exoplayerpool|Lcom/x/media/playback/exoplayerpool/"),
-              "LoadControl interface": re.compile(r"androidx\\.media3\\.exoplayer\\.w0|Landroidx/media3/exoplayer/w0;|DefaultLoadControl|LoadControl"),
-              "buffer position": re.compile(r"getBufferedPosition|bufferedDuration|bufferedPosition|totalBufferedDurationUs|shouldContinueLoading"),
-              "player view factories": re.compile(r"PlayerView\\s*\\(|setPlayer\\(|setMediaSource\\(|setLoadControl\\("),
-          }
-          counts = {k: 0 for k in patterns}
+          output = Path("exoplayer-callsites.txt")
+          terms = (
+              "androidx.media3.exoplayer.ExoPlayer",
+              "androidx.media3.ui.PlayerView",
+              "com.x.media.playback.exoplayerpool",
+              "DefaultLoadControl",
+              "LoadControl",
+              "getBufferedPosition",
+              "shouldContinueLoading",
+              "PlayerView(",
+              "setPlayer(",
+              "setLoadControl(",
+              "setMediaSource(",
+          )
+          counts = {term: 0 for term in terms}
+          files = sorted(root.rglob("*.java")) if root.exists() else []
+          relevant = []
+          for file in files:
+              try:
+                  lines = file.read_text(errors="ignore").splitlines()
+              except Exception:
+                  continue
+              hits = [(i, line) for i, line in enumerate(lines) if any(term in line for term in terms)]
+              if not hits:
+                  continue
+              for _, line in hits:
+                  for term in terms:
+                      if term in line:
+                          counts[term] += 1
+              relevant.append((file, lines, hits))
+
+          with output.open("w") as out:
+              out.write(f"Decompiled sources scanned: {len(files)}\\n")
+              out.write(f"Files with player/buffer call sites: {len(relevant)}\\n")
+              for term, count in counts.items():
+                  out.write(f"{term}: {count}\\n")
+              for file, lines, hits in relevant:
+                  out.write(f"\\n===== {file.relative_to(root)} =====\\n")
+                  selected = set()
+                  for index, _ in hits:
+                      selected.update(range(max(0, index - 4), min(len(lines), index + 5)))
+                  for index in sorted(selected):
+                      out.write(f"{index + 1}: {lines[index]}\\n")
+          print(output.read_text()[:60000])
+          PY
+
+      - name: Extract exact X player binding and load-control classes
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+
+          root = Path("decompiled/sources")
+          output = Path("exact-player-bindings.txt")
+          roots = [
+              root / "com/x/media/playback",
+              root / "androidx/media3/ui",
+              root / "androidx/media3/exoplayer",
+          ]
+          needles = (
+              "PlayerView",
+              "setPlayer(",
+              "DefaultLoadControl",
+              "shouldContinueLoading",
+              "getBufferedPosition",
+              "setLoadControl(",
+          )
           matches = []
-          if root.exists():
-              for f in root.rglob("*.java"):
+          for base in roots:
+              if not base.exists():
+                  continue
+              for file in sorted(base.rglob("*.java")):
                   try:
-                      lines = f.read_text(errors="ignore").splitlines()
+                      lines = file.read_text(errors="ignore").splitlines()
                   except Exception:
                       continue
-                  hit_map = {k: [i for i, line in enumerate(lines) if rx.search(line)] for k, rx in patterns.items()}
-                  hit_map = {k: v for k, v in hit_map.items() if v}
-                  if not hit_map:
-                      continue
-                  for k, v in hit_map.items(): counts[k] += len(v)
-                  matches.append((f, lines, hit_map))
-          with out.open("w") as w:
-              w.write("COMPLETE ExoPlayer / PlayerView / LoadControl call-site index\\n")
-              w.write(f"Java sources scanned: {len(list(root.rglob('*.java'))) if root.exists() else 0}\\n")
-              w.write(f"Files with relevant references: {len(matches)}\\n")
-              for k, n in counts.items(): w.write(f"{k}: {n}\\n")
-              for f, lines, hit_map in matches:
-                  w.write(f"\\n===== {f.relative_to(root)} | " + ", ".join(f"{k}={len(v)}" for k, v in hit_map.items()) + " =====\\n")
+                  hits = [(i, line) for i, line in enumerate(lines) if any(term in line for term in needles)]
+                  if hits:
+                      matches.append((file, lines, hits))
+
+          with output.open("w") as out:
+              out.write(f"Targeted player classes with relevant hooks: {len(matches)}\\n")
+              for file, lines, hits in matches:
+                  out.write(f"\\n===== {file.relative_to(root)} =====\\n")
                   selected = set()
-                  for hits in hit_map.values():
-                      for i in hits[:40]: selected.update(range(max(0, i-3), min(len(lines), i+4)))
-                  for i in sorted(selected): w.write(f"{i+1}: {lines[i]}\\n")
-          print(out.read_text()[:60000])
+                  for index, _ in hits:
+                      selected.update(range(max(0, index - 8), min(len(lines), index + 9)))
+                  for index in sorted(selected):
+                      out.write(f"{index + 1}: {lines[index]}\\n")
+          print(output.read_text()[:60000])
           PY
 
       - name: Upload audit results
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: x-12.48.1-player-audit
@@ -215,5 +273,6 @@ jobs:
             player-caller-hotspots.txt
             x-player-sources.zip
             exoplayer-callsites.txt
+            exact-player-bindings.txt
           if-no-files-found: warn
           retention-days: 14
