@@ -1,0 +1,45 @@
+name: Clean X 12.54.3 patch bundle build
+
+on:
+  push:
+    branches:
+      - ibrahim/x-12.54.3-clean-buffer
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout clean source
+        uses: actions/checkout@v7
+        with:
+          ref: ibrahim/x-12.54.3-clean-buffer
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Build current Piko patches
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: ./gradlew --no-daemon clean buildAndroid
+
+      - name: Verify patch bundle
+        run: |
+          set -euo pipefail
+          MPP="$(find patches/build/libs -maxdepth 1 -type f -name '*.mpp' -print -quit)"
+          test -n "$MPP"
+          test -s "$MPP"
+          sha256sum "$MPP"
+          unzip -tq "$MPP"
+
+      - name: Upload clean patch bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: Ibrahim-X-12.54.3-clean-patches
+          path: patches/build/libs/*.mpp
+          if-no-files-found: error
+          retention-days: 14
