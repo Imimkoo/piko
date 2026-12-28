@@ -63,7 +63,26 @@ jobs:
           test -f ../morphe-bytecode/settings.gradle.kts
           test -f ../piko-patches-library/settings.gradle.kts
           grep -Fq "version = 0.11.0-dev.1" ../piko-patches-library/gradle.properties
-          echo "Composite source dependencies are ready."
+
+          # Build the exact source dependency artifacts before the main Piko build. The Morphe
+          # patch plugin's jar task unpacks this file by its concrete build path, so resolving a
+          # composite project dependency alone is insufficient on a clean runner.
+          ./gradlew -p ../morphe-bytecode --no-daemon publishToMavenLocal
+
+          python3 - <<'PY'
+          from pathlib import Path
+          settings = Path("../piko-patches-library/settings.gradle.kts")
+          source = settings.read_text()
+          marker = "dependencyResolutionManagement {\\n    repositories {\\n"
+          if marker not in source:
+              raise SystemExit("Cannot add local Maven repository to Piko dependency build.")
+          source = source.replace(marker, marker + "        mavenLocal()\\n", 1)
+          settings.write_text(source)
+          PY
+
+          ./gradlew -p ../piko-patches-library --no-daemon jar
+          test -s ../piko-patches-library/build/libs/piko-patches-library-0.11.0-dev.1.jar
+          echo "Pinned public source dependencies and the patch-side library jar are ready."
 
       - name: Build a fresh MPP from the modified source
         env:
