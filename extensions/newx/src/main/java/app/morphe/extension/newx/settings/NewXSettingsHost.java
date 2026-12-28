@@ -3,6 +3,7 @@ package app.morphe.extension.newx.settings;
 import app.morphe.extension.crimera.settings.SettingsHost;
 import app.morphe.extension.crimera.theme.PikoTheme;
 import app.morphe.extension.newx.featureswitches.FeatureSwitchStore;
+import app.morphe.extension.newx.misc.IbrahimBufferControl;
 import app.morphe.extension.newx.postfilter.PostFilterRuleStore;
 import app.morphe.extension.newx.timeline.ForYouTopicFilter;
 import app.morphe.extension.newx.translation.TranslatorConfig;
@@ -22,6 +23,7 @@ public final class NewXSettingsHost {
      */
     public static void install() {
         PikoTheme.install(new NewXSettingsTheme());
+        IbrahimBufferControl.install();
         SettingsHost.install(SettingsHost.builder(NewXLogger.logger(), STRING_PREFIX)
                 .backupFilePrefix(BACKUP_FILE_PREFIX)
                 .icons("ic_vector_arrow_left", "ic_vector_search_stroke", "ic_vector_close")
