@@ -20,19 +20,13 @@ private const val DISPLAY_NAME = "إبراهيم X"
 
 private const val ADAPTIVE_ICON_XML = """
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@color/ibrahim_launcher_background" />
+    <background android:drawable="@android:color/black" />
     <foreground>
         <inset
             android:drawable="@drawable/ibrahim_launcher_image"
             android:inset="4%" />
     </foreground>
 </adaptive-icon>
-"""
-
-private const val ICON_COLORS_XML = """
-<resources>
-    <color name="ibrahim_launcher_background">#06172D</color>
-</resources>
 """
 
 @Suppress("unused")
@@ -55,10 +49,6 @@ val ibrahimAppIdentityPatch =
             val iconFile = resourceFile("res/drawable-nodpi/$ICON_FOREGROUND.webp", copy = false)
             iconFile.parentFile?.mkdirs()
             embeddedIcon.use { input -> iconFile.outputStream().use { output -> input.copyTo(output) } }
-
-            val colorFile = resourceFile("res/values/ibrahim_launcher_colors.xml", copy = false)
-            colorFile.parentFile?.mkdirs()
-            colorFile.writeText(ICON_COLORS_XML.trimIndent())
 
             val adaptiveIcon = resourceFile(
                 "res/mipmap-anydpi-v26/$ICON_NAME.xml",
