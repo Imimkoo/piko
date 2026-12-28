@@ -123,6 +123,16 @@ jobs:
           PY
           sha256sum output/ibrahim-x-12.53.0-buffer.apk
 
+      - name: Upload installable Ibrahim X APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Ibrahim-X-12.53.0-Buffer-Control-APK
+          path: |
+            output/ibrahim-x-12.53.0-buffer.apk
+            output/ibrahim-buffer-patch.log
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Install JADX and inspect video playback classes
         run: |
           set -euo pipefail
