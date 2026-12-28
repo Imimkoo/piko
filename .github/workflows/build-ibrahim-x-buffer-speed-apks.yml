@@ -41,6 +41,30 @@ jobs:
       - name: Cache Gradle
         uses: burrunan/gradle-cache-action@v3
 
+      - name: Checkout public source dependencies for offline composite builds
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          # This fork cannot read the upstream private GitHub Packages coordinates with its own
+          # GITHUB_TOKEN. Use the exact public source revisions supported by this Piko branch.
+          mkdir -p ../morphe-bytecode ../piko-patches-library
+
+          git -C ../morphe-bytecode init
+          git -C ../morphe-bytecode remote add origin https://github.com/piko-org/morphe-bytecode.git
+          git -C ../morphe-bytecode fetch --depth=1 origin 3d3428656fb03ea7b17a9ee7a1015ef5fd6f04bf
+          git -C ../morphe-bytecode checkout --detach FETCH_HEAD
+
+          git -C ../piko-patches-library init
+          git -C ../piko-patches-library remote add origin https://github.com/piko-org/piko-patches-library.git
+          git -C ../piko-patches-library fetch --depth=1 origin 8746e2a2df6309493516b68103e66e652b33cda1
+          git -C ../piko-patches-library checkout --detach FETCH_HEAD
+
+          test -f ../morphe-bytecode/settings.gradle.kts
+          test -f ../piko-patches-library/settings.gradle.kts
+          grep -q 'version = "0.11.0-dev.2"' ../piko-patches-library/gradle.properties
+          echo "Composite source dependencies are ready."
+
       - name: Build a fresh MPP from the modified source
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
