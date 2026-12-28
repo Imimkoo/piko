@@ -10,6 +10,7 @@ import app.crimera.patches.newx.utils.unsupportedOnMount
 import app.morphe.patcher.patch.mutableClassDefBy
 import app.morphe.patcher.patch.patch
 import app.morphe.patcher.util.p0Register
+import app.morphe.patcher.util.removeFlags
 import com.android.tools.smali.dexlib2.AccessFlags
 
 private const val LOAD_CONTROL_DESCRIPTOR = "Landroidx/media3/exoplayer/i;"
@@ -53,7 +54,7 @@ val ibrahimBufferControlPatch =
                 )
             }
             thresholdFields.forEach { field ->
-                field.accessFlags = field.accessFlags and AccessFlags.FINAL.value.inv()
+                field.removeFlags(AccessFlags.FINAL)
             }
 
             val startPlaybackMethod = requireExactlyOne(
