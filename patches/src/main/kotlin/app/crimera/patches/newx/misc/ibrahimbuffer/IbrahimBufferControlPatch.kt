@@ -1,0 +1,56 @@
+package app.crimera.patches.newx.misc.ibrahimbuffer
+
+import app.crimera.bytecode.insertHook
+import app.crimera.bytecode.methodReference
+import app.crimera.patches.common.requireExactlyOne
+import app.crimera.patches.newx.settings.newXSettingsPatch
+import app.crimera.patches.newx.utils.Constants.COMPATIBILITY_NEW_X
+import app.crimera.patches.newx.utils.unsupportedOnMount
+import app.morphe.patcher.patch.mutableClassDefBy
+import app.morphe.patcher.patch.patch
+import app.morphe.patcher.util.p0Register
+
+private const val LOAD_CONTROL_DESCRIPTOR = "Landroidx/media3/exoplayer/i;"
+private const val LOAD_PARAMETERS_DESCRIPTOR = "Landroidx/media3/exoplayer/x0;"
+private const val BUFFER_CONTROL_DESCRIPTOR =
+    "Lapp/morphe/extension/newx/misc/IbrahimBufferControl;"
+private const val APPLY_THRESHOLDS_METHOD =
+    "$BUFFER_CONTROL_DESCRIPTOR->applyLoadControlThresholds(Ljava/lang/Object;Ljava/lang/Object;)V"
+
+/**
+ * Hooks Media3 DefaultLoadControl.shouldStartPlayback for the pinned X 12.53.0 build.
+ * The NewX player pool shares this LoadControl implementation across timeline and immersive video.
+ */
+@Suppress("unused")
+val ibrahimBufferControlPatch =
+    patch(
+        name = "Ibrahim: Buffer Control",
+        description = "Adds per-video Forward Buffer and Resume Buffer controls, with a one-second 2x adjustment.",
+    ) {
+        unsupportedOnMount()
+        compatibleWith(COMPATIBILITY_NEW_X)
+        category("NewX patches")
+        dependsOn(newXSettingsPatch)
+
+        execute {
+            val loadControlClass = mutableClassDefBy(LOAD_CONTROL_DESCRIPTOR)
+            val startPlaybackMethod = requireExactlyOne(
+                "X 12.53.0 Media3 DefaultLoadControl.shouldStartPlayback",
+                loadControlClass.methods.filter { method ->
+                    method.name == "e" &&
+                        method.returnType == "Z" &&
+                        method.parameterTypes.map(CharSequence::toString) ==
+                            listOf(LOAD_PARAMETERS_DESCRIPTOR)
+                },
+            ) { it.toString() }
+
+            val receiver = startPlaybackMethod.p0Register
+            startPlaybackMethod.insertHook(index = 0, relocateBranchTargets = true) {
+                invokeStatic(
+                    methodReference(APPLY_THRESHOLDS_METHOD),
+                    receiver,
+                    receiver + 1,
+                )
+            }
+        }
+    }
