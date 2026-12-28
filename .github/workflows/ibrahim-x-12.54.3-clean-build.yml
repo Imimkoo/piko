@@ -107,19 +107,24 @@ jobs:
           unzip -q jadx.zip -d jadx
           JADJ="$(find jadx -type f -path '*/bin/jadx' -print -quit)"
           test -x "$JADJ"
-          "$JADJ" --threads-count 4 --no-res --no-imports -d output/x-decompiled "$BASE_APK"
-          PLAYER_TERMS="DefaultLoadControl|ExoPlayerImpl|PlaybackParameters|LoadControl|PlayerView|media3|exoplayer|VideoPlayer|bufferForPlayback|bufferForPlaybackAfterRebuffer|shouldStartPlayback|shouldContinueLoading|setPlaybackParameters"
+          set +e
+          "$JADJ" --threads-count 4 --no-res --no-imports --show-bad-code -d output/x-decompiled "$BASE_APK" 2>&1 | tee output/jadx.log
+          JADX_STATUS=${PIPESTATUS[0]}
+          set -e
+          echo "JADX_EXIT=$JADX_STATUS" | tee output/jadx-status.txt
+          test -d output/x-decompiled
+          PLAYER_TERMS="DefaultLoadControl|ExoPlayerImpl|PlaybackParameters|LoadControl|PlayerView|media3|exoplayer|VideoPlayer|bufferForPlayback|bufferForPlaybackAfterRebuffer|shouldStartPlayback|shouldContinueLoading|setPlaybackParameters|VideoComponent|MediaCodecVideoRenderer|SimpleExoPlayer|StyledPlayerView"
           grep -RinE "$PLAYER_TERMS" output/x-decompiled > output/video-player-symbols.txt || true
           grep -RIlE "$PLAYER_TERMS" output/x-decompiled > output/player-candidate-files.txt || true
+          grep -RinE "androidx\.media3|com\.google\.android\.exoplayer|ExoPlayer|Media3|MediaCodec" output/x-decompiled > output/media-symbols.txt || true
           mkdir -p output/player-source
-          head -n 100 output/player-candidate-files.txt | while IFS= read -r source; do
+          head -n 160 output/player-candidate-files.txt | while IFS= read -r source; do
             mkdir -p "output/player-source/$(dirname "$source")"
             cp "$source" "output/player-source/$source"
           done
           tar -czf output/player-source.tar.gz -C output/player-source .
-          wc -l output/video-player-symbols.txt
-          wc -l output/player-candidate-files.txt
-          sed -n '1,500p' output/video-player-symbols.txt
+          wc -l output/video-player-symbols.txt output/player-candidate-files.txt output/media-symbols.txt
+          sed -n '1,700p' output/video-player-symbols.txt
 
       - name: Upload original, smoke APK and analysis
         uses: actions/upload-artifact@v4
@@ -131,6 +136,9 @@ jobs:
             output/x-12.53.0-fingerprint-smoke.apk
             output/12.53.0-smoke.log
             output/video-player-symbols.txt
+            output/media-symbols.txt
+            output/jadx.log
+            output/jadx-status.txt
             output/player-candidate-files.txt
             output/player-source.tar.gz
           if-no-files-found: error
