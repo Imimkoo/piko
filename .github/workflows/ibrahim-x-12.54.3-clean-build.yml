@@ -1,9 +1,9 @@
-name: Clean X 12.54.3 patch bundle build
+name: Clean X 12.53.0 patch bundle build
 
 on:
   push:
     branches:
-      - ibrahim/x-12.54.3-clean-buffer
+      - ibrahim/x-12.53.0-clean-buffer
   pull_request:
     branches:
       - main
@@ -29,7 +29,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: piko-org/piko-patches-library
-          ref: main
+          ref: dev
           path: piko-patches-library-lib
           persist-credentials: false
 
@@ -69,13 +69,13 @@ jobs:
           sha256sum "$MPP"
           unzip -tq "$MPP"
 
-      - name: Download pinned original X 12.54.3
+      - name: Download pinned original X 12.53.0
         run: |
           set -euo pipefail
           curl -fL --retry 4 --retry-all-errors \
-            "https://d.apkpure.net/b/XAPK/com.twitter.android?version=latest" \
-            -o x-official-12.54.3.xapk
-          echo "21911b0a21d22f3d370f5228d2dd655522b8dc9fc25f93744355793234dfe3cf  x-official-12.54.3.xapk" | sha256sum -c -
+            "https://d.apkpure.net/b/XAPK/com.twitter.android?version=12.53.0-prod.01" \
+            -o x-official-12.53.0.xapk
+          echo "c5522aea560998e2460c4c51714068af13dad2ba38ad7157eccc2caf687a15f5  x-official-12.54.3.xapk" | sha256sum -c -
           unzip -tq x-official-12.54.3.xapk
           mkdir -p xapk-source
           unzip -q x-official-12.54.3.xapk -d xapk-source
@@ -90,15 +90,15 @@ jobs:
             -o morphe-desktop.jar
           echo "3da858a137836cf0c98499183320d8689a4df90c7fc62e560156ff6c9d4b54bd  morphe-desktop.jar" | sha256sum -c -
 
-      - name: Smoke-test 12.54.3 vertical player fingerprint
+      - name: Smoke-test 12.53.0 vertical player fingerprint
         run: |
           set -euo pipefail
           mkdir -p output
           java -jar morphe-desktop.jar patch \
             --patches "$MPP_PATH" \
             --enable "NewX: Disable video player scrolling" \
-            --out "output/x-12.54.3-fingerprint-smoke.apk" \
-            "x-official-12.54.3.xapk" 2>&1 | tee output/12.54.3-smoke.log
+            --out "output/x-12.53.0-fingerprint-smoke.apk" \
+            "x-official-12.54.3.xapk" 2>&1 | tee output/12.53.0-smoke.log
           unzip -tq output/x-12.54.3-fingerprint-smoke.apk
           sha256sum output/x-12.54.3-fingerprint-smoke.apk
 
@@ -119,11 +119,11 @@ jobs:
       - name: Upload original, smoke APK and analysis
         uses: actions/upload-artifact@v4
         with:
-          name: Ibrahim-X-12.54.3-compatibility-analysis
+          name: Ibrahim-X-12.53.0-compatibility-analysis
           path: |
             x-official-12.54.3.xapk
             output/x-12.54.3-fingerprint-smoke.apk
-            output/12.54.3-smoke.log
+            output/12.53.0-smoke.log
             output/video-player-symbols.txt
           if-no-files-found: error
           retention-days: 14
