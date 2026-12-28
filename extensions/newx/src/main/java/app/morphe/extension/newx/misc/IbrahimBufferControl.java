@@ -10,6 +10,8 @@ import android.graphics.Color;
 import android.graphics.Rect;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.Build;
 import android.os.LocaleList;
 import android.util.Log;
@@ -27,6 +29,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.Locale;
@@ -236,13 +239,22 @@ public final class IbrahimBufferControl {
         state.scrollListener = () -> updateButtons(activity, state);
         observer.addOnGlobalLayoutListener(state.globalLayoutListener);
         observer.addOnScrollChangedListener(state.scrollListener);
+        state.bufferRefresh = new Runnable() {
+            @Override public void run() {
+                if (STATES.get(activity) != state || !state.overlay.isAttachedToWindow()) return;
+                updateButtons(activity, state);
+                state.handler.postDelayed(this, 500L);
+            }
+        };
         STATES.put(activity, state);
         updateButtons(activity, state);
+        state.handler.postDelayed(state.bufferRefresh, 250L);
     }
 
     private static synchronized void detachFromActivity(Activity activity) {
         OverlayState state = STATES.remove(activity);
         if (state == null) return;
+        if (state.bufferRefresh != null) state.handler.removeCallbacks(state.bufferRefresh);
         ViewTreeObserver observer = state.root.getViewTreeObserver();
         if (observer.isAlive()) {
             if (state.globalLayoutListener != null) {
@@ -290,6 +302,8 @@ public final class IbrahimBufferControl {
             params.leftMargin = left;
             params.topMargin = top;
             button.setLayoutParams(params);
+            String bufferedSeconds = readBufferedAheadSeconds(video);
+            button.setText(bufferedSeconds == null ? "بفر" : bufferedSeconds + "ث");
             button.setVisibility(View.VISIBLE);
             button.bringToFront();
         }
@@ -302,6 +316,27 @@ public final class IbrahimBufferControl {
             }
         }
         for (View view : stale) state.buttons.remove(view);
+    }
+
+    /**
+     * Reads the real amount of media ahead of the playhead from X's active Media3 PlayerView.
+     * Returns null when the view is a non-player surface or no player is attached yet.
+     */
+    private static String readBufferedAheadSeconds(View videoView) {
+        try {
+            if (videoView == null || !videoView.getClass().getName().contains("PlayerView")) return null;
+            Method getPlayer = videoView.getClass().getMethod("getPlayer");
+            Object player = getPlayer.invoke(videoView);
+            if (player == null) return null;
+            Method getCurrentPosition = player.getClass().getMethod("getCurrentPosition");
+            Method getBufferedPosition = player.getClass().getMethod("getBufferedPosition");
+            long currentMs = ((Number) getCurrentPosition.invoke(player)).longValue();
+            long bufferedMs = ((Number) getBufferedPosition.invoke(player)).longValue();
+            long aheadMs = Math.max(0L, bufferedMs - currentMs);
+            return formatSeconds((int) Math.min(aheadMs, 60000L));
+        } catch (Throwable ignored) {
+            return null;
+        }
     }
 
     private static List<View> findVideoViews(View root, View overlay) {
@@ -496,9 +531,11 @@ public final class IbrahimBufferControl {
     private static final class OverlayState {
         final ViewGroup root;
         final FrameLayout overlay;
+        final Handler handler = new Handler(Looper.getMainLooper());
         final Map<View, TextView> buttons = new IdentityHashMap<>();
         ViewTreeObserver.OnGlobalLayoutListener globalLayoutListener;
         ViewTreeObserver.OnScrollChangedListener scrollListener;
+        Runnable bufferRefresh;
 
         OverlayState(ViewGroup root, FrameLayout overlay) {
             this.root = root;
