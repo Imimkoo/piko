@@ -107,6 +107,35 @@ private val PLAYER_VIEW_BINDING_FINGERPRINT =
         ),
     )
 
+/**
+ * X 12.48.1 has two PlayerView Compose entry points. Both create the same v1 binding callback:
+ * x2.a is the first playback surface and x2.e is the second (used by the alternate feed path).
+ * Keep explicit fingerprints for both so a future X refactor cannot silently drop one surface.
+ */
+private val FIRST_PLAYER_VIEW_COMPOSABLE_FINGERPRINT =
+    Fingerprint(
+        definingClass = "Lcom/x/media/playback/x2;",
+        name = "a",
+        filters = listOf(
+            methodCall(
+                definingClass = "Lcom/x/media/playback/v1;",
+                name = "<init>",
+            ),
+        ),
+    )
+
+private val SECOND_PLAYER_VIEW_COMPOSABLE_FINGERPRINT =
+    Fingerprint(
+        definingClass = "Lcom/x/media/playback/x2;",
+        name = "e",
+        filters = listOf(
+            methodCall(
+                definingClass = "Lcom/x/media/playback/v1;",
+                name = "<init>",
+            ),
+        ),
+    )
+
 @Suppress("unused")
 val newXIbrahimBufferControlPatch =
     patch(
@@ -221,6 +250,15 @@ val newXIbrahimBufferControlPatch =
                 checkCast(loadControlScratch, DEFAULT_LOAD_CONTROL_DESCRIPTOR)
                 move(loadControlRegister, loadControlScratch, DEFAULT_LOAD_CONTROL_DESCRIPTOR)
             }
+
+            requireExactlyOne(
+                "NewX first PlayerView Compose entry point (x2.a)",
+                FIRST_PLAYER_VIEW_COMPOSABLE_FINGERPRINT.scopedMatchAllOrNull().orEmpty(),
+            )
+            requireExactlyOne(
+                "NewX alternate PlayerView Compose entry point (x2.e)",
+                SECOND_PLAYER_VIEW_COMPOSABLE_FINGERPRINT.scopedMatchAllOrNull().orEmpty(),
+            )
 
             val playerViewMethods =
                 PLAYER_VIEW_BINDING_FINGERPRINT
