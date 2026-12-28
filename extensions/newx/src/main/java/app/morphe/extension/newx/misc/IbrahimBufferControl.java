@@ -3,11 +3,9 @@ package app.morphe.extension.newx.misc;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.os.SystemClock;
 import android.util.Log;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -15,7 +13,6 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
-import android.widget.ProgressBar;
 import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -32,8 +29,8 @@ import app.morphe.extension.shared.Utils;
 /**
  * Ibrahim's two-threshold video buffer control for both X Timeline and Failover players.
  *
- * The in-player pill reports the active video codec and live buffered-ahead duration. Its
- * miniature progress bar is refreshed from the actual ExoPlayer position every 350 ms.
+ * The compact in-player chip reports only live buffered-ahead seconds. Codec and effective
+ * speed-adjusted thresholds remain available in the expanded control panel.
  */
 public final class IbrahimBufferControl {
     private static final String TAG = "IbrahimBufferControl";
@@ -51,6 +48,7 @@ public final class IbrahimBufferControl {
     private static volatile long lastBufferedMs = -1L;
     private static volatile String lastCodec = "—";
     private static volatile boolean lastThrottled;
+    private static volatile float lastPlaybackSpeed = 1.0f;
 
     private IbrahimBufferControl() {
     }
@@ -71,8 +69,10 @@ public final class IbrahimBufferControl {
 
             long bufferedUs = readLongField(loadingParameters, "d");
             SharedPreferences preferences = preferences(context);
-            int target = preferences.getInt(TARGET, 3);
-            int resume = preferences.getInt(RESUME, 2);
+            int baseTarget = preferences.getInt(TARGET, 3);
+            int baseResume = preferences.getInt(RESUME, 2);
+            double target = IbrahimBufferPolicy.effectiveSeconds(baseTarget, lastPlaybackSpeed);
+            double resume = IbrahimBufferPolicy.effectiveSeconds(baseResume, lastPlaybackSpeed);
 
             final boolean throttled;
             synchronized (STATE_LOCK) {
@@ -149,57 +149,47 @@ public final class IbrahimBufferControl {
     private static PlayerViewState createPlayerViewState(ViewGroup playerView, Context context) {
         LinearLayout pill = new LinearLayout(context);
         pill.setOrientation(LinearLayout.HORIZONTAL);
-        pill.setGravity(Gravity.CENTER_VERTICAL);
-        pill.setPadding(dp(context, 10), dp(context, 5), dp(context, 9), dp(context, 5));
-        pill.setElevation(dp(context, 7));
-        pill.setContentDescription("إبراهيم — الترميز والبفر الفعلي");
+        pill.setGravity(Gravity.CENTER);
+        pill.setPadding(dp(context, 5), dp(context, 2), dp(context, 5), dp(context, 2));
+        pill.setMinimumWidth(dp(context, 36));
+        pill.setMinimumHeight(dp(context, 26));
+        pill.setElevation(dp(context, 6));
+        pill.setContentDescription("إبراهيم — البفر الفعلي");
 
         GradientDrawable background = new GradientDrawable();
         background.setColor(0xE6121D2B);
-        background.setCornerRadius(dp(context, 18));
+        background.setCornerRadius(dp(context, 14));
         background.setStroke(dp(context, 1), 0x8849DDF5);
         pill.setBackground(background);
 
         TextView status = new TextView(context);
-        status.setText("— · 0.0s");
-        status.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
+        status.setText("0.0s");
+        status.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9);
         status.setTextColor(Color.WHITE);
         status.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         status.setSingleLine(true);
-        status.setGravity(Gravity.CENTER_VERTICAL);
+        status.setGravity(Gravity.CENTER);
         status.setIncludeFontPadding(false);
         pill.addView(status, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        ProgressBar progress = new ProgressBar(
-                context, null, android.R.attr.progressBarStyleHorizontal);
-        progress.setIndeterminate(false);
-        progress.setMax(3_000);
-        progress.setProgress(0);
-        progress.setProgressTintList(ColorStateList.valueOf(0xFF25D8F1));
-        progress.setProgressBackgroundTintList(ColorStateList.valueOf(0x665D7189));
-        LinearLayout.LayoutParams progressParams = new LinearLayout.LayoutParams(
-                dp(context, 42), dp(context, 3));
-        progressParams.leftMargin = dp(context, 8);
-        pill.addView(progress, progressParams);
 
         pill.setOnClickListener(view -> showPanel(context));
 
         if (playerView instanceof FrameLayout) {
             FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT,
-                    dp(context, 35),
+                    dp(context, 26),
                     Gravity.TOP | Gravity.END);
-            params.topMargin = dp(context, 10);
-            params.setMarginEnd(dp(context, 10));
+            params.topMargin = dp(context, 8);
+            params.setMarginEnd(dp(context, 8));
             ((FrameLayout) playerView).addView(pill, params);
         } else {
             playerView.addView(pill, new ViewGroup.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, dp(context, 35)));
+                    ViewGroup.LayoutParams.WRAP_CONTENT, dp(context, 26)));
         }
         pill.bringToFront();
 
-        PlayerViewState state = new PlayerViewState(playerView, status, progress, pill);
+        PlayerViewState state = new PlayerViewState(playerView, status, pill);
         playerView.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
             @Override public void onViewAttachedToWindow(View view) {
                 state.start();
@@ -215,15 +205,13 @@ public final class IbrahimBufferControl {
     private static final class PlayerViewState implements Runnable {
         final ViewGroup playerView;
         final TextView status;
-        final ProgressBar progress;
         final View button;
         Object player;
         boolean scheduled;
 
-        PlayerViewState(ViewGroup playerView, TextView status, ProgressBar progress, View button) {
+        PlayerViewState(ViewGroup playerView, TextView status, View button) {
             this.playerView = playerView;
             this.status = status;
-            this.progress = progress;
             this.button = button;
         }
 
@@ -256,33 +244,34 @@ public final class IbrahimBufferControl {
                 Object boundPlayer = invokeNoArgs(playerView, "getPlayer");
                 if (boundPlayer != player) player = boundPlayer;
                 if (player == null) {
-                    status.setText("— · 0.0s");
-                    progress.setProgress(0);
+                    status.setText("0.0s");
+                    lastPlaybackSpeed = 1.0f;
+                    lastCodec = "—";
                     button.setContentDescription("لا يوجد فيديو نشط");
                     return;
                 }
+
+                float speed = playbackSpeed(player);
+                lastPlaybackSpeed = speed;
 
                 long currentMs = invokeLong(player, "getCurrentPosition", 0L);
                 long bufferedMs = invokeLong(player, "getBufferedPosition", currentMs);
                 long aheadMs = Math.max(0L, bufferedMs - currentMs);
                 String codec = videoCodec(player);
-                int target = getTargetSeconds();
-                int max = Math.max(1, target * 1_000);
 
-                status.setText(codec + " · " + String.format(
+                status.setText(String.format(
                         java.util.Locale.US, "%.1fs", aheadMs / 1_000.0));
-                progress.setMax(max);
-                progress.setProgress((int) Math.min(max, aheadMs));
                 button.setContentDescription(
-                        "الترميز " + codec + "، البفر الفعلي " +
+                        "البفر الفعلي " +
                         String.format(java.util.Locale.US, "%.1f", aheadMs / 1_000.0) +
-                        " ثانية. اضغط للتحكم في البفر.");
+                        " ثانية · الترميز " + codec + " · سرعة التشغيل " +
+                        String.format(java.util.Locale.US, "%.2f", speed) +
+                        "×. اضغط للتحكم في البفر.");
                 lastBufferedMs = aheadMs;
                 lastCodec = codec;
             } catch (Throwable error) {
                 Log.d(TAG, "Could not refresh live player status", error);
-                status.setText("— · —");
-                progress.setProgress(0);
+                status.setText("—");
             }
         }
     }
@@ -330,8 +319,8 @@ public final class IbrahimBufferControl {
             Runnable updateLabels = () -> {
                 int target = Math.max(1, targetSeek.getProgress());
                 int resume = Math.min(resumeSeek.getProgress(), target - 1);
-                targetLabel.setText("البفر الأمامي: " + target + " ثانية");
-                resumeLabel.setText("استئناف التحميل عند: " + resume + " ثانية");
+                targetLabel.setText("البفر الأمامي الأساسي عند 1×: " + target + " ثانية");
+                resumeLabel.setText("بفر الاستئناف الأساسي عند 1×: " + resume + " ثانية");
             };
             targetSeek.setOnSeekBarChangeListener(new SimpleSeekListener() {
                 @Override public void onProgressChanged(SeekBar seekBar, int progressValue, boolean fromUser) {
@@ -381,10 +370,49 @@ public final class IbrahimBufferControl {
     }
 
     private static String currentStatusText() {
-        if (lastBufferedMs < 0L) return "لا توجد قراءة من مشغل الفيديو حتى الآن";
-        return "القراءة الحالية: " + lastCodec + " · " +
+        Context context = getContext();
+        SharedPreferences preferences = context == null ? null : preferences(context);
+        int baseTarget = preferences == null ? 3 : preferences.getInt(TARGET, 3);
+        int baseResume = preferences == null ? 2 : preferences.getInt(RESUME, 2);
+        float speed = lastPlaybackSpeed;
+        double effectiveTarget = IbrahimBufferPolicy.effectiveSeconds(baseTarget, speed);
+        double effectiveResume = IbrahimBufferPolicy.effectiveSeconds(baseResume, speed);
+
+        String details =
+                "السرعة الحالية: " +
+                String.format(java.util.Locale.US, "%.2f", speed) +
+                "× · حد البفر الأمامي: " +
+                String.format(java.util.Locale.US, "%.1f", effectiveTarget) +
+                " ثانية · حد الاستئناف: " +
+                String.format(java.util.Locale.US, "%.1f", effectiveResume) +
+                " ثانية";
+
+        if (lastBufferedMs < 0L) {
+            return details + " · لا توجد قراءة من مشغل الفيديو حتى الآن";
+        }
+        return details + " · البفر الفعلي: " +
                 String.format(java.util.Locale.US, "%.1f", lastBufferedMs / 1_000.0) +
-                " ثانية" + (lastThrottled ? " · التحميل متوقف عند الحد" : " · التحميل متاح");
+                " ثانية · الترميز: " + lastCodec +
+                (lastThrottled ? " · التحميل متوقف عند الحد" : " · التحميل متاح");
+    }
+
+    private static float playbackSpeed(Object player) {
+        try {
+            Object parameters = invokeNoArgs(player, "getPlaybackParameters");
+            Object value = readField(parameters, "speed");
+            if (!(value instanceof Number)) {
+                value = invokeNoArgs(parameters, "getSpeed");
+            }
+            if (value instanceof Number) {
+                float speed = ((Number) value).floatValue();
+                if (Float.isFinite(speed) && speed > 0.0f) {
+                    return Math.max(0.25f, Math.min(4.0f, speed));
+                }
+            }
+        } catch (Throwable error) {
+            Log.d(TAG, "Could not read active playback speed; using 1x", error);
+        }
+        return 1.0f;
     }
 
     private static String videoCodec(Object player) {
@@ -523,12 +551,6 @@ public final class IbrahimBufferControl {
             }
         }
         throw new NoSuchFieldException(name);
-    }
-
-    private static int getTargetSeconds() {
-        Context context = getContext();
-        return context == null ? 3 : Math.max(1, Math.min(60,
-                preferences(context).getInt(TARGET, 3)));
     }
 
     private static int dp(Context context, float value) {
