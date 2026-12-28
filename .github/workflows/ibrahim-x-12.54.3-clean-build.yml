@@ -1,9 +1,6 @@
 name: Clean X 12.53.0 patch bundle build
 
 on:
-  push:
-    branches:
-      - ibrahim/x-12.54.3-clean-buffer
   pull_request:
     branches:
       - main
@@ -46,6 +43,14 @@ jobs:
           echo "MPP_PATH=$MPP" >> "$GITHUB_ENV"
           sha256sum "$MPP"
           unzip -tq "$MPP"
+
+      - name: Upload verified MPP bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: Ibrahim-X-Patches-MPP-3.13.0-dev.5
+          path: ${{ env.MPP_PATH }}
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Download pinned original X 12.53.0
         run: |
