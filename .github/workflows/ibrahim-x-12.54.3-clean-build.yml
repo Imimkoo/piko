@@ -41,6 +41,12 @@ jobs:
           path: morphe-bytecode-lib
           persist-credentials: false
 
+      - name: Align composite library Android Gradle Plugin
+        run: |
+          set -euo pipefail
+          sed -i 's/id("com.android.library") version "9.1.0" apply false/id("com.android.library") version "9.5.3" apply false/' piko-patches-library-lib/build.gradle.kts
+          grep -n 'com.android.library' piko-patches-library-lib/build.gradle.kts
+
       - name: Setup Java 17
         uses: actions/setup-java@v6
         with:
