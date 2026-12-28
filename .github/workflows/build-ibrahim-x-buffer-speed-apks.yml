@@ -115,6 +115,12 @@ jobs:
           piko_library_settings.write_text(piko_library)
           PY
 
+          # The Morphe Gradle plugin's jar task consumes the shared Piko patch-side JAR
+          # by its canonical build/libs path. Composite substitution alone does not materialize it.
+          ./gradlew -p ../piko-patches-library --no-daemon jar
+          test -s ../piko-patches-library/build/libs/piko-patches-library-0.11.0-dev.1.jar
+          echo "Built the Piko shared patch-side library."
+
           # Verify that every source checkout and the exact requested source versions exist.
           for file in \
             ../morphe-patcher/settings.gradle.kts \
