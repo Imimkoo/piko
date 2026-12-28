@@ -41,13 +41,13 @@ jobs:
       - name: Cache Gradle
         uses: burrunan/gradle-cache-action@v3
 
-      - name: Checkout public source dependencies for offline composite builds
+      - name: Checkout pinned public source dependencies
         shell: bash
         run: |
           set -euo pipefail
 
-          # This fork cannot read the upstream private GitHub Packages coordinates with its own
-          # GITHUB_TOKEN. Use the exact public source revisions supported by this Piko branch.
+          # The fork's GITHUB_TOKEN cannot read MorpheApp's private package registry. Build
+          # against the exact public source projects instead, all pinned to known revisions.
           mkdir -p ../morphe-bytecode ../piko-patches-library
 
           git -C ../morphe-bytecode init
@@ -57,32 +57,77 @@ jobs:
 
           git -C ../piko-patches-library init
           git -C ../piko-patches-library remote add origin https://github.com/piko-org/piko-patches-library.git
-          git -C ../piko-patches-library fetch --depth=1 origin 9738a181ede492bfdbb9fa45033999bd1a10f4aa
+          git -C ../piko-patches-library fetch --depth=1 origin 344d8d39ea82382590a92bbfdfa6ad52eafb6863
           git -C ../piko-patches-library checkout --detach FETCH_HEAD
 
-          test -f ../morphe-bytecode/settings.gradle.kts
-          test -f ../piko-patches-library/settings.gradle.kts
+          git clone --depth=1 --branch v2.8.2 https://github.com/MorpheApp/morphe-patcher.git ../morphe-patcher
+          git clone --depth=1 --branch v2.3.3 https://github.com/MorpheApp/morphe-patches-library.git ../morphe-patches-library
+
+          # Keep the Piko shared library's advertised version and match the AGP used by this
+          # Piko branch; its upstream dev.2 source changed AGP before this branch did.
+          sed -i 's/version = 0.11.0-dev.2/version = 0.11.0-dev.1/' ../piko-patches-library/gradle.properties
+          sed -i 's/id("com.android.library") version "9.5.3"/id("com.android.library") version "9.1.0"/' ../piko-patches-library/build.gradle.kts
           grep -Fq "version = 0.11.0-dev.1" ../piko-patches-library/gradle.properties
+          grep -Fq 'id("com.android.library") version "9.1.0"' ../piko-patches-library/build.gradle.kts
 
-          # Build the exact source dependency artifacts before the main Piko build. The Morphe
-          # patch plugin's jar task unpacks this file by its concrete build path, so resolving a
-          # composite project dependency alone is insufficient on a clean runner.
-          ./gradlew -p ../morphe-bytecode --no-daemon publishToMavenLocal
-
+          # Substitute Morphe packages with the matching, pinned source projects in the
+          # standalone bytecode and Piko shared-library builds.
           python3 - <<'PY'
           from pathlib import Path
-          settings = Path("../piko-patches-library/settings.gradle.kts")
-          source = settings.read_text()
-          marker = "dependencyResolutionManagement {\\n    repositories {\\n"
-          if marker not in source:
-              raise SystemExit("Cannot add local Maven repository to Piko dependency build.")
-          source = source.replace(marker, marker + "        mavenLocal()\\n", 1)
-          settings.write_text(source)
+
+          bytecode_settings = Path("../morphe-bytecode/settings.gradle.kts")
+          bytecode = bytecode_settings.read_text()
+          bytecode += """
+          includeBuild("../morphe-patcher") {
+              dependencySubstitution {
+                  substitute(module("app.morphe:morphe-patcher")).using(project(":"))
+              }
+          }
+          includeBuild("../morphe-patches-library") {
+              dependencySubstitution {
+                  substitute(module("app.morphe:morphe-patches-library")).using(project(":patch-library"))
+                  substitute(module("app.morphe:morphe-extensions-library")).using(project(":extension-library"))
+              }
+          }
+          """
+          bytecode_settings.write_text(bytecode)
+
+          piko_library_settings = Path("../piko-patches-library/settings.gradle.kts")
+          piko_library = piko_library_settings.read_text()
+          piko_library += """
+          includeBuild("../morphe-patcher") {
+              dependencySubstitution {
+                  substitute(module("app.morphe:morphe-patcher")).using(project(":"))
+              }
+          }
+          includeBuild("../morphe-patches-library") {
+              dependencySubstitution {
+                  substitute(module("app.morphe:morphe-patches-library")).using(project(":patch-library"))
+                  substitute(module("app.morphe:morphe-extensions-library")).using(project(":extension-library"))
+              }
+          }
+          includeBuild("../morphe-bytecode") {
+              dependencySubstitution {
+                  substitute(module("crimera:morphe-bytecode")).using(project(":"))
+              }
+          }
+          """
+          piko_library_settings.write_text(piko_library)
           PY
 
-          ./gradlew -p ../piko-patches-library --no-daemon jar
-          test -s ../piko-patches-library/build/libs/piko-patches-library-0.11.0-dev.1.jar
-          echo "Pinned public source dependencies and the patch-side library jar are ready."
+          # Verify that every source checkout and the exact requested source versions exist.
+          for file in \
+            ../morphe-patcher/settings.gradle.kts \
+            ../morphe-patches-library/settings.gradle.kts \
+            ../morphe-bytecode/settings.gradle.kts \
+            ../piko-patches-library/settings.gradle.kts; do
+            test -s "$file"
+          done
+          grep -Fq 'version = 2.8.2' ../morphe-patcher/gradle.properties
+          grep -Fq 'version = 2.3.3' ../morphe-patches-library/gradle.properties
+          echo "All pinned source dependencies are ready."
+          git -C ../morphe-patcher rev-parse HEAD
+          git -C ../morphe-patches-library rev-parse HEAD
 
       - name: Build a fresh MPP from the modified source
         env:
