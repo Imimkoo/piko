@@ -16,7 +16,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - name: Checkout clean Piko patch source
         uses: actions/checkout@v7
@@ -25,8 +25,6 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
-      # Resolve Piko-only libraries from their public source repositories.
-      # This avoids relying on cross-owner GitHub Packages that the fork token cannot read.
       - name: Checkout Piko shared patch library
         uses: actions/checkout@v7
         with:
@@ -52,24 +50,74 @@ jobs:
       - name: Cache Gradle
         uses: burrunan/gradle-cache-action@v3
 
-      - name: Build patch bundle and tests
+      - name: Build patch bundle
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: ./gradlew --no-daemon clean buildAndroid
-
-      - name: Verify patch bundle
         run: |
           set -euo pipefail
+          ./gradlew --no-daemon clean buildAndroid
           MPP="$(find patches/build/libs -maxdepth 1 -type f -name '*.mpp' -print -quit)"
           test -n "$MPP"
           test -s "$MPP"
+          echo "MPP_PATH=$MPP" >> "$GITHUB_ENV"
           sha256sum "$MPP"
           unzip -tq "$MPP"
 
-      - name: Upload clean patch bundle
+      - name: Download pinned original X 12.54.3
+        run: |
+          set -euo pipefail
+          curl -fL --retry 4 --retry-all-errors \
+            "https://d.apkpure.net/b/XAPK/com.twitter.android?version=latest" \
+            -o x-official-12.54.3.xapk
+          echo "21911b0a21d22f3d370f5228d2dd655522b8dc9fc25f93744355793234dfe3cf  x-official-12.54.3.xapk" | sha256sum -c -
+          unzip -tq x-official-12.54.3.xapk
+          mkdir -p xapk-source
+          unzip -q x-official-12.54.3.xapk -d xapk-source
+          find xapk-source -maxdepth 2 -type f -name '*.apk' -printf '%p %s bytes\n' | sort
+          test -n "$(find xapk-source -maxdepth 2 -type f -name 'base.apk' -print -quit)"
+
+      - name: Download verified Morphe CLI
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 \
+            "https://github.com/MorpheApp/morphe-desktop/releases/download/v2.9.0/morphe-desktop-2.9.0-all.jar" \
+            -o morphe-desktop.jar
+          echo "3da858a137836cf0c98499183320d8689a4df90c7fc62e560156ff6c9d4b54bd  morphe-desktop.jar" | sha256sum -c -
+
+      - name: Smoke-test 12.54.3 vertical player fingerprint
+        run: |
+          set -euo pipefail
+          mkdir -p output
+          java -jar morphe-desktop.jar patch \
+            --patches "$MPP_PATH" \
+            --enable "NewX: Disable video player scrolling" \
+            --out "output/x-12.54.3-fingerprint-smoke.apk" \
+            "x-official-12.54.3.xapk" 2>&1 | tee output/12.54.3-smoke.log
+          unzip -tq output/x-12.54.3-fingerprint-smoke.apk
+          sha256sum output/x-12.54.3-fingerprint-smoke.apk
+
+      - name: Install JADX and inspect video playback classes
+        run: |
+          set -euo pipefail
+          JADJ_RELEASE="$(curl -fsSL https://api.github.com/repos/skylot/jadx/releases/latest)"
+          JADJ_URL="$(python -c 'import json,sys; d=json.load(sys.stdin); print(next(a["browser_download_url"] for a in d["assets"] if a["name"].endswith(".zip") and "with-jre" in a["name"]))' <<< "$JADJ_RELEASE")"
+          curl -fL --retry 3 "$JADJ_URL" -o jadx.zip
+          unzip -q jadx.zip -d jadx
+          JADJ="$(find jadx -type f -path '*/bin/jadx' -print -quit)"
+          test -x "$JADJ"
+          "$JADJ" --threads-count 4 --no-res --no-imports -d output/x-decompiled xapk-source/base.apk
+          grep -RinE "DefaultLoadControl|ExoPlayerImpl|PlaybackParameters|LoadControl|PlayerView|media3|exoplayer|VideoPlayer" output/x-decompiled > output/video-player-symbols.txt || true
+          wc -l output/video-player-symbols.txt
+          sed -n '1,500p' output/video-player-symbols.txt
+
+      - name: Upload original, smoke APK and analysis
         uses: actions/upload-artifact@v4
         with:
-          name: Ibrahim-X-12.54.3-clean-patches
-          path: patches/build/libs/*.mpp
+          name: Ibrahim-X-12.54.3-compatibility-analysis
+          path: |
+            x-official-12.54.3.xapk
+            output/x-12.54.3-fingerprint-smoke.apk
+            output/12.54.3-smoke.log
+            output/video-player-symbols.txt
           if-no-files-found: error
           retention-days: 14
