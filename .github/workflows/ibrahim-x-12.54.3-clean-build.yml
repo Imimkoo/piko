@@ -58,7 +58,11 @@ jobs:
           mkdir -p xapk-source
           unzip -q x-official-12.53.0.xapk -d xapk-source
           find xapk-source -maxdepth 2 -type f -name '*.apk' -printf '%p %s bytes\n' | sort
-          test -n "$(find xapk-source -maxdepth 2 -type f -name 'base.apk' -print -quit)"
+          BASE_APK="$(find xapk-source -maxdepth 2 -type f \\( -name 'base.apk' -o -name 'com.twitter.android.apk' \\) -print -quit)"
+          test -n "$BASE_APK"
+          test -s "$BASE_APK"
+          echo "BASE_APK=$BASE_APK" >> "$GITHUB_ENV"
+          echo "Selected base APK: $BASE_APK"
 
       - name: Download verified Morphe CLI
         run: |
@@ -89,7 +93,7 @@ jobs:
           unzip -q jadx.zip -d jadx
           JADJ="$(find jadx -type f -path '*/bin/jadx' -print -quit)"
           test -x "$JADJ"
-          "$JADJ" --threads-count 4 --no-res --no-imports -d output/x-decompiled xapk-source/base.apk
+          "$JADJ" --threads-count 4 --no-res --no-imports -d output/x-decompiled "$BASE_APK"
           grep -RinE "DefaultLoadControl|ExoPlayerImpl|PlaybackParameters|LoadControl|PlayerView|media3|exoplayer|VideoPlayer" output/x-decompiled > output/video-player-symbols.txt || true
           wc -l output/video-player-symbols.txt
           sed -n '1,500p' output/video-player-symbols.txt
@@ -100,6 +104,7 @@ jobs:
           name: Ibrahim-X-12.53.0-compatibility-analysis
           path: |
             x-official-12.53.0.xapk
+            ${{ env.MPP_PATH }}
             output/x-12.53.0-fingerprint-smoke.apk
             output/12.53.0-smoke.log
             output/video-player-symbols.txt
