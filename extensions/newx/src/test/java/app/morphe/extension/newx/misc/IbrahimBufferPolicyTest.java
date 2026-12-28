@@ -36,6 +36,7 @@ public final class IbrahimBufferPolicyTest {
 
         assertEquals(3.5d, IbrahimBufferPolicy.effectiveSeconds(3, 1.5f), 0.001d);
         assertEquals(3d, IbrahimBufferPolicy.effectiveSeconds(3, 1f), 0.001d);
+        assertEquals(1d, IbrahimBufferPolicy.effectiveSeconds(0, 2f), 0.001d);
         assertEquals(2d, IbrahimBufferPolicy.effectiveSeconds(2, 1f), 0.001d);
         assertFalse(policy.shouldThrottle(3_500_000L, 3, 2, 2f));
         assertTrue(policy.shouldThrottle(3_500_000L, 3, 2, 1f));
