@@ -3,7 +3,7 @@ name: Clean X 12.53.0 patch bundle build
 on:
   push:
     branches:
-      - ibrahim/x-12.53.0-clean-buffer
+      - ibrahim/x-12.54.3-clean-buffer
   pull_request:
     branches:
       - main
@@ -75,10 +75,10 @@ jobs:
           curl -fL --retry 4 --retry-all-errors \
             "https://d.apkpure.net/b/XAPK/com.twitter.android?version=12.53.0-prod.01" \
             -o x-official-12.53.0.xapk
-          echo "c5522aea560998e2460c4c51714068af13dad2ba38ad7157eccc2caf687a15f5  x-official-12.54.3.xapk" | sha256sum -c -
-          unzip -tq x-official-12.54.3.xapk
+          echo "c5522aea560998e2460c4c51714068af13dad2ba38ad7157eccc2caf687a15f5  x-official-12.53.0.xapk" | sha256sum -c -
+          unzip -tq x-official-12.53.0.xapk
           mkdir -p xapk-source
-          unzip -q x-official-12.54.3.xapk -d xapk-source
+          unzip -q x-official-12.53.0.xapk -d xapk-source
           find xapk-source -maxdepth 2 -type f -name '*.apk' -printf '%p %s bytes\n' | sort
           test -n "$(find xapk-source -maxdepth 2 -type f -name 'base.apk' -print -quit)"
 
@@ -98,9 +98,9 @@ jobs:
             --patches "$MPP_PATH" \
             --enable "NewX: Disable video player scrolling" \
             --out "output/x-12.53.0-fingerprint-smoke.apk" \
-            "x-official-12.54.3.xapk" 2>&1 | tee output/12.53.0-smoke.log
-          unzip -tq output/x-12.54.3-fingerprint-smoke.apk
-          sha256sum output/x-12.54.3-fingerprint-smoke.apk
+            "x-official-12.53.0.xapk" 2>&1 | tee output/12.53.0-smoke.log
+          unzip -tq output/x-12.53.0-fingerprint-smoke.apk
+          sha256sum output/x-12.53.0-fingerprint-smoke.apk
 
       - name: Install JADX and inspect video playback classes
         run: |
@@ -121,8 +121,8 @@ jobs:
         with:
           name: Ibrahim-X-12.53.0-compatibility-analysis
           path: |
-            x-official-12.54.3.xapk
-            output/x-12.54.3-fingerprint-smoke.apk
+            x-official-12.53.0.xapk
+            output/x-12.53.0-fingerprint-smoke.apk
             output/12.53.0-smoke.log
             output/video-player-symbols.txt
           if-no-files-found: error
