@@ -35,6 +35,7 @@ private const val OBJECT_DESCRIPTOR = "Ljava/lang/Object;"
 private const val LOAD_PARAMETERS_DESCRIPTOR = "Landroidx/media3/exoplayer/v0;"
 private const val MEDIA_CONFIG_DESCRIPTOR = "Lcom/x/media/playback/fs/a;"
 private const val DEFAULT_LOAD_CONTROL_DESCRIPTOR = "Landroidx/media3/exoplayer/w0;"
+private const val DEFAULT_LOAD_CONTROL_BUILDER_RESULT_DESCRIPTOR = "Landroidx/media3/exoplayer/i;"
 private const val BUFFER_CONTROL_DESCRIPTOR = "Lapp/morphe/extension/newx/misc/IbrahimBufferControl;"
 
 private val IBRAHIM_X_BUFFER_COMPATIBILITY =
@@ -84,7 +85,7 @@ private val FAILOVER_LOAD_CONTROL_BUILD_FINGERPRINT =
                 definingClass = "Landroidx/media3/exoplayer/f;",
                 name = "a",
                 parameters = emptyList(),
-                returnType = DEFAULT_LOAD_CONTROL_DESCRIPTOR,
+                returnType = DEFAULT_LOAD_CONTROL_BUILDER_RESULT_DESCRIPTOR,
             ),
         ),
     )
