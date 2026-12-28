@@ -3,7 +3,8 @@ package app.crimera.patches.newx.misc.ibrahimbuffer
 import app.crimera.bytecode.insertHook
 import app.crimera.bytecode.methodReference
 import app.crimera.patches.common.requireExactlyOne
-import app.crimera.patches.newx.settings.newXSettingsPatch
+import app.crimera.patches.newx.misc.extension.newXExtensionPatch
+import app.crimera.patches.newx.misc.extension.newXInitHook
 import app.crimera.patches.newx.utils.Constants.COMPATIBILITY_NEW_X
 import app.crimera.patches.newx.utils.unsupportedOnMount
 import app.morphe.patcher.patch.mutableClassDefBy
@@ -16,6 +17,7 @@ private const val BUFFER_CONTROL_DESCRIPTOR =
     "Lapp/morphe/extension/newx/misc/IbrahimBufferControl;"
 private const val APPLY_THRESHOLDS_METHOD =
     "$BUFFER_CONTROL_DESCRIPTOR->applyLoadControlThresholds(Ljava/lang/Object;Ljava/lang/Object;)V"
+private const val INSTALL_METHOD = "$BUFFER_CONTROL_DESCRIPTOR->install()V"
 
 /**
  * Hooks Media3 DefaultLoadControl.shouldStartPlayback for the pinned X 12.53.0 build.
@@ -30,9 +32,15 @@ val ibrahimBufferControlPatch =
         unsupportedOnMount()
         compatibleWith(COMPATIBILITY_NEW_X)
         category("NewX patches")
-        dependsOn(newXSettingsPatch)
+        dependsOn(newXExtensionPatch)
 
         execute {
+            // newXExtensionPatch inserts Utils.setContext at index 0 during finalization.
+            // Insert at index 0 now so the final order is setContext(), then install().
+            newXInitHook.fingerprint.method.insertHook(index = 0, relocateBranchTargets = true) {
+                invokeStatic(methodReference(INSTALL_METHOD))
+            }
+
             val loadControlClass = mutableClassDefBy(LOAD_CONTROL_DESCRIPTOR)
             val startPlaybackMethod = requireExactlyOne(
                 "X 12.53.0 Media3 DefaultLoadControl.shouldStartPlayback",
