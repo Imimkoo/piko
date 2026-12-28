@@ -387,7 +387,7 @@ public final class IbrahimBufferControl {
         button.setContentDescription("التحكم في البفر");
         button.setClickable(true);
         button.setFocusable(true);
-        button.setOnClickListener(view -> showControls(activity));
+        button.setOnClickListener(view -> { /* Bound to the specific player view by updateButtons(). */ });
         return button;
     }
 
