@@ -4,6 +4,9 @@ on:
   push:
     branches:
       - ibrahim/x-12.54.3-clean-buffer
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
@@ -13,16 +16,43 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
-      - name: Checkout clean source
+      - name: Checkout clean Piko patch source
         uses: actions/checkout@v7
         with:
           ref: ibrahim/x-12.54.3-clean-buffer
           persist-credentials: false
           fetch-depth: 0
 
-      - name: Build current Piko patches
+      # Resolve Piko-only libraries from their public source repositories.
+      # This avoids relying on cross-owner GitHub Packages that the fork token cannot read.
+      - name: Checkout Piko shared patch library
+        uses: actions/checkout@v7
+        with:
+          repository: piko-org/piko-patches-library
+          ref: main
+          path: piko-patches-library-lib
+          persist-credentials: false
+
+      - name: Checkout typed bytecode library
+        uses: actions/checkout@v7
+        with:
+          repository: piko-org/morphe-bytecode
+          ref: main
+          path: morphe-bytecode-lib
+          persist-credentials: false
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Cache Gradle
+        uses: burrunan/gradle-cache-action@v3
+
+      - name: Build patch bundle and tests
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: ./gradlew --no-daemon clean buildAndroid
