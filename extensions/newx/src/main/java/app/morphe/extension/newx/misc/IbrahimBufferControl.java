@@ -73,7 +73,8 @@ public final class IbrahimBufferControl {
                     state.periodIdentity = periodIdentity;
                     state.policy.reset();
                 }
-                return state.policy.shouldThrottle(bufferedUs, target, resume);
+                float playbackSpeed = readPlaybackSpeed(loadingParameters);
+                return state.policy.shouldThrottle(bufferedUs, target, resume, playbackSpeed);
             }
         } catch (Throwable error) {
             // Fail open: a reflection or preference problem leaves X's native loading behavior.
@@ -99,31 +100,32 @@ public final class IbrahimBufferControl {
 
         try {
             TextView chip = new TextView(context);
-            chip.setText("— · —");
-            chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+            chip.setText("—");
+            chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
             chip.setTextColor(Color.WHITE);
             chip.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
             chip.setGravity(Gravity.CENTER);
             chip.setSingleLine(true);
-            chip.setPadding(dp(context, 10), 0, dp(context, 10), 0);
-            chip.setMinHeight(dp(context, 32));
-            chip.setElevation(dp(context, 8));
+            chip.setPadding(dp(context, 6), 0, dp(context, 6), 0);
+            chip.setMinHeight(dp(context, 24));
+            chip.setIncludeFontPadding(false);
+            chip.setElevation(dp(context, 6));
             GradientDrawable background = new GradientDrawable();
             background.setColor(0xE619202B);
-            background.setCornerRadius(dp(context, 18));
+            background.setCornerRadius(dp(context, 13));
             background.setStroke(dp(context, 1), 0x8867D5C4);
             chip.setBackground(background);
-            chip.setContentDescription("إبراهيم: الترميز والبفر الفعلي");
-            chip.setOnClickListener(view -> showPanel(context));
+            chip.setContentDescription("إبراهيم: عرض البفر الفعلي وإعداداته والترميز");
+            chip.setOnClickListener(view -> showPanel(context, playerView));
 
             if (!(playerView instanceof FrameLayout)) {
                 throw new IllegalStateException("X PlayerView is not a FrameLayout");
             }
             FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, dp(context, 34),
+                    ViewGroup.LayoutParams.WRAP_CONTENT, dp(context, 26),
                     Gravity.TOP | Gravity.END);
-            params.topMargin = dp(context, 10);
-            params.setMarginEnd(dp(context, 10));
+            params.topMargin = dp(context, 8);
+            params.setMarginEnd(dp(context, 8));
             ((FrameLayout) playerView).addView(chip, params);
             chip.bringToFront();
 
@@ -132,14 +134,10 @@ public final class IbrahimBufferControl {
                     if (!chip.isAttachedToWindow()) return;
                     try {
                         Object player = invokeNoArgs(playerView, "getPlayer");
-                        String codec = readVideoCodec(player);
                         double bufferedSeconds = readForwardBufferSeconds(player);
-                        String bufferText = bufferedSeconds < 0
-                                ? "—"
-                                : String.format(java.util.Locale.US, "%.1fs", bufferedSeconds);
-                        chip.setText(codec + " · " + bufferText);
+                        chip.setText(bufferedSeconds < 0 ? "—" : formatSeconds(bufferedSeconds));
                     } catch (Throwable error) {
-                        chip.setText("— · —");
+                        chip.setText("—");
                         Log.d(TAG, "Live player telemetry is not available yet", error);
                     }
                     chip.postDelayed(this, 450L);
@@ -162,7 +160,7 @@ public final class IbrahimBufferControl {
         }
     }
 
-    private static void showPanel(Context context) {
+    private static void showPanel(Context context, ViewGroup playerView) {
         try {
             SharedPreferences preferences = preferences(context);
             LinearLayout content = new LinearLayout(context);
@@ -170,13 +168,22 @@ public final class IbrahimBufferControl {
             int horizontal = dp(context, 20);
             content.setPadding(horizontal, dp(context, 10), horizontal, dp(context, 8));
 
-            TextView description = label(context,
-                    "التحكم موحّد لكل مشغلات الفيديو، بما فيها التقليب العمودي.",
-                    13, 0xFFB8C1CE, false);
-            content.addView(description);
-
             int savedTarget = Math.max(0, Math.min(120, preferences.getInt(TARGET, 3)));
             int savedResume = Math.max(0, Math.min(60, preferences.getInt(RESUME, 2)));
+            Object currentPlayer = invokeNoArgs(playerView, "getPlayer");
+            String currentCodec = readVideoCodec(currentPlayer);
+            float currentSpeed = readPlayerPlaybackSpeed(currentPlayer);
+            double speedExtra = Math.max(0d, currentSpeed - 1d);
+            String appliedTarget = savedTarget == 0 ? "بدون حد" :
+                    formatSeconds(savedTarget + speedExtra);
+            String appliedResume = formatSeconds(savedResume + speedExtra);
+            TextView description = label(context,
+                    "الترميز الحالي: " + currentCodec +
+                    "\nسرعة التشغيل: " + formatSpeed(currentSpeed) +
+                    "\nالبفر الأمامي المطبق الآن: " + appliedTarget +
+                    "\nبفر الاستئناف المطبق الآن: " + appliedResume,
+                    13, 0xFFB8C1CE, false);
+            content.addView(description);
 
             TextView targetLabel = label(context, "", 14, Color.WHITE, true);
             SeekBar targetSeek = new SeekBar(context);
@@ -295,6 +302,71 @@ public final class IbrahimBufferControl {
         if (value.contains("mp4v")) return "MP4V";
         if (value.contains("vp08") || value.contains("vp8")) return "VP8";
         return "—";
+    }
+
+    /** Read the playback speed carried by Media3 LoadControl.Parameters. */
+    private static float readPlaybackSpeed(Object parameters) {
+        if (parameters == null) return 1f;
+        Class<?> cursor = parameters.getClass();
+        Field fallback = null;
+        while (cursor != null) {
+            for (Field field : cursor.getDeclaredFields()) {
+                if (java.lang.reflect.Modifier.isStatic(field.getModifiers())) continue;
+                if ("playbackSpeed".equals(field.getName())) {
+                    try {
+                        field.setAccessible(true);
+                        Object value = field.get(parameters);
+                        if (value instanceof Number) {
+                            float speed = ((Number) value).floatValue();
+                            return validSpeed(speed) ? speed : 1f;
+                        }
+                    } catch (Throwable ignored) {}
+                }
+                if (field.getType() == float.class || field.getType() == Float.class) {
+                    if (fallback == null) fallback = field;
+                }
+            }
+            cursor = cursor.getSuperclass();
+        }
+        if (fallback != null) {
+            try {
+                fallback.setAccessible(true);
+                float speed = ((Number) fallback.get(parameters)).floatValue();
+                if (validSpeed(speed)) return speed;
+            } catch (Throwable ignored) {}
+        }
+        return 1f;
+    }
+
+    /** Read the displayed speed for the details panel without relying on private player internals. */
+    private static float readPlayerPlaybackSpeed(Object player) {
+        if (player == null) return 1f;
+        try {
+            Object playbackParameters = invokeNoArgs(player, "getPlaybackParameters");
+            Object value = readField(playbackParameters, "speed");
+            if (value instanceof Number) {
+                float speed = ((Number) value).floatValue();
+                return validSpeed(speed) ? speed : 1f;
+            }
+        } catch (Throwable ignored) {
+        }
+        return 1f;
+    }
+
+    private static boolean validSpeed(float speed) {
+        return speed > 0f && !Float.isNaN(speed) && !Float.isInfinite(speed);
+    }
+
+    private static String formatSeconds(double seconds) {
+        if (Math.abs(seconds - Math.rint(seconds)) < 0.05d) {
+            return String.format(java.util.Locale.US, "%.0fs", seconds);
+        }
+        return String.format(java.util.Locale.US, "%.1fs", seconds);
+    }
+
+    private static String formatSpeed(float speed) {
+        return String.format(java.util.Locale.US, "%.2gx", speed)
+                .replaceAll("\\.?0+x$", "x");
     }
 
     private static double readForwardBufferSeconds(Object player) {
