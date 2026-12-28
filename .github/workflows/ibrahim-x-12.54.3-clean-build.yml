@@ -98,6 +98,31 @@ jobs:
           unzip -tq output/x-12.53.0-fingerprint-smoke.apk
           sha256sum output/x-12.53.0-fingerprint-smoke.apk
 
+      - name: Build Ibrahim buffer-control APK
+        run: |
+          set -euo pipefail
+          mkdir -p output
+          java -jar morphe-desktop.jar patch \
+            --patches "$MPP_PATH" \
+            --enable "Ibrahim: Buffer Control" \
+            --out "output/ibrahim-x-12.53.0-buffer.apk" \
+            "x-official-12.53.0.xapk" 2>&1 | tee output/ibrahim-buffer-patch.log
+          test -s output/ibrahim-x-12.53.0-buffer.apk
+          unzip -tq output/ibrahim-x-12.53.0-buffer.apk
+          python - <<'PY'
+          import zipfile
+          path = "output/ibrahim-x-12.53.0-buffer.apk"
+          with zipfile.ZipFile(path) as apk:
+              names = apk.namelist()
+              assert "AndroidManifest.xml" in names, "APK is missing AndroidManifest.xml"
+              assert any(name.startswith("classes") and name.endswith(".dex") for name in names), "APK has no DEX"
+              arm64 = [name for name in names if "lib/arm64-v8a/" in name]
+              print("DEX files:", sum(name.startswith("classes") and name.endswith(".dex") for name in names))
+              print("arm64 native libraries:", len(arm64))
+              print("APK entries:", len(names))
+          PY
+          sha256sum output/ibrahim-x-12.53.0-buffer.apk
+
       - name: Install JADX and inspect video playback classes
         run: |
           set -euo pipefail
@@ -147,6 +172,8 @@ jobs:
             ${{ env.MPP_PATH }}
             output/x-12.53.0-fingerprint-smoke.apk
             output/12.53.0-smoke.log
+            output/ibrahim-x-12.53.0-buffer.apk
+            output/ibrahim-buffer-patch.log
             output/video-player-symbols.txt
             output/media-symbols.txt
             output/jadx.log
