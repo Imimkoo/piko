@@ -58,7 +58,10 @@ jobs:
           mkdir -p xapk-source
           unzip -q x-official-12.53.0.xapk -d xapk-source
           find xapk-source -maxdepth 2 -type f -name '*.apk' -printf '%p %s bytes\n' | sort
-          BASE_APK="$(find xapk-source -maxdepth 2 -type f \\( -name 'base.apk' -o -name 'com.twitter.android.apk' \\) -print -quit)"
+          BASE_APK="$(find xapk-source -maxdepth 2 -type f -name 'com.twitter.android.apk' -print -quit)"
+          if [[ -z "$BASE_APK" ]]; then
+            BASE_APK="$(find xapk-source -maxdepth 2 -type f -name 'base.apk' -print -quit)"
+          fi
           test -n "$BASE_APK"
           test -s "$BASE_APK"
           echo "BASE_APK=$BASE_APK" >> "$GITHUB_ENV"
