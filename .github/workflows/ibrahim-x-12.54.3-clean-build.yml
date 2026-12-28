@@ -104,6 +104,7 @@ jobs:
           mkdir -p output
           java -jar morphe-desktop.jar patch \
             --patches "$MPP_PATH" \
+            --exclusive \
             --enable "Ibrahim: Buffer Control" \
             --out "output/ibrahim-x-12.53.0-buffer.apk" \
             "x-official-12.53.0.xapk" 2>&1 | tee output/ibrahim-buffer-patch.log
