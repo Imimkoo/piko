@@ -158,7 +158,7 @@ val customFontPatch =
                     )
                     action(
                         id = "newx.content.custom_font.delete",
-                        strings = settingStrings("piko_newx_delete_font", summary = false),
+                        strings = settingStrings("piko_newx_delete_font", summary = null),
                         order = 120,
                         handlerClassDescriptor = "$FONT_CLASS\$DeleteFontAction;",
                     )
@@ -177,7 +177,7 @@ val customFontPatch =
                     )
                     action(
                         id = "newx.content.custom_emoji_font.delete",
-                        strings = settingStrings("piko_newx_delete_emoji_font", summary = false),
+                        strings = settingStrings("piko_newx_delete_emoji_font", summary = null),
                         order = 220,
                         handlerClassDescriptor = "$FONT_CLASS\$DeleteEmojiFontAction;",
                     )
