@@ -305,6 +305,7 @@ public final class IbrahimBufferControl {
             String bufferedSeconds = readBufferedAheadSeconds(video);
             button.setText(bufferedSeconds == null ? "بفر" : bufferedSeconds + "ث");
             button.setVisibility(View.VISIBLE);
+            button.setOnClickListener(view -> showControls(activity, video));
             button.bringToFront();
         }
 
@@ -390,9 +391,9 @@ public final class IbrahimBufferControl {
         return button;
     }
 
-    private static void showControls(Activity activity) {
+    private static void showControls(Activity activity, View videoView) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
-        Context context = activity.getApplicationContext();
+        Context context = activity;
         SharedPreferences preferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
 
         LinearLayout form = new LinearLayout(activity);
@@ -401,12 +402,15 @@ public final class IbrahimBufferControl {
         form.setPadding(side, dp(activity, 4), side, 0);
 
         TextView currentValues = new TextView(activity);
-        currentValues.setText("القيم المحفوظة: الأمامي " +
+        String actualBufferedSeconds = readBufferedAheadSeconds(videoView);
+        currentValues.setText("الإعدادات المحفوظة: الأمامي " +
                 (preferences.getInt(FORWARD_MS, UNSET) == UNSET ? "افتراضي" :
                         formatSeconds(preferences.getInt(FORWARD_MS, UNSET))) +
                 " ث · الاستئناف " +
                 (preferences.getInt(RESUME_MS, UNSET) == UNSET ? "افتراضي" :
-                        formatSeconds(preferences.getInt(RESUME_MS, UNSET))) + " ث");
+                        formatSeconds(preferences.getInt(RESUME_MS, UNSET))) +
+                " ث\nالمخزن فعليًا الآن: " +
+                (actualBufferedSeconds == null ? "غير متاح من هذا المشغل" : actualBufferedSeconds + " ثانية"));
         currentValues.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         form.addView(currentValues, new LinearLayout.LayoutParams(-1, -2));
 
