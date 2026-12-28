@@ -106,7 +106,7 @@ jobs:
         run: |
           set -euo pipefail
           JADJ_RELEASE="$(curl -fsSL https://api.github.com/repos/skylot/jadx/releases/latest)"
-          JADJ_URL="$(python -c 'import json,sys; d=json.load(sys.stdin); print(next(a["browser_download_url"] for a in d["assets"] if a["name"].endswith(".zip") and "with-jre" in a["name"]))' <<< "$JADJ_RELEASE")"
+          JADJ_URL="$(python -c 'import json,sys; d=json.load(sys.stdin); print(next(a["browser_download_url"] for a in d["assets"] if a["name"].startswith("jadx-") and a["name"].endswith(".zip")))' <<< "$JADJ_RELEASE")"
           curl -fL --retry 3 "$JADJ_URL" -o jadx.zip
           unzip -q jadx.zip -d jadx
           JADJ="$(find jadx -type f -path '*/bin/jadx' -print -quit)"
