@@ -57,12 +57,12 @@ jobs:
 
           git -C ../piko-patches-library init
           git -C ../piko-patches-library remote add origin https://github.com/piko-org/piko-patches-library.git
-          git -C ../piko-patches-library fetch --depth=1 origin 8746e2a2df6309493516b68103e66e652b33cda1
+          git -C ../piko-patches-library fetch --depth=1 origin 9738a181ede492bfdbb9fa45033999bd1a10f4aa
           git -C ../piko-patches-library checkout --detach FETCH_HEAD
 
           test -f ../morphe-bytecode/settings.gradle.kts
           test -f ../piko-patches-library/settings.gradle.kts
-          grep -Fq "version = 0.11.0-dev.2" ../piko-patches-library/gradle.properties
+          grep -Fq "version = 0.11.0-dev.1" ../piko-patches-library/gradle.properties
           echo "Composite source dependencies are ready."
 
       - name: Build a fresh MPP from the modified source
