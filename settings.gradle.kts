@@ -83,3 +83,16 @@ if (pikoLibraryBuild != null) {
         }
     }
 }
+
+includeBuild("../morphe-patcher") {
+    dependencySubstitution {
+        substitute(module("app.morphe:morphe-patcher")).using(project(":"))
+    }
+}
+
+includeBuild("../morphe-patches-library") {
+    dependencySubstitution {
+        substitute(module("app.morphe:morphe-patches-library")).using(project(":patch-library"))
+        substitute(module("app.morphe:morphe-extensions-library")).using(project(":extension-library"))
+    }
+}
