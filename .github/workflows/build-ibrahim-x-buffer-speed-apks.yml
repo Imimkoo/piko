@@ -129,7 +129,7 @@ jobs:
               result = scraper._download_from_page(
                   parse_html(network.get(chosen.url)),
                   chosen.is_bundle,
-                  Path("../../x-original.apk"),
+                  Path("../../x-original.apkm"),
               )
               if not result.is_bundle or not result.path.is_file() or result.path.stat().st_size < 50_000_000:
                   raise SystemExit(
