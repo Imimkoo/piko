@@ -224,6 +224,8 @@ public final class IbrahimBufferControl {
             while (current.getParent() instanceof ViewGroup) {
                 ViewGroup parent = (ViewGroup) current.getParent();
                 if (parent instanceof LinearLayout) {
+                    // The tree scanner runs repeatedly; keep the button in place once attached.
+                    if (button.getParent() == parent) return true;
                     if (button.getParent() instanceof ViewGroup) {
                         ((ViewGroup) button.getParent()).removeView(button);
                     }
