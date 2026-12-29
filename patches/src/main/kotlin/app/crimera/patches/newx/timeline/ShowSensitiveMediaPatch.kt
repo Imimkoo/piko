@@ -127,7 +127,7 @@ val newXShowSensitiveMediaPatch =
                             )
                     method.insertHook(
                         index = write.index,
-                        relocateBranchTargets = false,
+                        relocateBranchTargets = true,
                     ) {
                         constInt(fieldWrite.registerA, 0)
                     }
