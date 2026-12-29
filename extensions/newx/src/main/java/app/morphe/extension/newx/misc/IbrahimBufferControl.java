@@ -8,8 +8,12 @@ import android.graphics.Typeface;
 import android.util.Log;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.MotionEvent;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
 import android.widget.TextView;
@@ -83,13 +87,12 @@ public final class IbrahimBufferControl {
     }
 
     /**
-     * Insert Ibrahim's live-buffer button beside X's native playback-speed control.
-     * No overlay is added to the video surface: the button is a sibling of the speed
-     * control inside the same native control row.
+     * Restore Ibrahim's compact chip to the video surface. The hook is installed on every
+     * Media3 PlayerView.setPlayer call so timeline, fullscreen and vertical-feed players are covered.
      */
     public static void attachPlayerView(Object candidate) {
-        if (!(candidate instanceof ViewGroup)) return;
-        ViewGroup playerView = (ViewGroup) candidate;
+        if (!(candidate instanceof FrameLayout)) return;
+        FrameLayout playerView = (FrameLayout) candidate;
         Context context = playerView.getContext();
         if (context == null) return;
 
@@ -97,50 +100,97 @@ public final class IbrahimBufferControl {
         appContext = applicationContext != null ? applicationContext : context;
 
         synchronized (ATTACHED_VIEWS) {
-            if (ATTACHED_VIEWS.containsKey(playerView)) return;
+            if (Boolean.TRUE.equals(ATTACHED_VIEWS.get(playerView))) return;
             ATTACHED_VIEWS.put(playerView, Boolean.FALSE);
         }
-        scheduleControlRowInstall(playerView, context, 0);
+        scheduleChipInstall(playerView, context, 0);
     }
 
-    private static void scheduleControlRowInstall(ViewGroup playerView, Context context, int attempt) {
-        if (!playerView.isAttachedToWindow() && attempt > 0) {
-            if (attempt < 30) {
-                playerView.postDelayed(() -> scheduleControlRowInstall(playerView, context, attempt + 1), 400L);
+    private static void scheduleChipInstall(FrameLayout playerView, Context context, int attempt) {
+        if (!playerView.isAttachedToWindow()) {
+            if (attempt < 40) {
+                playerView.postDelayed(() -> scheduleChipInstall(playerView, context, attempt + 1), 250L);
             } else {
                 synchronized (ATTACHED_VIEWS) { ATTACHED_VIEWS.remove(playerView); }
             }
             return;
         }
 
-        View speedButton = findSpeedControlNearPlayerView(playerView);
-        if (speedButton == null || !(speedButton.getParent() instanceof ViewGroup)) {
-            if (attempt < 30) {
-                playerView.postDelayed(() -> scheduleControlRowInstall(playerView, context, attempt + 1), 400L);
-            } else {
-                synchronized (ATTACHED_VIEWS) { ATTACHED_VIEWS.remove(playerView); }
-                Log.w(TAG, "X playback-speed control was not found; no floating fallback was added");
-            }
+        View existing = playerView.findViewWithTag("ibrahim-live-buffer-chip");
+        if (existing != null) {
+            synchronized (ATTACHED_VIEWS) { ATTACHED_VIEWS.put(playerView, Boolean.TRUE); }
             return;
         }
 
-        ViewGroup controlRow = (ViewGroup) speedButton.getParent();
         try {
-            TextView chip = createNativeStyleBufferButton(context, speedButton);
+            TextView chip = new TextView(context);
+            chip.setTag("ibrahim-live-buffer-chip");
             chip.setText("—");
-            chip.setContentDescription("البفر الفعلي — اضغط لفتح إعدادات إبراهيم");
-            chip.setOnClickListener(view -> showPanel(context));
+            chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+            chip.setTextColor(Color.WHITE);
+            chip.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            chip.setGravity(Gravity.CENTER);
+            chip.setSingleLine(true);
+            chip.setIncludeFontPadding(false);
+            chip.setMinWidth(dp(context, 42));
+            chip.setMinHeight(dp(context, 26));
+            chip.setMaxWidth(dp(context, 58));
+            chip.setPadding(dp(context, 6), 0, dp(context, 6), 0);
+            chip.setElevation(dp(context, 7));
 
-            ViewGroup.LayoutParams params = cloneLayoutParams(speedButton.getLayoutParams());
-            if (params.width == ViewGroup.LayoutParams.MATCH_PARENT) {
-                params.width = ViewGroup.LayoutParams.WRAP_CONTENT;
-            }
-            if (params.height == ViewGroup.LayoutParams.MATCH_PARENT) {
-                params.height = ViewGroup.LayoutParams.WRAP_CONTENT;
-            }
-            int index = controlRow.indexOfChild(speedButton);
-            controlRow.addView(chip, Math.max(0, index + 1), params);
-            chip.setVisibility(speedButton.getVisibility());
+            GradientDrawable background = new GradientDrawable();
+            background.setColor(0xE619202B);
+            background.setCornerRadius(dp(context, 14));
+            background.setStroke(dp(context, 1), 0x8867D5C4);
+            chip.setBackground(background);
+            chip.setContentDescription(
+                    "زر البفر: ضغطة واحدة تزيد البفر الأمامي والاستئناف ثانية، والضغط لمدة ثانية يفتح لوحة التحكم");
+
+            chip.setOnClickListener(view -> incrementBufferSettings(context));
+
+            Handler mainHandler = new Handler(Looper.getMainLooper());
+            final boolean[] longPressTriggered = {false};
+            Runnable longPress = () -> {
+                if (!chip.isPressed() || !chip.isAttachedToWindow()) return;
+                longPressTriggered[0] = true;
+                chip.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+                showPanel(context);
+            };
+            chip.setOnTouchListener((view, event) -> {
+                switch (event.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        longPressTriggered[0] = false;
+                        view.setPressed(true);
+                        mainHandler.removeCallbacks(longPress);
+                        mainHandler.postDelayed(longPress, 1000L);
+                        return true;
+                    case MotionEvent.ACTION_UP:
+                        mainHandler.removeCallbacks(longPress);
+                        view.setPressed(false);
+                        if (!longPressTriggered[0]) view.performClick();
+                        return true;
+                    case MotionEvent.ACTION_CANCEL:
+                        mainHandler.removeCallbacks(longPress);
+                        view.setPressed(false);
+                        return true;
+                    case MotionEvent.ACTION_MOVE:
+                        if (event.getX() < 0 || event.getY() < 0 ||
+                                event.getX() > view.getWidth() || event.getY() > view.getHeight()) {
+                            mainHandler.removeCallbacks(longPress);
+                        }
+                        return true;
+                    default:
+                        return true;
+                }
+            });
+
+            FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, dp(context, 28),
+                    Gravity.TOP | Gravity.END);
+            params.topMargin = dp(context, 8);
+            params.setMarginEnd(dp(context, 8));
+            playerView.addView(chip, params);
+            chip.bringToFront();
 
             synchronized (ATTACHED_VIEWS) { ATTACHED_VIEWS.put(playerView, Boolean.TRUE); }
 
@@ -152,15 +202,11 @@ public final class IbrahimBufferControl {
                         double bufferedSeconds = readForwardBufferSeconds(player);
                         String value = bufferedSeconds < 0 ? "—" : formatSeconds(bufferedSeconds);
                         if (!value.contentEquals(chip.getText())) chip.setText(value);
-                        if (speedButton.getParent() == controlRow) {
-                            chip.setVisibility(speedButton.getVisibility());
-                            chip.setEnabled(speedButton.isEnabled());
-                        }
                     } catch (Throwable error) {
                         chip.setText("—");
                         Log.d(TAG, "Live buffer telemetry is not available yet", error);
                     }
-                    chip.postDelayed(this, 450L);
+                    chip.postDelayed(this, 400L);
                 }
             };
             chip.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
@@ -170,146 +216,49 @@ public final class IbrahimBufferControl {
                 }
                 @Override public void onViewDetachedFromWindow(View view) {
                     view.removeCallbacks(updater);
+                    mainHandler.removeCallbacks(longPress);
                 }
             });
             chip.requestLayout();
-            controlRow.requestLayout();
         } catch (Throwable error) {
-            Log.w(TAG, "Could not insert Ibrahim's buffer button beside playback speed", error);
+            Log.w(TAG, "Could not attach Ibrahim's compact video-surface chip", error);
             synchronized (ATTACHED_VIEWS) { ATTACHED_VIEWS.remove(playerView); }
-            if (attempt < 30) {
-                playerView.postDelayed(() -> scheduleControlRowInstall(playerView, context, attempt + 1), 400L);
+            if (attempt < 40) {
+                playerView.postDelayed(() -> scheduleChipInstall(playerView, context, attempt + 1), 250L);
             }
         }
     }
 
-    /**
-     * X may host its playback-speed action in a sibling control overlay rather than
-     * inside Media3 PlayerView. Search the PlayerView first, then its nearest ancestors.
-     */
-    private static View findSpeedControlNearPlayerView(ViewGroup playerView) {
-        ViewGroup cursor = playerView;
-        for (int level = 0; level < 5 && cursor != null; level++) {
-            View found = findSpeedControl(cursor);
-            if (found != null) return found;
-            android.view.ViewParent parent = cursor.getParent();
-            cursor = parent instanceof ViewGroup ? (ViewGroup) parent : null;
-        }
-        return null;
-    }
+    /** A short press increases both thresholds by one second and keeps their hysteresis gap. */
+    private static void incrementBufferSettings(Context context) {
+        try {
+            SharedPreferences preferences = preferences(context);
+            int currentTarget = preferences.getInt(TARGET, 3);
+            int currentResume = preferences.getInt(RESUME, 2);
 
-    /** Find X's playback-speed button by its resource name, accessibility label, or 1x text. */
-    private static View findSpeedControl(View root) {
-        if (!(root instanceof ViewGroup)) return null;
-        ViewGroup group = (ViewGroup) root;
-        View best = null;
-        int bestScore = 0;
-        for (int i = 0; i < group.getChildCount(); i++) {
-            View child = group.getChildAt(i);
-            int score = speedControlScore(child);
-            if (score > bestScore) {
-                best = child;
-                bestScore = score;
-            }
-            View nested = findSpeedControl(child);
-            if (nested != null) {
-                int nestedScore = speedControlScore(nested);
-                if (nestedScore > bestScore) {
-                    best = nested;
-                    bestScore = nestedScore;
+            // A zero target means native/unbounded loading; the first tap starts from
+            // the standard 3s/2s preset and advances it to 4s/3s.
+            int baseTarget = currentTarget <= 0 ? 3 : currentTarget;
+            int nextTarget = Math.min(120, baseTarget + 1);
+            int nextResume = Math.min(60, Math.max(0, currentResume) + 1);
+            if (nextTarget > 0 && nextResume >= nextTarget) nextResume = nextTarget - 1;
+
+            preferences.edit()
+                    .putInt(TARGET, nextTarget)
+                    .putInt(RESUME, nextResume)
+                    .apply();
+
+            synchronized (STATE_LOCK) {
+                for (BufferState state : POLICIES.values()) {
+                    if (state != null) state.policy.reset();
                 }
             }
-        }
-        return best;
-    }
 
-    private static int speedControlScore(View view) {
-        if (view == null || view.getContentDescription() != null &&
-                String.valueOf(view.getContentDescription()).contains("البفر الفعلي")) return 0;
-        String resource = resourceEntryName(view).toLowerCase(java.util.Locale.US);
-        if (resource.contains("playback_speed") || resource.contains("playbackspeed") ||
-                resource.equals("exo_playback_speed") || resource.endsWith("_speed")) return 120;
-        String description = view.getContentDescription() == null ? "" :
-                String.valueOf(view.getContentDescription()).toLowerCase(java.util.Locale.US);
-        if (description.contains("playback speed") || description.contains("speed control") ||
-                description.contains("سرعة التشغيل") || description.equals("السرعة")) return 110;
-        String text = view instanceof TextView ? String.valueOf(((TextView) view).getText()).trim() : "";
-        if (text.matches("(?i)\\d+(?:[.,]\\d+)?\\s*[x×]")) return 100;
-        return 0;
-    }
-
-    private static String resourceEntryName(View view) {
-        try {
-            int id = view.getId();
-            if (id == View.NO_ID) return "";
-            return view.getResources().getResourceEntryName(id);
-        } catch (Throwable ignored) {
-            return "";
-        }
-    }
-
-    private static TextView createNativeStyleBufferButton(Context context, View reference) {
-        TextView button = new TextView(context);
-        button.setGravity(Gravity.CENTER);
-        button.setSingleLine(true);
-        button.setIncludeFontPadding(false);
-        button.setMinWidth(dp(context, 42));
-        button.setMinHeight(dp(context, 40));
-        button.setPadding(dp(context, 7), 0, dp(context, 7), 0);
-        button.setTextColor(Color.WHITE);
-        button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-        button.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-
-        if (reference instanceof TextView) {
-            TextView textReference = (TextView) reference;
-            button.setTextColor(textReference.getTextColors());
-            button.setTextSize(TypedValue.COMPLEX_UNIT_PX, textReference.getTextSize());
-            button.setTypeface(textReference.getTypeface());
-            button.setGravity(textReference.getGravity());
-            button.setIncludeFontPadding(textReference.getIncludeFontPadding());
-            button.setPadding(
-                    textReference.getPaddingLeft(), textReference.getPaddingTop(),
-                    textReference.getPaddingRight(), textReference.getPaddingBottom());
-            button.setMinWidth(Math.max(dp(context, 38), textReference.getMinimumWidth()));
-            button.setMinHeight(Math.max(dp(context, 36), textReference.getMinimumHeight()));
-        } else {
-            button.setPadding(
-                    reference.getPaddingLeft(), reference.getPaddingTop(),
-                    reference.getPaddingRight(), reference.getPaddingBottom());
-            button.setMinWidth(Math.max(dp(context, 42), reference.getMinimumWidth()));
-            button.setMinHeight(Math.max(dp(context, 40), reference.getMinimumHeight()));
-        }
-
-        if (reference.getBackground() != null) {
-            android.graphics.drawable.Drawable.ConstantState state =
-                    reference.getBackground().getConstantState();
-            if (state != null) button.setBackground(state.newDrawable().mutate());
-            else button.setBackground(reference.getBackground().mutate());
-        }
-        if (android.os.Build.VERSION.SDK_INT >= 23 && reference.getForeground() != null) {
-            android.graphics.drawable.Drawable.ConstantState state =
-                    reference.getForeground().getConstantState();
-            if (state != null) button.setForeground(state.newDrawable().mutate());
-        }
-        button.setElevation(reference.getElevation());
-        button.setClickable(true);
-        button.setFocusable(true);
-        return button;
-    }
-
-    private static ViewGroup.LayoutParams cloneLayoutParams(ViewGroup.LayoutParams source) {
-        if (source == null) {
-            return new ViewGroup.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        }
-        try {
-            Constructor<?> constructor = source.getClass().getConstructor(ViewGroup.LayoutParams.class);
-            return (ViewGroup.LayoutParams) constructor.newInstance(source);
-        } catch (Throwable ignored) {
-            if (source instanceof ViewGroup.MarginLayoutParams) {
-                return new ViewGroup.MarginLayoutParams((ViewGroup.MarginLayoutParams) source);
-            }
-            return new ViewGroup.LayoutParams(source.width, source.height);
+            String message = "البفر الأمامي " + nextTarget + " ث · الاستئناف " + nextResume + " ث";
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show();
+        } catch (Throwable error) {
+            Log.w(TAG, "Could not increase Ibrahim buffer thresholds", error);
+            Toast.makeText(context, "تعذر تعديل البفر", Toast.LENGTH_SHORT).show();
         }
     }
 
