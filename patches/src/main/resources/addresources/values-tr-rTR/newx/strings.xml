@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="piko_newx_settings_title">Piko Ayarları</string>
+    <string name="piko_newx_settings_title">Ibrahim X Ayarları</string>
     <string name="piko_newx_settings_ok">Tamam</string>
     <string name="piko_newx_settings_cancel">İptal</string>
-    <string name="piko_newx_settings_open_failed">Piko NewX ayarları açılamadı</string>
+    <string name="piko_newx_settings_open_failed">Ibrahim X ayarları açılamadı</string>
     <string name="piko_newx_category_timeline_title">Akış</string>
     <string name="piko_newx_category_content_title">İçerik</string>
     <string name="piko_newx_category_appearance_title">Görünüm</string>
@@ -12,7 +12,7 @@
     <string name="piko_newx_category_navigation_title">Gezinme</string>
     <string name="piko_newx_category_advanced_title">Gelişmiş</string>
     <string name="piko_newx_backup_restore_title">Yedekle ve geri yükle</string>
-    <string name="piko_newx_backup_restore_summary">Piko NewX ayarlarınızı kaydedin veya geri yükleyin</string>
+    <string name="piko_newx_backup_restore_summary">Ibrahim X ayarlarınızı kaydedin veya geri yükleyin</string>
     <string name="piko_newx_disable_timeline_refresh_title">Akışın otomatik olarak yenilenmesini devre dışı bırak</string>
     <string name="piko_newx_disable_timeline_refresh_summary">NewX başlatıldığında veya ön plana geri döndüğünde zaman akışında en üste atlamaların oluşmasını önler</string>
     <string name="piko_newx_restore_timeline_position_title">Akış konumunu geri yükle</string>
@@ -89,12 +89,12 @@
     <string name="piko_newx_server_logging_title">Sunucu hatalarını yakalama</string>
     <string name="piko_newx_server_logging_summary">Ayrıştırılmış NewX sunucu hatalarını, dışa aktarılana kadar bellekte tutar</string>
     <string name="piko_newx_save_server_logs_title">Sunucu kayıtlarını kaydet</string>
-    <string name="piko_newx_save_server_logs_summary">Yakalanan sunucu hatalarını Download/piko-server-logs.txt dosyasına dışa aktarır</string>
+    <string name="piko_newx_save_server_logs_summary">Yakalanan sunucu hatalarını Download/ibrahim-x-server-logs.txt dosyasına dışa aktarır</string>
     <string name="piko_newx_crash_app_title">Uygulamayı çökert</string>
     <string name="piko_newx_crash_app_summary">Çökme günlüğünü test etmek için uygulamayı anında çökertir</string>
     <string name="piko_newx_crash_post_option_title">Crash post menü öğesi</string>
     <string name="piko_newx_crash_post_option_summary">Akışta gönderi menülerine bir \'çökme\' seçeneği ekler</string>
-    <string name="piko_newx_server_logs_saved">Sunucu günlükleri Download/piko-server-logs.txt adresine kaydedildi</string>
+    <string name="piko_newx_server_logs_saved">Sunucu günlükleri Download/ibrahim-x-server-logs.txt adresine kaydedildi</string>
     <string name="piko_newx_server_logs_save_failed">NewX sunucu günlükleri kaydedilemedi</string>
     <string name="piko_newx_reply_sort_relevance">Konuyla ilgili yanıtlar</string>
     <string name="piko_newx_reply_sort_recency">Son yanıtlar</string>
@@ -282,8 +282,8 @@
     <string name="piko_newx_profile_tabs_editor_reset_confirm">Sıfırla</string>
     <string name="piko_newx_drawer_title">Gizlenecek çekmece öğeleri</string>
     <string name="piko_newx_drawer_summary">NewX gezinme çekmecesinde hangi öğelerin gizleneceğini seçin</string>
-    <string name="piko_newx_show_piko_settings_in_drawer_title">Çekmecenin alt kısmında Piko Ayarlarını göster</string>
-    <string name="piko_newx_show_piko_settings_in_drawer_summary">NewX çekmecesinin alt kısmına Piko Ayarları\'na bir kısayol ekler</string>
+    <string name="piko_newx_show_piko_settings_in_drawer_title">Çekmecenin alt kısmında Ibrahim X Ayarlarını göster</string>
+    <string name="piko_newx_show_piko_settings_in_drawer_summary">NewX çekmecesinin alt kısmına Ibrahim X Ayarları\'na bir kısayol ekler</string>
     <string name="piko_newx_show_messages_in_drawer_title">Mesajları çekmecede göster</string>
     <string name="piko_newx_show_messages_in_drawer_summary">NewX çekmecesinde Profil\'in altına bir Mesajlar kısayolu ekler</string>
     <string name="piko_newx_show_grok_in_drawer_title">Grok’u çekmecede göster</string>
@@ -438,9 +438,9 @@
     <string name="piko_newx_feature_switch_type_string">Metin</string>
     <string name="piko_newx_feature_switch_type_list">Liste</string>
     <string name="piko_newx_backup_title">Ayarları yedekle</string>
-    <string name="piko_newx_backup_summary">Piko NewX ayarlarınızı bir JSON dosyasına kaydedin</string>
+    <string name="piko_newx_backup_summary">Ibrahim X ayarlarınızı bir JSON dosyasına kaydedin</string>
     <string name="piko_newx_restore_title">Ayarları geri yükle</string>
-    <string name="piko_newx_restore_summary">Piko NewX ayarlarınızı bir JSON dosyasından geri yükleyin</string>
+    <string name="piko_newx_restore_summary">Ibrahim X ayarlarınızı bir JSON dosyasından geri yükleyin</string>
     <string name="piko_newx_backup_success">NewX ayarları yedeklendi</string>
     <string name="piko_newx_backup_failed">NewX ayarları yedeklenemedi</string>
     <string name="piko_newx_restore_failed">NewX ayarları geri yüklenemedi</string>
