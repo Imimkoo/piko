@@ -50,6 +50,15 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
+          # Build the composite sources' JARs explicitly. The patcher's shaded JAR
+          # expands the published library artifact directly and otherwise may see a
+          # missing file even though the composite source has compiled.
+          ./gradlew --no-daemon -p ../morphe-bytecode jar
+          ./gradlew --no-daemon -p ../piko-patches-library jar
+          LIB_JAR="$(find ../piko-patches-library/build/libs -maxdepth 1 -type f -name 'piko-patches-library-*.jar' -print -quit)"
+          test -n "$LIB_JAR"
+          test -s "$LIB_JAR"
+          echo "Built local Piko shared library: $LIB_JAR"
           ./gradlew --no-daemon clean buildAndroid
           MPP="$(find patches/build/libs -maxdepth 1 -type f -name '*.mpp' -print -quit)"
           test -n "$MPP"
