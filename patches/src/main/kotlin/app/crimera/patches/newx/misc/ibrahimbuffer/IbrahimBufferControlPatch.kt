@@ -11,9 +11,15 @@ import app.crimera.bytecode.Target
 import app.crimera.bytecode.insertHook
 import app.crimera.bytecode.methodReference
 import app.crimera.patches.common.requireExactlyOne
+import app.crimera.patches.common.scopedMatchAllOrNull
 import app.crimera.patches.newx.misc.extension.newXExtensionPatch
-import app.crimera.patches.newx.misc.extension.newXInitHook
 import app.crimera.patches.newx.utils.unsupportedOnMount
+import app.morphe.patcher.Fingerprint
+import app.morphe.patcher.methodCall
+import app.morphe.patcher.extensions.InstructionExtensions.instructions
+import app.morphe.patcher.util.getReference
+import app.morphe.patcher.util.registersUsed
+import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 import app.morphe.patcher.patch.AppTarget
 import app.morphe.patcher.patch.ApkFileType
 import app.morphe.patcher.patch.Compatibility
@@ -30,11 +36,23 @@ private const val LOAD_CONTROL_CLASS = "Landroidx/media3/exoplayer/i;"
 private const val LOAD_PARAMETERS_CLASS = "Landroidx/media3/exoplayer/x0;"
 private const val BUFFER_CONTROL_CLASS = "Lapp/morphe/extension/newx/misc/IbrahimBufferControl;"
 private const val OBJECT_DESCRIPTOR = "Ljava/lang/Object;"
-private const val INSTALL_HOOK = "$BUFFER_CONTROL_CLASS->install()V"
 private const val START_HOOK =
     "$BUFFER_CONTROL_CLASS->beforeShouldStartPlayback(Ljava/lang/Object;Ljava/lang/Object;)V"
 private const val CONTINUE_HOOK =
     "$BUFFER_CONTROL_CLASS->shouldThrottle(Ljava/lang/Object;)Z"
+private const val PLAYER_VIEW_CLASS = "Landroidx/media3/ui/PlayerView;"
+private const val ATTACH_PLAYER_HOOK =
+    "$BUFFER_CONTROL_CLASS->attachPlayerView(Ljava/lang/Object;)V"
+
+private val PLAYER_VIEW_BINDING_FINGERPRINT =
+    Fingerprint(
+        filters = listOf(
+            methodCall(
+                definingClass = PLAYER_VIEW_CLASS,
+                name = "setPlayer",
+            ),
+        ),
+    )
 
 private val IBRAHIM_X_12543_COMPATIBILITY =
     Compatibility(
@@ -120,14 +138,53 @@ val ibrahimBufferControlPatch =
                 """.trimIndent(),
             )
 
-            // The UI must be installed at Application.onCreate. Earlier builds only
-            // patched the playback threshold method; that left the activity scanner
-            // dormant, so the chip could be missing from the immersive player.
-            newXInitHook.fingerprint.method.insertHook(
-                index = 0,
-                relocateBranchTargets = true,
-            ) {
-                invokeStatic(methodReference(INSTALL_HOOK))
+            // Initialize only after X has bound a real PlayerView. This guarantees
+            // that the view's Activity context exists; an Application.onCreate hook
+            // can run before the shared extension publishes Utils.getContext().
+            val playerViewMethods =
+                PLAYER_VIEW_BINDING_FINGERPRINT
+                    .scopedMatchAllOrNull()
+                    .orEmpty()
+                    .distinctBy { match ->
+                        val method = match.originalMethod
+                        "${method.definingClass}->${method.name}(${method.parameterTypes.joinToString("")})"
+                    }
+            if (playerViewMethods.isEmpty()) {
+                throw PatchException("No Media3 PlayerView.setPlayer call sites were found in X 12.54.3")
+            }
+
+            var hookedPlayerViewCalls = 0
+            playerViewMethods.forEach { match ->
+                val method = match.method
+                val setPlayerIndices =
+                    method.instructions.mapIndexedNotNull { index, instruction ->
+                        val reference = instruction.getReference<MethodReference>()
+                        if (reference?.definingClass == PLAYER_VIEW_CLASS &&
+                            reference.name == "setPlayer"
+                        ) index else null
+                    }
+                setPlayerIndices.sortedDescending().forEach { index ->
+                    val invoke = method.instructions[index]
+                    val viewRegister = invoke.registersUsed.firstOrNull()
+                        ?: throw PatchException("Could not identify PlayerView receiver register in $method")
+                    method.insertHook(
+                        index = index + 1,
+                        excludedRegisters = (
+                            (method.p0Register until
+                                (method.p0Register + method.numberOfParameterRegisters)).toList() +
+                                viewRegister
+                            ).distinct(),
+                        relocateBranchTargets = false,
+                    ) {
+                        val viewCopy = scratchRegister(RegisterLimit.BYTE)
+                        move(viewCopy, viewRegister, PLAYER_VIEW_CLASS)
+                        invokeStatic(methodReference(ATTACH_PLAYER_HOOK), viewCopy)
+                    }
+                    hookedPlayerViewCalls++
+                }
+            }
+            if (hookedPlayerViewCalls == 0) {
+                throw PatchException("Media3 PlayerView.setPlayer call-site scan returned no instructions")
             }
         }
     }
