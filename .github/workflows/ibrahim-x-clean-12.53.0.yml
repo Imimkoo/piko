@@ -2,6 +2,9 @@ name: Ibrahim X clean Piko 3.13.0 build # PR validation
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - ibrahim/clean-piko-3.13.0-x-12.53.0
   pull_request:
     branches:
       - ibrahim/piko-3.13.0-clean-base
@@ -21,6 +24,17 @@ jobs:
           ref: ibrahim/clean-piko-3.13.0-x-12.53.0
           persist-credentials: false
           fetch-depth: 0
+
+      - name: Checkout upstream source dependencies locally
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch main https://github.com/crimera/morphe-bytecode.git ../morphe-bytecode
+          git clone --depth 1 --branch dev https://github.com/crimera/piko-patches-library.git ../piko-patches-library
+          test -f ../morphe-bytecode/settings.gradle.kts
+          test -f ../piko-patches-library/settings.gradle.kts
+          echo "morphe-bytecode commit: $(git -C ../morphe-bytecode rev-parse HEAD)"
+          echo "piko-patches-library commit: $(git -C ../piko-patches-library rev-parse HEAD)"
+          echo "Local composite builds are ready; Gradle will substitute the unpublished GitHub Packages artifacts."
 
       - name: Setup Java 17
         uses: actions/setup-java@v6
