@@ -2,6 +2,9 @@ name: Ibrahim X clean Piko 3.13.0 build # PR validation
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - ibrahim/clean-piko-3.13.0-x-12.53.0
   pull_request:
     branches:
       - ibrahim/piko-3.13.0-clean-base
