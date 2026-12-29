@@ -1,4 +1,4 @@
-name: Ibrahim X clean Piko 3.13.0 build
+name: Ibrahim X clean Piko 3.13.0 build # PR validation
 
 on:
   workflow_dispatch:
