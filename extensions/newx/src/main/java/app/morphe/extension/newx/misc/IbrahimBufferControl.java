@@ -726,6 +726,7 @@ public final class IbrahimBufferControl {
                         if ("onPlaybackParametersChanged".equals(method.getName())
                                 && args != null && args.length >= 1 && args[0] != null) {
                             float speed = readSpeedFromParameters(args[0]);
+                            resetThrottleStates();
                             applyCurrentPlayerSettings(player, speed);
                         }
                         if ("onIsPlayingChanged".equals(method.getName())
