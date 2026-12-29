@@ -255,6 +255,26 @@ public final class IbrahimBufferControl {
         return false;
     }
 
+    private static TextView createPlayerButton(Activity activity, View playerView) {
+        TextView button = new TextView(activity);
+        button.setGravity(Gravity.CENTER);
+        button.setTextColor(Color.WHITE);
+        button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9);
+        button.setSingleLine(true);
+        button.setIncludeFontPadding(false);
+        button.setPadding(dp(activity, 2), 0, dp(activity, 2), 0);
+        button.setElevation(dp(activity, 5));
+        button.setContentDescription("مقدار البفر الفعلي");
+        GradientDrawable background = new GradientDrawable();
+        background.setShape(GradientDrawable.RECTANGLE);
+        background.setCornerRadius(dp(activity, 7));
+        background.setColor(0xD9000000);
+        background.setStroke(dp(activity, 1), 0x66FFFFFF);
+        button.setBackground(background);
+        button.setOnClickListener(view -> showControls(activity, playerView));
+        return button;
+    }
+
     private static void updateButton(TextView button, Object player) {
         long bufferedMs = readBufferedAheadMs(player);
         button.setText(formatSeconds(bufferedMs) + "s");
