@@ -128,7 +128,7 @@ jobs:
               assert dexes, "No DEX files in patched APK"
               assert "AndroidManifest.xml" in names, "Missing manifest"
               payload = b"".join(z.read(n) for n in dexes)
-              for marker in (b"beforeShouldStartPlayback", b"IbrahimBuffer", b"setArabicAsDefault", b"DEFAULT_FORWARD_MS", b"exo_settings"):
+              for marker in (b"beforeShouldStartPlayback", b"IbrahimBuffer", b"setArabicAsDefault", b"setApplicationLocales", b"DEFAULT_FORWARD_MS", b"findSpeedControl", b"exo_styled_controls_speed"):
                   if marker not in payload:
                       print("Missing DEX marker:", marker.decode("utf-8", "replace"))
                       sys.exit(2)
@@ -147,6 +147,10 @@ jobs:
           grep -Fq "Applied: Ibrahim: Brand Identity" output/morphe-patch.log
           grep -Fq "Applied: NewX: Show sensitive media" output/morphe-patch.log
           grep -Fq "Applied: NewX: Force sensitive search settings" output/morphe-patch.log
+          if grep -E "Applied: NewX: (Hide|Filter For You|Filter posts by keyword|Disable blur effects|Disable video player scrolling)" output/morphe-patch.log; then
+            echo "Unexpected content-hiding or media-scroll patch was applied"
+            exit 4
+          fi
           grep -E "Ibrahim: Buffer Control|Ibrahim: Brand Identity|NewX: Show sensitive media|NewX: Force sensitive search settings|Applied|Successfully" output/morphe-patch.log | tail -80
 
       - name: Upload installable Ibrahim X APK and build evidence
