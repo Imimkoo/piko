@@ -67,6 +67,7 @@ public final class IbrahimBufferControl {
     private static final String RESUME_15X = "resume_ms_150";
     private static final String FORWARD_2X = "forward_ms_200";
     private static final String RESUME_2X = "resume_ms_200";
+    private static final String STOP_NEXT_PREFETCH = "stop_next_video_prefetch";
     private static final Object THROTTLE_LOCK = new Object();
     private static final Map<Object, ThrottleState> THROTTLE_STATES =
             Collections.synchronizedMap(new WeakHashMap<>());
@@ -84,6 +85,10 @@ public final class IbrahimBufferControl {
     private static final Map<Object, Object> PLAYER_LISTENERS =
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<Object, Object> PLAYER_SPEED_LISTENERS =
+            Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<Object, Object> PLAYER_IDS =
+            Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<Object, Boolean> PLAYER_IS_PLAYING =
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<Object, String> PLAYER_CODECS =
             Collections.synchronizedMap(new WeakHashMap<>());
@@ -723,6 +728,10 @@ public final class IbrahimBufferControl {
                             float speed = readSpeedFromParameters(args[0]);
                             applyCurrentPlayerSettings(player, speed);
                         }
+                        if ("onIsPlayingChanged".equals(method.getName())
+                                && args != null && args.length >= 1 && args[0] instanceof Boolean) {
+                            PLAYER_IS_PLAYING.put(player, (Boolean) args[0]);
+                        }
                         if (method.getReturnType() == boolean.class) return false;
                         if (method.getReturnType() == int.class) return 0;
                         if (method.getReturnType() == long.class) return 0L;
@@ -733,6 +742,10 @@ public final class IbrahimBufferControl {
             Method add = player.getClass().getMethod("addListener", listenerClass);
             add.invoke(player, listener);
             PLAYER_SPEED_LISTENERS.put(player, listener);
+            Object playerId = invoke(player, "getPlayerId");
+            if (playerId != null) PLAYER_IDS.put(player, playerId);
+            Object isPlaying = invoke(player, "isPlaying");
+            if (isPlaying instanceof Boolean) PLAYER_IS_PLAYING.put(player, (Boolean) isPlaying);
             applyCurrentPlayerSettings(player, readSpeed(player));
         } catch (Throwable error) {
             Log.w(TAG, "Could not attach the playback-speed listener", error);
@@ -807,16 +820,31 @@ public final class IbrahimBufferControl {
         help.setPadding(0, 0, 0, dp(activity, 10));
         panel.addView(help, new LinearLayout.LayoutParams(-1, -2));
 
-        addProfileCard(activity, panel, prefs, 1.0f, playerView);
-        addProfileCard(activity, panel, prefs, 1.5f, playerView);
-        addProfileCard(activity, panel, prefs, 2.0f, playerView);
-
         TextView status = new TextView(activity);
         status.setText("التغييرات تُحفظ وتُطبّق تلقائيًا؛ لا يوجد زر حفظ.");
         status.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         status.setTextColor(0xFF67D5C4);
-        status.setPadding(0, dp(activity, 12), 0, 0);
+        status.setPadding(0, 0, 0, dp(activity, 8));
         panel.addView(status, new LinearLayout.LayoutParams(-1, -2));
+
+        CheckBox stopNext = new CheckBox(activity);
+        stopNext.setText("منع التحميل المسبق للفيديوهات الأخرى أثناء تشغيل فيديو");
+        stopNext.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        stopNext.setTextColor(0xFFE7EDF3);
+        stopNext.setChecked(prefs.getBoolean(STOP_NEXT_PREFETCH, false));
+        stopNext.setOnCheckedChangeListener((button, checked) -> {
+            prefs.edit().putBoolean(STOP_NEXT_PREFETCH, checked).apply();
+            resetThrottleStates();
+            applyAllPlayerSettings();
+            status.setText(checked
+                    ? "تم تفعيل منع التحميل المسبق للمشغلات الأخرى فورًا."
+                    : "تم إيقاف منع التحميل المسبق.");
+        });
+        panel.addView(stopNext, new LinearLayout.LayoutParams(-1, -2));
+
+        addProfileCard(activity, panel, prefs, 1.0f, playerView, status);
+        addProfileCard(activity, panel, prefs, 1.5f, playerView, status);
+        addProfileCard(activity, panel, prefs, 2.0f, playerView, status);
 
         scroll.addView(panel, new ScrollView.LayoutParams(-1, -2));
         AlertDialog dialog = new AlertDialog.Builder(activity)
@@ -832,7 +860,8 @@ public final class IbrahimBufferControl {
             LinearLayout container,
             SharedPreferences prefs,
             float speed,
-            View playerView) {
+            View playerView,
+            TextView status) {
         int[] values = readProfile(prefs, speed);
         LinearLayout card = new LinearLayout(activity);
         card.setOrientation(LinearLayout.VERTICAL);
@@ -906,6 +935,9 @@ public final class IbrahimBufferControl {
             resetThrottleStates();
             applyAllPlayerSettings();
             refreshLabels.run();
+            status.setText(isProfileActive(speed)
+                    ? "تم تطبيق إعداد " + formatSpeed(speed) + " فورًا على الفيديو النشط."
+                    : "تم حفظ إعداد " + formatSpeed(speed) + " وسيُطبق عند اختيار هذه السرعة.");
         };
         forward.setOnSeekBarChangeListener(new SimpleSeekListener() {
             @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
@@ -1039,6 +1071,7 @@ public final class IbrahimBufferControl {
             Object playerKey = findField(loadingParameters.getClass(), "a").get(loadingParameters);
             Object bufferedValue = findField(loadingParameters.getClass(), "d").get(loadingParameters);
             if (playerKey == null || !(bufferedValue instanceof Number)) return false;
+            if (shouldStopNextPrefetch(playerKey)) return true;
             long bufferedUs = ((Number) bufferedValue).longValue();
 
             float speed = 1.0f;
@@ -1061,6 +1094,31 @@ public final class IbrahimBufferControl {
             Log.w(TAG, "Could not evaluate the forward-buffer limit; keeping native loading", error);
             return false;
         }
+    }
+
+    /**
+     * Stops Media3 loading for a known non-playing player only while another tracked
+     * player is actively playing. Unknown player IDs are left untouched for safety.
+     */
+    private static boolean shouldStopNextPrefetch(Object playerId) {
+        SharedPreferences prefs = preferences();
+        if (prefs == null || !prefs.getBoolean(STOP_NEXT_PREFETCH, false)) return false;
+        boolean anotherPlayerIsPlaying = false;
+        boolean matchedPlayerIsPlaying = false;
+        boolean foundPlayer = false;
+        synchronized (PLAYER_SPEED_LISTENERS) {
+            for (Object player : PLAYER_SPEED_LISTENERS.keySet()) {
+                if (player == null) continue;
+                Object knownId = PLAYER_IDS.get(player);
+                boolean isPlaying = Boolean.TRUE.equals(PLAYER_IS_PLAYING.get(player));
+                if (isPlaying) anotherPlayerIsPlaying = true;
+                if (knownId != null && (knownId == playerId || knownId.equals(playerId))) {
+                    foundPlayer = true;
+                    matchedPlayerIsPlaying = isPlaying;
+                }
+            }
+        }
+        return anotherPlayerIsPlaying && foundPlayer && !matchedPlayerIsPlaying;
     }
 
     private static final class ThrottleState {
