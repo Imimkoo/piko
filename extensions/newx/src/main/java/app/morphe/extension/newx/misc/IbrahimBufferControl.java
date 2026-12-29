@@ -32,8 +32,9 @@ import app.morphe.extension.shared.Utils;
 
 /**
  * Shared Ibrahim pre-buffer policy for every Media3 DefaultLoadControl instance used by X.
- * The video chip is attached to each in-player PlayerView and reports the selected video codec
- * and the player's actual forward-buffer duration.
+ * A compact chip is attached to each in-player PlayerView and reports only the player's
+ * actual forward-buffer duration. A short tap adds one second to both thresholds; a one-second
+ * press opens the two-slider control panel.
  */
 public final class IbrahimBufferControl {
     private static final String TAG = "IbrahimBufferControl";
