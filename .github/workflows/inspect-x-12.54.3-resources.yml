@@ -1,0 +1,92 @@
+name: Inspect X resource layouts and locales
+
+on:
+  push:
+    branches:
+      - inspect/x-12.54.3-resource-layouts
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  resources:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Checkout resource inspection branch
+        uses: actions/checkout@v7
+        with:
+          ref: inspect/x-12.54.3-resource-layouts
+          persist-credentials: false
+
+      - name: Download patched X APK
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p input
+          curl -fsSL --retry 3 -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/Imimkoo/piko/actions/artifacts/18182296953/zip" \
+            -o input/build-artifact.zip
+          unzip -q input/build-artifact.zip -d input/unpacked
+          APK="$(find input/unpacked -type f -name '*.apk' -print -quit)"
+          test -n "$APK" && test -s "$APK"
+          cp "$APK" input/x-12.54.3.apk
+
+      - name: Decode Android resources and manifest
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 \
+            "https://github.com/skylot/jadx/releases/download/v1.5.7/jadx-1.5.7.zip" \
+            -o input/jadx.zip
+          unzip -q input/jadx.zip -d input/jadx
+          chmod +x input/jadx/bin/jadx
+          mkdir -p output
+          input/jadx/bin/jadx --no-src --threads-count 2 \
+            -d output/decoded input/x-12.54.3.apk
+
+      - name: Collect media control, Grok and locale resources
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import re, shutil
+          from pathlib import Path
+          root = Path("output/decoded/resources")
+          out = Path("output/evidence")
+          out.mkdir(parents=True, exist_ok=True)
+          pattern = re.compile(
+              r"playback.?speed|speed.?control|exo_playback_speed|"
+              r"immersive_video|av_player_button|grok|locale.?config|"
+              r"AppLocales|language|background.?audio|video.?audio",
+              re.I
+          )
+          selected = []
+          report = []
+          for p in root.rglob("*.xml"):
+              try: s = p.read_text(errors="ignore")
+              except Exception: continue
+              if pattern.search(str(p)) or pattern.search(s):
+                  selected.append(p)
+                  report.append(f"\n===== {p.relative_to(root)} =====\n{s[:24000]}")
+          (out / "resource-layout-report.txt").write_text("\n".join(report))
+          for p in selected:
+              dest = out / p.relative_to(root)
+              dest.parent.mkdir(parents=True, exist_ok=True)
+              shutil.copy2(p, dest)
+          (out / "resource-file-list.txt").write_text(
+              "\n".join(str(p.relative_to(root)) for p in selected)
+          )
+          print("Matched XML resources:", len(selected))
+          PY
+          cp output/decoded/resources/AndroidManifest.xml output/evidence/AndroidManifest.xml 2>/dev/null || true
+          test -s output/evidence/resource-layout-report.txt
+
+      - name: Upload resource evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: X-12.54.3-resource-layout-evidence
+          path: output/evidence
+          if-no-files-found: error
+          retention-days: 7
