@@ -170,11 +170,105 @@ public final class IbrahimBufferControl {
         if (isPlayerView(view)) {
             attachPlayerButton(activity, view);
         }
+        // X's immersive/vertical player can expose its speed button from a different
+        // controller container. Also scan the activity tree for the native speed control,
+        // then attach the Ibrahim chip beside that exact control even if its owner is not
+        // a Media3 PlayerView subclass.
+        if (isSpeedControl(activity, view)) {
+            attachAtNativeSpeedControl(activity, view);
+        }
         if (view instanceof ViewGroup) {
             ViewGroup group = (ViewGroup) view;
             for (int index = 0; index < group.getChildCount(); index++) {
                 scanTree(activity, group.getChildAt(index));
             }
+        }
+    }
+
+    private static View findOwningPlayerView(View view) {
+        View current = view;
+        while (current != null) {
+            if (isPlayerView(current)) return current;
+            android.view.ViewParent parent = current.getParent();
+            current = parent instanceof View ? (View) parent : null;
+        }
+        return null;
+    }
+
+    private static FrameLayout findFrameLayoutParent(View view) {
+        android.view.ViewParent parent = view.getParent();
+        while (parent instanceof View) {
+            if (parent instanceof FrameLayout) return (FrameLayout) parent;
+            parent = ((View) parent).getParent();
+        }
+        return null;
+    }
+
+    private static void attachAtNativeSpeedControl(Activity activity, View anchor) {
+        try {
+            ViewGroup parent = anchor.getParent() instanceof ViewGroup
+                    ? (ViewGroup) anchor.getParent() : null;
+            if (parent == null || anchor.getVisibility() == View.GONE) return;
+
+            View playerView = findOwningPlayerView(anchor);
+            View key = playerView != null ? playerView : anchor;
+            TextView button = PLAYER_BUTTONS.get(key);
+            if (button == null) {
+                button = createPlayerButton(activity, key);
+                PLAYER_BUTTONS.put(key, button);
+            }
+            PLAYER_SPEED_ANCHORS.put(key, anchor);
+
+            if (parent instanceof LinearLayout) {
+                LinearLayout row = (LinearLayout) parent;
+                if (button.getParent() == row) {
+                    button.setVisibility(anchor.isShown() ? View.VISIBLE : View.INVISIBLE);
+                    updateButton(button, key, playerView == null ? null : invoke(playerView, "getPlayer"));
+                    return;
+                }
+                if (button.getParent() instanceof ViewGroup) {
+                    ((ViewGroup) button.getParent()).removeView(button);
+                }
+                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                        anchor.getLayoutParams().width, anchor.getLayoutParams().height);
+                params.gravity = Gravity.CENTER_VERTICAL;
+                params.weight = 0f;
+                params.leftMargin = dp(activity, 3);
+                params.rightMargin = dp(activity, 3);
+                button.setMinWidth(Math.max(dp(activity, 36), anchor.getMinimumWidth()));
+                button.setMinHeight(Math.max(dp(activity, 26), anchor.getMinimumHeight()));
+                row.addView(button, row.indexOfChild(anchor) + 1, params);
+                button.setVisibility(anchor.isShown() ? View.VISIBLE : View.INVISIBLE);
+            } else {
+                FrameLayout host = parent instanceof FrameLayout
+                        ? (FrameLayout) parent : findFrameLayoutParent(anchor);
+                if (host == null) return;
+                if (button.getParent() instanceof ViewGroup) {
+                    ((ViewGroup) button.getParent()).removeView(button);
+                }
+                int[] anchorLocation = new int[2];
+                int[] hostLocation = new int[2];
+                anchor.getLocationOnScreen(anchorLocation);
+                host.getLocationOnScreen(hostLocation);
+                FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
+                        Math.max(dp(activity, 36), anchor.getWidth()),
+                        Math.max(dp(activity, 26), anchor.getHeight()),
+                        Gravity.TOP | Gravity.START);
+                params.leftMargin = Math.max(0,
+                        anchorLocation[0] - hostLocation[0] + anchor.getWidth() + dp(activity, 3));
+                params.topMargin = Math.max(0,
+                        anchorLocation[1] - hostLocation[1] +
+                        Math.max(0, (anchor.getHeight() - dp(activity, 26)) / 2));
+                host.addView(button, params);
+                button.setVisibility(anchor.isShown() ? View.VISIBLE : View.INVISIBLE);
+                button.bringToFront();
+            }
+
+            Object player = playerView == null ? null : invoke(playerView, "getPlayer");
+            if (player != null) attachSpeedListener(player);
+            updateButton(button, key, player);
+        } catch (Throwable error) {
+            Log.w(TAG, "Could not attach to X's speed control", error);
         }
     }
 
@@ -424,9 +518,18 @@ public final class IbrahimBufferControl {
     }
 
     private static void updateButton(TextView button, View playerView, Object player) {
-        long bufferedMs = readBufferedAheadMs(player);
-        button.setText(formatSeconds(bufferedMs) + " ث");
-        button.setContentDescription("البفر الفعلي: " + formatSeconds(bufferedMs) + " ثانية");
+        SharedPreferences prefs = preferences();
+        if (player == null) {
+            int forward = prefs == null ? DEFAULT_FORWARD_MS : prefs.getInt(FORWARD_MS, DEFAULT_FORWARD_MS);
+            if (prefs != null && prefs.getBoolean(BOOSTED, false)) forward += 1000;
+            button.setText(toArabicDigits(String.valueOf(Math.max(0, forward / 1000))) + " ث");
+            button.setContentDescription("حد البفر الأمامي: " +
+                    toArabicDigits(String.valueOf(Math.max(0, forward / 1000))) + " ثانية");
+        } else {
+            long bufferedMs = readBufferedAheadMs(player);
+            button.setText(formatSeconds(bufferedMs) + " ث");
+            button.setContentDescription("البفر المحمّل حاليًا: " + formatSeconds(bufferedMs) + " ثانية");
+        }
         View anchor = PLAYER_SPEED_ANCHORS.get(playerView);
         if (anchor != null) {
             button.setVisibility(anchor.isShown() ? View.VISIBLE : View.INVISIBLE);
