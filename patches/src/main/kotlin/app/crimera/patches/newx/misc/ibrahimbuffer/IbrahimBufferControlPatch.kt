@@ -14,7 +14,6 @@ import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.mutableClassDefBy
 import app.morphe.patcher.patch.patch
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
-import app.morphe.patcher.extensions.InstructionExtensions.instructions
 import app.morphe.patcher.util.removeFlags
 import com.android.tools.smali.dexlib2.AccessFlags
 
@@ -58,16 +57,11 @@ val ibrahimBufferControlPatch =
                 "Ibrahim Buffer Control: Media3 DefaultLoadControl.shouldStartPlayback fingerprint changed",
             )
 
-            val hasHook = shouldStartPlayback.implementation?.instructions?.any { instruction ->
-                instruction.toString().contains("IbrahimBufferControl")
-            } == true
-            if (!hasHook) {
-                shouldStartPlayback.addInstructions(
-                    0,
-                    """
-                        invoke-static {p0, p1}, $BUFFER_HOOK
-                    """.trimIndent(),
-                )
-            }
+            shouldStartPlayback.addInstructions(
+                0,
+                """
+                    invoke-static {p0, p1}, $BUFFER_HOOK
+                """.trimIndent(),
+            )
         }
     }
