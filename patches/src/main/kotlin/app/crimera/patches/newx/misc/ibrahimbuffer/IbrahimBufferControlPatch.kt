@@ -68,7 +68,7 @@ val ibrahimBufferControlPatch =
     patch(
         name = "Ibrahim: Buffer Control",
         description =
-            "Adds a live buffer chip beside X playback speed controls, toggles 3/2 and 4/3 second presets, and limits Media3 prefetch for inline and immersive players.",
+            "Adds per-speed 1x, 1.5x and 2x buffer profiles to X's native playback-speed control. Long-press opens live 1–10 second controls; normal speed cycling is preserved.",
         default = false,
     ) {
         unsupportedOnMount(default = false)
