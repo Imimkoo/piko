@@ -5,6 +5,7 @@ import android.app.AlertDialog;
 import android.app.Application;
 import android.app.LocaleManager;
 import android.content.Context;
+import android.content.ContextWrapper;
 import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
@@ -114,9 +115,20 @@ public final class IbrahimBufferControl {
     private IbrahimBufferControl() {
     }
 
-    public static synchronized void install() {
-        if (installed) return;
-        Context context = Utils.getContext();
+    public static void install() {
+        installWithContext(Utils.getContext());
+    }
+
+    private static synchronized void installWithContext(Context context) {
+        if (installed) {
+            if (context instanceof Activity && resumedActivity != context) {
+                resumedActivity = (Activity) context;
+                MAIN.removeCallbacks(SCAN);
+                lastTreeScan = 0L;
+                MAIN.post(SCAN);
+            }
+            return;
+        }
         if (context == null) return;
         Context appContext = context.getApplicationContext();
         if (!(appContext instanceof Application)) return;
@@ -145,6 +157,43 @@ public final class IbrahimBufferControl {
             }
         });
         installed = true;
+        if (context instanceof Activity) {
+            resumedActivity = (Activity) context;
+            MAIN.removeCallbacks(SCAN);
+            lastTreeScan = 0L;
+            MAIN.post(SCAN);
+        }
+    }
+
+    /** Called immediately after X binds a Media3 PlayerView to its player. */
+    public static void attachPlayerView(Object candidate) {
+        if (!(candidate instanceof View)) return;
+        View playerView = (View) candidate;
+        Activity activity = findActivity(playerView.getContext());
+        if (activity == null) return;
+        installWithContext(activity);
+        try {
+            if (isPlayerView(playerView)) attachPlayerButton(activity, playerView);
+            View decor = activity.getWindow() == null ? null : activity.getWindow().getDecorView();
+            if (decor != null) scanTree(activity, decor);
+        } catch (Throwable error) {
+            Log.w(TAG, "Could not initialize the Ibrahim player control", error);
+        }
+    }
+
+    private static Activity findActivity(Context context) {
+        Context current = context;
+        for (int depth = 0; depth < 16 && current != null; depth++) {
+            if (current instanceof Activity) return (Activity) current;
+            if (current instanceof ContextWrapper) {
+                Context base = ((ContextWrapper) current).getBaseContext();
+                if (base == current) break;
+                current = base;
+            } else {
+                break;
+            }
+        }
+        return null;
     }
 
     private static void setArabicAsDefault(Application application) {
