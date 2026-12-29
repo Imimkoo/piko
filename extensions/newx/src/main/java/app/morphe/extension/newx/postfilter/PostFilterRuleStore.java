@@ -337,7 +337,7 @@ public final class PostFilterRuleStore {
     }
 
     private static final class SharedPreferencesPersistence implements Persistence {
-        private static final BooleanSetting ENABLED_SETTING = new BooleanSetting(ENABLED_KEY, true);
+        private static final BooleanSetting ENABLED_SETTING = new BooleanSetting(ENABLED_KEY, false);
         private static final StringSetting STRUCTURED_RULES_SETTING =
                 new StringSetting(STRUCTURED_RULES_KEY, "");
 
