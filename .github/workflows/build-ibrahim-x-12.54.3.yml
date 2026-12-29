@@ -142,7 +142,6 @@ jobs:
       - name: Verify APK payload and buffer integration
         run: |
           set -euo pipefail
-          set -euo pipefail
           APK="output/ibrahim-x-12.54.3-arm64.apk"
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           AAPT="$(command -v aapt || find "$SDK_ROOT/build-tools" -type f -name aapt -perm -u+x 2>/dev/null | sort -V | tail -n 1)"
