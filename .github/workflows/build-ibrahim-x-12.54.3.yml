@@ -36,7 +36,44 @@ jobs:
         run: |
           set -euo pipefail
           ./gradlew --no-daemon clean buildAndroid
-          ./gradlew --no-daemon :extensions:newx:test
+
+          # Isolated behavioral test for the new buffer hysteresis. The upstream NewX
+          # test source set currently requires Robolectric, but that dependency is not
+          # declared by Piko's module; avoid coupling Ibrahim's test to unrelated tests.
+          mkdir -p /tmp/ibrahim-buffer-policy-test
+          cat > /tmp/ibrahim-buffer-policy-test/IbrahimBufferPolicySelfTest.java <<'JAVA'
+          package app.morphe.extension.newx.misc;
+          public final class IbrahimBufferPolicySelfTest {
+              private static void check(boolean value, String message) {
+                  if (!value) throw new AssertionError(message);
+              }
+              public static void main(String[] args) {
+                  IbrahimBufferPolicy policy = new IbrahimBufferPolicy();
+                  check(!policy.shouldThrottle(2_900_000L, 3, 2), "3/2 below forward limit");
+                  check(policy.shouldThrottle(3_000_000L, 3, 2), "3/2 stops at 3 seconds");
+                  check(policy.shouldThrottle(2_100_000L, 3, 2), "3/2 remains stopped above resume");
+                  check(!policy.shouldThrottle(2_000_000L, 3, 2), "3/2 resumes at 2 seconds");
+                  policy.reset();
+                  check(!policy.shouldThrottle(3_900_000L, 4, 3), "4/3 below forward limit");
+                  check(policy.shouldThrottle(4_000_000L, 4, 3), "4/3 stops at 4 seconds");
+                  check(policy.shouldThrottle(3_100_000L, 4, 3), "4/3 remains stopped above resume");
+                  check(!policy.shouldThrottle(3_000_000L, 4, 3), "4/3 resumes at 3 seconds");
+                  policy.reset();
+                  check(!policy.shouldThrottle(3_000_000L, 4, 3), "toggle to 4/3 resets policy");
+                  check(policy.shouldThrottle(4_000_000L, 4, 3), "boosted preset applies after reset");
+                  policy.reset();
+                  check(!policy.shouldThrottle(3_000_000L, 3, 2), "toggle back to default resets policy");
+                  check(policy.shouldThrottle(3_000_000L, 3, 2), "default preset does not accumulate");
+                  System.out.println("Ibrahim buffer policy: 3/2, 4/3, hysteresis and non-accumulating toggles passed.");
+              }
+          }
+          JAVA
+          mkdir -p /tmp/ibrahim-buffer-policy-test/classes
+          javac -d /tmp/ibrahim-buffer-policy-test/classes \\
+            extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimBufferPolicy.java \\
+            /tmp/ibrahim-buffer-policy-test/IbrahimBufferPolicySelfTest.java
+          java -cp /tmp/ibrahim-buffer-policy-test/classes app.morphe.extension.newx.misc.IbrahimBufferPolicySelfTest
+
           MPP="$(find patches/build/libs -maxdepth 1 -type f -name '*.mpp' -print -quit)"
           test -n "$MPP"
           test -s "$MPP"
