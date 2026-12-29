@@ -24,6 +24,7 @@ import android.view.ViewGroup;
 import android.widget.EditText;
 import android.widget.CheckBox;
 import android.widget.SeekBar;
+import android.widget.ScrollView;
 import android.widget.Toast;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
