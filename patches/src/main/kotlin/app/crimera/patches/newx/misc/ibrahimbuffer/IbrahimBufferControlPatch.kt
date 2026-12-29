@@ -7,7 +7,7 @@
 
 package app.crimera.patches.newx.misc.ibrahimbuffer
 
-import app.crimera.patches.newx.misc.extension.newXExtensionPatch
+import app.crimera.patches.newx.settings.newXSettingsPatch
 import app.crimera.patches.newx.utils.Constants.COMPATIBILITY_NEW_X
 import app.crimera.patches.newx.utils.unsupportedOnMount
 import app.morphe.patcher.patch.PatchException
@@ -33,7 +33,7 @@ val ibrahimBufferControlPatch =
         unsupportedOnMount(default = false)
         compatibleWith(COMPATIBILITY_NEW_X)
         category("NewX patches")
-        dependsOn(newXExtensionPatch)
+        dependsOn(newXSettingsPatch)
 
         execute {
             val loadControl = mutableClassDefBy(LOAD_CONTROL_CLASS)
