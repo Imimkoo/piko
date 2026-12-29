@@ -5,6 +5,7 @@ import app.crimera.patches.newx.utils.unsupportedOnMount
 import app.morphe.patcher.patch.patch
 import app.morphe.patcher.patch.resourceFile
 import app.morphe.patcher.patch.resourceXml
+import app.morphe.patcher.patch.resourceXmlOrNull
 
 @Suppress("unused")
 val ibrahimBrandingPatch =
@@ -29,6 +30,21 @@ val ibrahimBrandingPatch =
                 application.setAttribute("android:label", "إبراهيم X")
                 application.setAttribute("android:icon", "@mipmap/ibrahim_x_icon")
                 application.setAttribute("android:roundIcon", "@mipmap/ibrahim_x_icon_round")
+            }
+
+            resourceXml("res/values/strings.xml").use { strings ->
+                strings.resourceOrNull("piko_newx_settings_title")?.text = "إعدادات إبراهيم X"
+                strings.resourceOrNull("piko_newx_patch_version")?.text = "إبراهيم X %s"
+                strings.resourceOrNull("piko_newx_settings_open_failed")?.text = "تعذر فتح إعدادات إبراهيم X"
+                strings.resourceOrNull("piko_newx_backup_restore_summary")?.text =
+                    "حفظ إعدادات إبراهيم X أو استعادتها"
+            }
+            resourceXmlOrNull("res/values-ar-rSA/strings.xml")?.use { strings ->
+                strings.resourceOrNull("piko_newx_settings_title")?.text = "إعدادات إبراهيم X"
+                strings.resourceOrNull("piko_newx_patch_version")?.text = "إبراهيم X %s"
+                strings.resourceOrNull("piko_newx_settings_open_failed")?.text = "تعذر فتح إعدادات إبراهيم X"
+                strings.resourceOrNull("piko_newx_backup_restore_summary")?.text =
+                    "حفظ إعدادات إبراهيم X أو استعادتها"
             }
 
             writeResource(
