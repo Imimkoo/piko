@@ -866,7 +866,6 @@ public final class IbrahimBufferControl {
         try {
             if (loadingParameters == null) return false;
             Object playerKey = findField(loadingParameters.getClass(), "a").get(loadingParameters);
-            Object periodKey = findField(loadingParameters.getClass(), "c").get(loadingParameters);
             Object bufferedValue = findField(loadingParameters.getClass(), "d").get(loadingParameters);
             if (playerKey == null || !(bufferedValue instanceof Number)) return false;
             long bufferedUs = ((Number) bufferedValue).longValue();
@@ -889,12 +888,8 @@ public final class IbrahimBufferControl {
             synchronized (THROTTLE_LOCK) {
                 ThrottleState state = THROTTLE_STATES.get(playerKey);
                 if (state == null) {
-                    state = new ThrottleState(periodKey);
+                    state = new ThrottleState();
                     THROTTLE_STATES.put(playerKey, state);
-                } else if (state.period != periodKey &&
-                        (state.period == null || !state.period.equals(periodKey))) {
-                    state.period = periodKey;
-                    state.policy.reset();
                 }
                 return state.policy.shouldThrottle(bufferedUs, forwardSeconds, resumeSeconds);
             }
@@ -905,9 +900,7 @@ public final class IbrahimBufferControl {
     }
 
     private static final class ThrottleState {
-        Object period;
         final IbrahimBufferPolicy policy = new IbrahimBufferPolicy();
-        ThrottleState(Object period) { this.period = period; }
     }
 
     private static SharedPreferences preferences() {
