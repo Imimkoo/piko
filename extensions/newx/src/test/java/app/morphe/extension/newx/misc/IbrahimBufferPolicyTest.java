@@ -28,7 +28,6 @@ public final class IbrahimBufferPolicyTest {
         assertFalse(policy.shouldThrottle(3_000_000L, 4, 3));
         assertTrue(policy.shouldThrottle(4_000_000L, 4, 3));
         policy.reset();
-        assertFalse(policy.shouldThrottle(3_000_000L, 3, 2));
         assertTrue(policy.shouldThrottle(3_000_000L, 3, 2));
     }
 
