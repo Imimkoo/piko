@@ -76,6 +76,7 @@ public final class IbrahimBufferControl {
             Collections.synchronizedMap(new WeakHashMap<>());
 
     private static volatile Activity resumedActivity;
+    private static volatile Context appContext;
     private static volatile boolean installed;
     private static volatile String lastThresholdStatus = "بانتظار تطبيق القيم على مشغل الفيديو";
     private static volatile long lastForwardThresholdUs = -1L;
@@ -130,10 +131,12 @@ public final class IbrahimBufferControl {
             return;
         }
         if (context == null) return;
-        Context appContext = context.getApplicationContext();
-        if (!(appContext instanceof Application)) return;
+        Context applicationContext = context.getApplicationContext();
+        if (applicationContext == null) return;
+        appContext = applicationContext;
+        if (!(applicationContext instanceof Application)) return;
 
-        Application application = (Application) appContext;
+        Application application = (Application) applicationContext;
         setArabicAsDefault(application);
         application.registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
             @Override public void onActivityCreated(Activity activity, Bundle state) { }
@@ -954,7 +957,11 @@ public final class IbrahimBufferControl {
     }
 
     private static SharedPreferences preferences() {
-        Context context = Utils.getContext();
+        Context context = appContext;
+        if (context == null) {
+            context = Utils.getContext();
+            if (context != null) appContext = context.getApplicationContext();
+        }
         if (context == null) return null;
         return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
