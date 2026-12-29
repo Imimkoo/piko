@@ -52,14 +52,15 @@ val ibrahimBrandingPatch =
             resourceXml("res/values/strings.xml").use(::replacePikoBrand)
             resourceXmlOrNull("res/values-ar-rSA/strings.xml")?.use(::replacePikoBrand)
 
-            writeResource(
-                "res/values/ibrahim_x_icon_colors.xml",
-                """<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <color name="ibrahim_x_icon_background">#101820</color>
-</resources>
-""",
-            )
+            // Add the new value through Patcher's resource XML API. Writing a fresh
+            // values XML with resourceFile() stages the bytes but does not register its
+            // resource-table entry; resourceXml(copy = false) does.
+            resourceXml("res/values/ibrahim_x_icon_colors.xml", copy = false).use { colors ->
+                colors.root.appendChild("color") {
+                    setAttribute("name", "ibrahim_x_icon_background")
+                    text = "#101820"
+                }
+            }
             writeResource(
                 "res/drawable/ibrahim_x_icon_foreground.xml",
                 """<?xml version="1.0" encoding="utf-8"?>
