@@ -58,11 +58,16 @@ public final class IbrahimBufferControl {
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<Object, Object> PLAYER_LISTENERS =
             Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<Object, Object> PLAYER_SPEED_LISTENERS =
+            Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<Object, String> PLAYER_CODECS =
             Collections.synchronizedMap(new WeakHashMap<>());
 
     private static volatile Activity resumedActivity;
     private static volatile boolean installed;
+    private static volatile String lastThresholdStatus = "بانتظار تطبيق القيم على مشغل الفيديو";
+    private static volatile long lastForwardThresholdUs = -1L;
+    private static volatile long lastResumeThresholdUs = -1L;
     private static volatile long lastTreeScan;
     private static final Runnable SCAN = new Runnable() {
         @Override public void run() {
@@ -81,7 +86,10 @@ public final class IbrahimBufferControl {
                         TextView button = entry.getValue();
                         if (playerView == null || button == null || !playerView.isAttachedToWindow()) continue;
                         Object player = invoke(playerView, "getPlayer");
-                        if (player != null) attachCodecListener(player);
+                        if (player != null) {
+                attachCodecListener(player);
+                attachSpeedListener(player);
+            }
                         updateButton(button, player);
                     }
                 }
@@ -249,6 +257,66 @@ public final class IbrahimBufferControl {
         }
     }
 
+    private static void attachSpeedListener(Object player) {
+        if (player == null || PLAYER_SPEED_LISTENERS.containsKey(player)) return;
+        try {
+            ClassLoader loader = player.getClass().getClassLoader();
+            Class<?> listenerClass = Class.forName(
+                    "androidx.media3.common.Player$Listener", false, loader);
+            Object listener = Proxy.newProxyInstance(loader, new Class<?>[]{listenerClass},
+                    (proxy, method, args) -> {
+                        if ("onPlaybackParametersChanged".equals(method.getName())
+                                && args != null && args.length >= 1 && args[0] != null) {
+                            float speed = readSpeedFromParameters(args[0]);
+                            applyCurrentPlayerSettings(player, speed);
+                        }
+                        if (method.getReturnType() == boolean.class) return false;
+                        if (method.getReturnType() == int.class) return 0;
+                        if (method.getReturnType() == long.class) return 0L;
+                        if (method.getReturnType() == float.class) return 0f;
+                        if (method.getReturnType() == double.class) return 0d;
+                        return null;
+                    });
+            Method add = player.getClass().getMethod("addListener", listenerClass);
+            add.invoke(player, listener);
+            PLAYER_SPEED_LISTENERS.put(player, listener);
+            applyCurrentPlayerSettings(player, readSpeed(player));
+        } catch (Throwable error) {
+            Log.w(TAG, "Could not attach the playback-speed listener", error);
+        }
+    }
+
+    private static float readSpeedFromParameters(Object parameters) {
+        try {
+            return findField(parameters.getClass(), "speed").getFloat(parameters);
+        } catch (Throwable ignored) {
+            return 1.0f;
+        }
+    }
+
+    /**
+     * ExoPlayerImpl (j0) owns ExoPlayerImplInternal (u0) in field l.
+     * The internal player owns the actual LoadControl in field f and its playback-thread
+     * HandlerWrapper in field g. Queue the write there so speed changes are applied on
+     * the same thread that evaluates shouldStartPlayback.
+     */
+    private static void applyCurrentPlayerSettings(Object player, float speed) {
+        try {
+            Object internalPlayer = findField(player.getClass(), "l").get(player);
+            if (internalPlayer == null) throw new IllegalStateException("Missing ExoPlayer internal instance");
+            Object loadControl = findField(internalPlayer.getClass(), "f").get(internalPlayer);
+            Object playbackHandler = findField(internalPlayer.getClass(), "g").get(internalPlayer);
+            if (loadControl == null || playbackHandler == null) {
+                throw new IllegalStateException("Missing LoadControl or playback handler");
+            }
+            Method post = findMethod(playbackHandler.getClass(), "f", Runnable.class);
+            post.invoke(playbackHandler, (Runnable) () -> applyThresholds(loadControl, speed));
+        } catch (Throwable error) {
+            lastThresholdStatus = "تعذر جدولة تطبيق البفر: " + error.getClass().getSimpleName();
+            Log.w(TAG, "Could not queue buffer thresholds on the playback thread", error);
+        }
+    }
+
     private static String readCodec(Object player) {
         if (player == null) return "غير متاح";
         String codec = PLAYER_CODECS.get(player);
@@ -293,6 +361,20 @@ public final class IbrahimBufferControl {
         speed.setText("سرعة الفيديو الحالية: " + formatSpeed(readSpeed(player)));
         speed.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         panel.addView(speed, new LinearLayout.LayoutParams(-1, -2));
+
+        TextView applyStatus = new TextView(activity);
+        applyStatus.setText(lastThresholdStatus);
+        applyStatus.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        applyStatus.setTextColor(lastThresholdStatus.startsWith("تم") ? 0xFF248A42 : 0xFFB36A00);
+        panel.addView(applyStatus, new LinearLayout.LayoutParams(-1, -2));
+
+        TextView appliedValues = new TextView(activity);
+        appliedValues.setText(lastForwardThresholdUs >= 0 && lastResumeThresholdUs >= 0
+                ? "المطبق فعليًا: أمامي " + formatSeconds(lastForwardThresholdUs / 1000L)
+                    + " ث · استئناف " + formatSeconds(lastResumeThresholdUs / 1000L) + " ث"
+                : "لم تُقرأ العتبات الفعلية بعد");
+        appliedValues.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        panel.addView(appliedValues, new LinearLayout.LayoutParams(-1, -2));
 
         TextView forwardLabel = new TextView(activity);
         forwardLabel.setText("البفر الأمامي (Forward Buffer) — ثانية");
@@ -340,6 +422,7 @@ public final class IbrahimBufferControl {
                     }
                     prefs.edit().putInt(FORWARD_MS, forwardMs)
                             .putInt(RESUME_MS, resumeMs).apply();
+                    applyCurrentPlayerSettings(player, readSpeed(player));
                     dialog.dismiss();
                 }));
         dialog.show();
@@ -385,8 +468,16 @@ public final class IbrahimBufferControl {
     public static void beforeShouldStartPlayback(Object loadControl, Object playbackInfo) {
         if (loadControl == null || playbackInfo == null) return;
         try {
-            Field speedField = findField(playbackInfo.getClass(), "e");
-            float speed = speedField.getFloat(playbackInfo);
+            float speed = findField(playbackInfo.getClass(), "e").getFloat(playbackInfo);
+            applyThresholds(loadControl, speed);
+        } catch (Throwable error) {
+            lastThresholdStatus = "تعذر قراءة سرعة التشغيل: " + error.getClass().getSimpleName();
+            Log.e(TAG, "Failed to read Media3 playback speed", error);
+        }
+    }
+
+    private static void applyThresholds(Object loadControl, float speed) {
+        try {
             long extraUs = Math.round(Math.max(0.0f, speed - 1.0f) * 1_000_000.0f);
 
             Field forwardRemote = findField(loadControl.getClass(), "h");
@@ -423,7 +514,18 @@ public final class IbrahimBufferControl {
             forwardLocal.setLong(loadControl, forwardLocalUs);
             resumeRemote.setLong(loadControl, resumeRemoteUs);
             resumeLocal.setLong(loadControl, resumeLocalUs);
+
+            if (forwardRemote.getLong(loadControl) != forwardRemoteUs ||
+                    forwardLocal.getLong(loadControl) != forwardLocalUs ||
+                    resumeRemote.getLong(loadControl) != resumeRemoteUs ||
+                    resumeLocal.getLong(loadControl) != resumeLocalUs) {
+                throw new IllegalStateException("Media3 rejected the new buffer thresholds");
+            }
+            lastForwardThresholdUs = forwardRemoteUs;
+            lastResumeThresholdUs = resumeRemoteUs;
+            lastThresholdStatus = "تم تطبيق العتبات على المشغل عند سرعة " + formatSpeed(speed);
         } catch (Throwable error) {
+            lastThresholdStatus = "تعذر تطبيق عتبات البفر: " + error.getClass().getSimpleName();
             Log.e(TAG, "Failed to update Media3 playback thresholds", error);
         }
     }
@@ -456,6 +558,21 @@ public final class IbrahimBufferControl {
             }
         }
         throw new NoSuchFieldException(name);
+    }
+
+    private static Method findMethod(Class<?> type, String name, Class<?>... parameters)
+            throws NoSuchMethodException {
+        Class<?> current = type;
+        while (current != null) {
+            try {
+                Method method = current.getDeclaredMethod(name, parameters);
+                method.setAccessible(true);
+                return method;
+            } catch (NoSuchMethodException ignored) {
+                current = current.getSuperclass();
+            }
+        }
+        throw new NoSuchMethodException(name);
     }
 
     private static String formatSeconds(long milliseconds) {
