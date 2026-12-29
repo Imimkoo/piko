@@ -326,6 +326,16 @@ public final class IbrahimBufferControl {
             Activity activity, View playerView, FrameLayout host, TextView button) {
         View anchor = findSpeedControl(activity, playerView);
         if (anchor == null) {
+            // The immersive X controller may live outside PlayerView. Preserve the
+            // globally discovered speed anchor instead of moving the chip back into
+            // the overlay on every tree scan.
+            View externalAnchor = PLAYER_SPEED_ANCHORS.get(playerView);
+            if (externalAnchor != null && externalAnchor.isShown() &&
+                    externalAnchor.getParent() instanceof ViewGroup &&
+                    button.getParent() == externalAnchor.getParent()) {
+                button.setVisibility(View.VISIBLE);
+                return true;
+            }
             PLAYER_SPEED_ANCHORS.remove(playerView);
             return false;
         }
