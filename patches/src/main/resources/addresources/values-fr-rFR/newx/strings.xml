@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="piko_newx_settings_title">Paramètres de Piko</string>
+    <string name="piko_newx_settings_title">Paramètres de Ibrahim X</string>
     <string name="piko_newx_settings_ok">OK</string>
     <string name="piko_newx_settings_cancel">Annuler</string>
-    <string name="piko_newx_settings_open_failed">Impossible d\'ouvrir les paramètres de Piko NewX</string>
+    <string name="piko_newx_settings_open_failed">Impossible d\'ouvrir les paramètres de Ibrahim X</string>
     <string name="piko_newx_category_timeline_title">Fil d\'actualité</string>
     <string name="piko_newx_category_content_title">Contenu</string>
     <string name="piko_newx_category_appearance_title">Apparence</string>
@@ -12,7 +12,7 @@
     <string name="piko_newx_category_navigation_title">Navigation</string>
     <string name="piko_newx_category_advanced_title">Avancé</string>
     <string name="piko_newx_backup_restore_title">Sauvegarde et restauration</string>
-    <string name="piko_newx_backup_restore_summary">Enregistrez ou restaurez vos paramètres Piko NewX</string>
+    <string name="piko_newx_backup_restore_summary">Enregistrez ou restaurez vos paramètres Ibrahim X</string>
     <string name="piko_newx_disable_timeline_refresh_title">Désactiver l\'actualisation automatique du fil d\'actualité</string>
     <string name="piko_newx_disable_timeline_refresh_summary">Empêche les sauts du fil d\'actualité lorsque NewX démarre ou revient au premier plan</string>
     <string name="piko_newx_restore_timeline_position_title">Restaurer la position du fil d\'actualité</string>
@@ -89,12 +89,12 @@
     <string name="piko_newx_server_logging_title">Capturer les erreurs du serveur</string>
     <string name="piko_newx_server_logging_summary">Conserve en mémoire les erreurs du serveur NewX analysées jusqu\'à leur exportation</string>
     <string name="piko_newx_save_server_logs_title">Enregistrer les journaux du serveur</string>
-    <string name="piko_newx_save_server_logs_summary">Exporte les erreurs du serveur capturées vers Download/piko-server-logs.txt</string>
+    <string name="piko_newx_save_server_logs_summary">Exporte les erreurs du serveur capturées vers Download/ibrahim-x-server-logs.txt</string>
     <string name="piko_newx_crash_app_title">Faire planter l\'application</string>
     <string name="piko_newx_crash_app_summary">Fait planter immédiatement l\'application pour tester la journalisation des plantages</string>
     <string name="piko_newx_crash_post_option_title">Élément de menu de publication pour planter</string>
     <string name="piko_newx_crash_post_option_summary">Ajoute une option de plantage aux menus des publications du fil d\'actualité</string>
-    <string name="piko_newx_server_logs_saved">Journaux du serveur enregistrés dans Download/piko-server-logs.txt</string>
+    <string name="piko_newx_server_logs_saved">Journaux du serveur enregistrés dans Download/ibrahim-x-server-logs.txt</string>
     <string name="piko_newx_server_logs_save_failed">Impossible d\'enregistrer les journaux du serveur NewX</string>
     <string name="piko_newx_reply_sort_relevance">Réponses pertinentes</string>
     <string name="piko_newx_reply_sort_recency">Réponses récentes</string>
@@ -282,8 +282,8 @@
     <string name="piko_newx_profile_tabs_editor_reset_confirm">Réinitialiser</string>
     <string name="piko_newx_drawer_title">Éléments du tiroir à masquer</string>
     <string name="piko_newx_drawer_summary">Choisissez les éléments masqués dans le tiroir de navigation de NewX</string>
-    <string name="piko_newx_show_piko_settings_in_drawer_title">Afficher les paramètres de Piko dans le pied du tiroir</string>
-    <string name="piko_newx_show_piko_settings_in_drawer_summary">Ajoute un raccourci vers les paramètres de Piko dans le pied du tiroir de NewX</string>
+    <string name="piko_newx_show_piko_settings_in_drawer_title">Afficher les paramètres de Ibrahim X dans le pied du tiroir</string>
+    <string name="piko_newx_show_piko_settings_in_drawer_summary">Ajoute un raccourci vers les paramètres de Ibrahim X dans le pied du tiroir de NewX</string>
     <string name="piko_newx_show_messages_in_drawer_title">Afficher Messages dans le tiroir</string>
     <string name="piko_newx_show_messages_in_drawer_summary">Ajoute un raccourci Messages sous Profil dans le tiroir de NewX</string>
     <string name="piko_newx_show_grok_in_drawer_title">Afficher Grok dans le tiroir</string>
@@ -438,7 +438,7 @@
     <string name="piko_newx_feature_switch_type_string">Chaîne</string>
     <string name="piko_newx_feature_switch_type_list">Liste</string>
     <string name="piko_newx_backup_title">Sauvegarder les paramètres</string>
-    <string name="piko_newx_backup_summary">Enregistrez vos paramètres Piko NewX dans un fichier JSON</string>
+    <string name="piko_newx_backup_summary">Enregistrez vos paramètres Ibrahim X dans un fichier JSON</string>
     <string name="piko_newx_restore_title">Restaurer les paramètres</string>
-    <string name="piko_newx_restore_summary">Restaurez vos paramètres Piko NewX à partir d\'un fichier JSON</string>
+    <string name="piko_newx_restore_summary">Restaurez vos paramètres Ibrahim X à partir d\'un fichier JSON</string>
 </resources>
