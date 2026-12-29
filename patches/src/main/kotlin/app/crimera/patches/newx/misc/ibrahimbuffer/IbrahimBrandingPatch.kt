@@ -4,6 +4,7 @@ import app.crimera.patches.newx.settings.newXSettingsPatch
 import app.crimera.patches.newx.utils.Constants.COMPATIBILITY_NEW_X
 import app.crimera.patches.newx.utils.unsupportedOnMount
 import app.morphe.patcher.patch.patch
+import app.morphe.patcher.patch.decode
 import app.morphe.patcher.patch.resourceFile
 import app.morphe.patcher.patch.resourceXml
 import app.morphe.patcher.patch.resourceXmlOrNull
@@ -49,8 +50,12 @@ val ibrahimBrandingPatch =
                 strings.resourceOrNull("piko_newx_backup_restore_summary")?.text =
                     "حفظ إعدادات إبراهيم X أو استعادتها"
             }
-            resourceXml("res/values/strings.xml").use(::replacePikoBrand)
-            resourceXmlOrNull("res/values-ar-rSA/strings.xml")?.use(::replacePikoBrand)
+            // Apply the branding replacement to every locale. X may carry Arabic
+            // strings under values-ar (rather than values-ar-rSA), so targeting only
+            // one locale directory leaves old Piko labels visible in Arabic.
+            decode("res/values*/strings.xml").forEach { path ->
+                resourceXml(path).use(::replacePikoBrand)
+            }
 
             writeResource(
                 "res/drawable/ibrahim_x_icon_foreground.xml",
