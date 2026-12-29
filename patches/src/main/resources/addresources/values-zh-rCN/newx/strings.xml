@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="piko_newx_settings_title">Piko 设置</string>
+    <string name="piko_newx_settings_title">Ibrahim X 设置</string>
     <string name="piko_newx_settings_ok">确定</string>
     <string name="piko_newx_settings_cancel">取消</string>
-    <string name="piko_newx_settings_open_failed">无法打开 Piko NewX 设置</string>
+    <string name="piko_newx_settings_open_failed">无法打开 Ibrahim X 设置</string>
     <string name="piko_newx_category_timeline_title">时间线</string>
     <string name="piko_newx_category_content_title">内容</string>
     <string name="piko_newx_category_appearance_title">外观</string>
@@ -12,7 +12,7 @@
     <string name="piko_newx_category_navigation_title">导航</string>
     <string name="piko_newx_category_advanced_title">高级</string>
     <string name="piko_newx_backup_restore_title">备份与恢复</string>
-    <string name="piko_newx_backup_restore_summary">备份或恢复 Piko NewX 设置</string>
+    <string name="piko_newx_backup_restore_summary">备份或恢复 Ibrahim X 设置</string>
     <string name="piko_newx_disable_timeline_refresh_title">关闭时间线自动刷新</string>
     <string name="piko_newx_disable_timeline_refresh_summary">防止时间线在 NewX 启动或回到前台时突然跳动</string>
     <string name="piko_newx_restore_timeline_position_title">恢复时间线滚动位置</string>
@@ -89,12 +89,12 @@
     <string name="piko_newx_server_logging_title">记录服务器错误</string>
     <string name="piko_newx_server_logging_summary">将解析后的 NewX 服务器错误保留在内存中，直到导出</string>
     <string name="piko_newx_save_server_logs_title">保存服务器日志</string>
-    <string name="piko_newx_save_server_logs_summary">将记录的服务器错误导出到 Download/piko-server-logs.txt</string>
+    <string name="piko_newx_save_server_logs_summary">将记录的服务器错误导出到 Download/ibrahim-x-server-logs.txt</string>
     <string name="piko_newx_crash_app_title">触发应用崩溃</string>
     <string name="piko_newx_crash_app_summary">立即触发应用崩溃，用于测试崩溃日志记录</string>
     <string name="piko_newx_crash_post_option_title">帖子菜单中的崩溃选项</string>
     <string name="piko_newx_crash_post_option_summary">在时间线的帖子菜单中加入可触发应用崩溃的选项</string>
-    <string name="piko_newx_server_logs_saved">服务器日志已保存到 Download/piko-server-logs.txt</string>
+    <string name="piko_newx_server_logs_saved">服务器日志已保存到 Download/ibrahim-x-server-logs.txt</string>
     <string name="piko_newx_server_logs_save_failed">保存 NewX 服务器日志失败</string>
     <string name="piko_newx_reply_sort_relevance">最相关</string>
     <string name="piko_newx_reply_sort_recency">最新</string>
@@ -282,8 +282,8 @@
     <string name="piko_newx_profile_tabs_editor_reset_confirm">重置</string>
     <string name="piko_newx_drawer_title">要隐藏的侧边栏项目</string>
     <string name="piko_newx_drawer_summary">选择要在 NewX 侧边栏中隐藏的项目</string>
-    <string name="piko_newx_show_piko_settings_in_drawer_title">在侧边栏底部显示 Piko 设置</string>
-    <string name="piko_newx_show_piko_settings_in_drawer_summary">在 NewX 侧边栏底部添加 Piko 设置的快捷入口</string>
+    <string name="piko_newx_show_piko_settings_in_drawer_title">在侧边栏底部显示 Ibrahim X 设置</string>
+    <string name="piko_newx_show_piko_settings_in_drawer_summary">在 NewX 侧边栏底部添加 Ibrahim X 设置的快捷入口</string>
     <string name="piko_newx_show_messages_in_drawer_title">在侧边栏显示私信</string>
     <string name="piko_newx_show_messages_in_drawer_summary">在 NewX 侧边栏的“个人资料”下方添加私信快捷入口</string>
     <string name="piko_newx_show_grok_in_drawer_title">在侧边栏显示 Grok</string>
@@ -438,9 +438,9 @@
     <string name="piko_newx_feature_switch_type_string">字符串</string>
     <string name="piko_newx_feature_switch_type_list">列表</string>
     <string name="piko_newx_backup_title">备份设置</string>
-    <string name="piko_newx_backup_summary">将 Piko NewX 设置保存到 JSON 文件</string>
+    <string name="piko_newx_backup_summary">将 Ibrahim X 设置保存到 JSON 文件</string>
     <string name="piko_newx_restore_title">恢复设置</string>
-    <string name="piko_newx_restore_summary">从 JSON 文件恢复 Piko NewX 设置</string>
+    <string name="piko_newx_restore_summary">从 JSON 文件恢复 Ibrahim X 设置</string>
     <string name="piko_newx_backup_success">已备份 NewX 设置</string>
     <string name="piko_newx_backup_failed">备份 NewX 设置失败</string>
     <string name="piko_newx_restore_failed">恢复 NewX 设置失败</string>
