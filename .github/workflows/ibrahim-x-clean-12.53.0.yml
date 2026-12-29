@@ -104,9 +104,11 @@ jobs:
           mkdir -p output
           java -jar morphe-desktop.jar patch \
             --patches "$MPP_PATH" \
+            --exclusive \
             --enable "Ibrahim: Buffer Control" \
             --enable "Ibrahim: Brand Identity" \
             --enable "NewX: Show sensitive media" \
+            --enable "NewX: Force sensitive search settings" \
             --out "output/ibrahim-x-12.53.0.apk" \
             "x-official-12.53.0.xapk" 2>&1 | tee output/morphe-patch.log
 
@@ -144,7 +146,8 @@ jobs:
           grep -Fq "Applied: Ibrahim: Buffer Control" output/morphe-patch.log
           grep -Fq "Applied: Ibrahim: Brand Identity" output/morphe-patch.log
           grep -Fq "Applied: NewX: Show sensitive media" output/morphe-patch.log
-          grep -E "Ibrahim: Buffer Control|Ibrahim: Brand Identity|NewX: Show sensitive media|Applied|Successfully" output/morphe-patch.log | tail -80
+          grep -Fq "Applied: NewX: Force sensitive search settings" output/morphe-patch.log
+          grep -E "Ibrahim: Buffer Control|Ibrahim: Brand Identity|NewX: Show sensitive media|NewX: Force sensitive search settings|Applied|Successfully" output/morphe-patch.log | tail -80
 
       - name: Upload installable Ibrahim X APK and build evidence
         uses: actions/upload-artifact@v4
