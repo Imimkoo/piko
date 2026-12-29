@@ -5,18 +5,17 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
 import android.util.Log;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.Collections;
@@ -83,7 +82,11 @@ public final class IbrahimBufferControl {
         }
     }
 
-    /** Attach the live codec/buffer chip to the PlayerView itself, not to a window overlay. */
+    /**
+     * Insert Ibrahim's live-buffer button beside X's native playback-speed control.
+     * No overlay is added to the video surface: the button is a sibling of the speed
+     * control inside the same native control row.
+     */
     public static void attachPlayerView(Object candidate) {
         if (!(candidate instanceof ViewGroup)) return;
         ViewGroup playerView = (ViewGroup) candidate;
@@ -95,39 +98,51 @@ public final class IbrahimBufferControl {
 
         synchronized (ATTACHED_VIEWS) {
             if (ATTACHED_VIEWS.containsKey(playerView)) return;
-            ATTACHED_VIEWS.put(playerView, Boolean.TRUE);
+            ATTACHED_VIEWS.put(playerView, Boolean.FALSE);
+        }
+        scheduleControlRowInstall(playerView, context, 0);
+    }
+
+    private static void scheduleControlRowInstall(ViewGroup playerView, Context context, int attempt) {
+        if (!playerView.isAttachedToWindow() && attempt > 0) {
+            if (attempt < 30) {
+                playerView.postDelayed(() -> scheduleControlRowInstall(playerView, context, attempt + 1), 400L);
+            } else {
+                synchronized (ATTACHED_VIEWS) { ATTACHED_VIEWS.remove(playerView); }
+            }
+            return;
         }
 
-        try {
-            TextView chip = new TextView(context);
-            chip.setText("—");
-            chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
-            chip.setTextColor(Color.WHITE);
-            chip.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-            chip.setGravity(Gravity.CENTER);
-            chip.setSingleLine(true);
-            chip.setPadding(dp(context, 6), 0, dp(context, 6), 0);
-            chip.setMinHeight(dp(context, 24));
-            chip.setIncludeFontPadding(false);
-            chip.setElevation(dp(context, 6));
-            GradientDrawable background = new GradientDrawable();
-            background.setColor(0xE619202B);
-            background.setCornerRadius(dp(context, 13));
-            background.setStroke(dp(context, 1), 0x8867D5C4);
-            chip.setBackground(background);
-            chip.setContentDescription("إبراهيم: عرض البفر الفعلي وإعداداته والترميز");
-            chip.setOnClickListener(view -> showPanel(context, playerView));
-
-            if (!(playerView instanceof FrameLayout)) {
-                throw new IllegalStateException("X PlayerView is not a FrameLayout");
+        View speedButton = findSpeedControl(playerView);
+        if (speedButton == null || !(speedButton.getParent() instanceof ViewGroup)) {
+            if (attempt < 30) {
+                playerView.postDelayed(() -> scheduleControlRowInstall(playerView, context, attempt + 1), 400L);
+            } else {
+                synchronized (ATTACHED_VIEWS) { ATTACHED_VIEWS.remove(playerView); }
+                Log.w(TAG, "X playback-speed control was not found; no floating fallback was added");
             }
-            FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, dp(context, 26),
-                    Gravity.TOP | Gravity.END);
-            params.topMargin = dp(context, 8);
-            params.setMarginEnd(dp(context, 8));
-            ((FrameLayout) playerView).addView(chip, params);
-            chip.bringToFront();
+            return;
+        }
+
+        ViewGroup controlRow = (ViewGroup) speedButton.getParent();
+        try {
+            TextView chip = createNativeStyleBufferButton(context, speedButton);
+            chip.setText("—");
+            chip.setContentDescription("البفر الفعلي — اضغط لفتح إعدادات إبراهيم");
+            chip.setOnClickListener(view -> showPanel(context));
+
+            ViewGroup.LayoutParams params = cloneLayoutParams(speedButton.getLayoutParams());
+            if (params.width == ViewGroup.LayoutParams.MATCH_PARENT) {
+                params.width = ViewGroup.LayoutParams.WRAP_CONTENT;
+            }
+            if (params.height == ViewGroup.LayoutParams.MATCH_PARENT) {
+                params.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+            }
+            int index = controlRow.indexOfChild(speedButton);
+            controlRow.addView(chip, Math.max(0, index + 1), params);
+            chip.setVisibility(speedButton.getVisibility());
+
+            synchronized (ATTACHED_VIEWS) { ATTACHED_VIEWS.put(playerView, Boolean.TRUE); }
 
             Runnable updater = new Runnable() {
                 @Override public void run() {
@@ -135,10 +150,15 @@ public final class IbrahimBufferControl {
                     try {
                         Object player = invokeNoArgs(playerView, "getPlayer");
                         double bufferedSeconds = readForwardBufferSeconds(player);
-                        chip.setText(bufferedSeconds < 0 ? "—" : formatSeconds(bufferedSeconds));
+                        String value = bufferedSeconds < 0 ? "—" : formatSeconds(bufferedSeconds);
+                        if (!value.contentEquals(chip.getText())) chip.setText(value);
+                        if (speedButton.getParent() == controlRow) {
+                            chip.setVisibility(speedButton.getVisibility());
+                            chip.setEnabled(speedButton.isEnabled());
+                        }
                     } catch (Throwable error) {
                         chip.setText("—");
-                        Log.d(TAG, "Live player telemetry is not available yet", error);
+                        Log.d(TAG, "Live buffer telemetry is not available yet", error);
                     }
                     chip.postDelayed(this, 450L);
                 }
@@ -152,15 +172,133 @@ public final class IbrahimBufferControl {
                     view.removeCallbacks(updater);
                 }
             });
+            chip.requestLayout();
+            controlRow.requestLayout();
         } catch (Throwable error) {
-            synchronized (ATTACHED_VIEWS) {
-                ATTACHED_VIEWS.remove(playerView);
+            Log.w(TAG, "Could not insert Ibrahim's buffer button beside playback speed", error);
+            synchronized (ATTACHED_VIEWS) { ATTACHED_VIEWS.remove(playerView); }
+            if (attempt < 30) {
+                playerView.postDelayed(() -> scheduleControlRowInstall(playerView, context, attempt + 1), 400L);
             }
-            Log.w(TAG, "Could not attach Ibrahim's in-player chip", error);
         }
     }
 
-    private static void showPanel(Context context, ViewGroup playerView) {
+    /** Find X's playback-speed button by its resource name, accessibility label, or 1x text. */
+    private static View findSpeedControl(View root) {
+        if (!(root instanceof ViewGroup)) return null;
+        ViewGroup group = (ViewGroup) root;
+        View best = null;
+        int bestScore = 0;
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
+            int score = speedControlScore(child);
+            if (score > bestScore) {
+                best = child;
+                bestScore = score;
+            }
+            View nested = findSpeedControl(child);
+            if (nested != null) {
+                int nestedScore = speedControlScore(nested);
+                if (nestedScore > bestScore) {
+                    best = nested;
+                    bestScore = nestedScore;
+                }
+            }
+        }
+        return best;
+    }
+
+    private static int speedControlScore(View view) {
+        if (view == null || view.getContentDescription() != null &&
+                String.valueOf(view.getContentDescription()).contains("البفر الفعلي")) return 0;
+        String resource = resourceEntryName(view).toLowerCase(java.util.Locale.US);
+        if (resource.contains("playback_speed") || resource.contains("playbackspeed") ||
+                resource.equals("exo_playback_speed") || resource.endsWith("_speed")) return 120;
+        String description = view.getContentDescription() == null ? "" :
+                String.valueOf(view.getContentDescription()).toLowerCase(java.util.Locale.US);
+        if (description.contains("playback speed") || description.contains("speed control") ||
+                description.contains("سرعة التشغيل") || description.equals("السرعة")) return 110;
+        String text = view instanceof TextView ? String.valueOf(((TextView) view).getText()).trim() : "";
+        if (text.matches("(?i)\\d+(?:[.,]\\d+)?\\s*[x×]")) return 100;
+        return 0;
+    }
+
+    private static String resourceEntryName(View view) {
+        try {
+            int id = view.getId();
+            if (id == View.NO_ID) return "";
+            return view.getResources().getResourceEntryName(id);
+        } catch (Throwable ignored) {
+            return "";
+        }
+    }
+
+    private static TextView createNativeStyleBufferButton(Context context, View reference) {
+        TextView button = new TextView(context);
+        button.setGravity(Gravity.CENTER);
+        button.setSingleLine(true);
+        button.setIncludeFontPadding(false);
+        button.setMinWidth(dp(context, 42));
+        button.setMinHeight(dp(context, 40));
+        button.setPadding(dp(context, 7), 0, dp(context, 7), 0);
+        button.setTextColor(Color.WHITE);
+        button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        button.setTypeface(Typeface.DEFAULT, Typeface.MEDIUM);
+
+        if (reference instanceof TextView) {
+            TextView textReference = (TextView) reference;
+            button.setTextColor(textReference.getTextColors());
+            button.setTextSize(TypedValue.COMPLEX_UNIT_PX, textReference.getTextSize());
+            button.setTypeface(textReference.getTypeface());
+            button.setGravity(textReference.getGravity());
+            button.setIncludeFontPadding(textReference.getIncludeFontPadding());
+            button.setPadding(
+                    textReference.getPaddingLeft(), textReference.getPaddingTop(),
+                    textReference.getPaddingRight(), textReference.getPaddingBottom());
+            button.setMinWidth(Math.max(dp(context, 38), textReference.getMinimumWidth()));
+            button.setMinHeight(Math.max(dp(context, 36), textReference.getMinimumHeight()));
+        } else {
+            button.setPadding(
+                    reference.getPaddingLeft(), reference.getPaddingTop(),
+                    reference.getPaddingRight(), reference.getPaddingBottom());
+            button.setMinWidth(Math.max(dp(context, 42), reference.getMinimumWidth()));
+            button.setMinHeight(Math.max(dp(context, 40), reference.getMinimumHeight()));
+        }
+
+        if (reference.getBackground() != null) {
+            android.graphics.drawable.Drawable.ConstantState state =
+                    reference.getBackground().getConstantState();
+            if (state != null) button.setBackground(state.newDrawable().mutate());
+            else button.setBackground(reference.getBackground().mutate());
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 23 && reference.getForeground() != null) {
+            android.graphics.drawable.Drawable.ConstantState state =
+                    reference.getForeground().getConstantState();
+            if (state != null) button.setForeground(state.newDrawable().mutate());
+        }
+        button.setElevation(reference.getElevation());
+        button.setClickable(true);
+        button.setFocusable(true);
+        return button;
+    }
+
+    private static ViewGroup.LayoutParams cloneLayoutParams(ViewGroup.LayoutParams source) {
+        if (source == null) {
+            return new ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        }
+        try {
+            Constructor<?> constructor = source.getClass().getConstructor(ViewGroup.LayoutParams.class);
+            return (ViewGroup.LayoutParams) constructor.newInstance(source);
+        } catch (Throwable ignored) {
+            if (source instanceof ViewGroup.MarginLayoutParams) {
+                return new ViewGroup.MarginLayoutParams((ViewGroup.MarginLayoutParams) source);
+            }
+            return new ViewGroup.LayoutParams(source.width, source.height);
+        }
+    }
+
+    private static void showPanel(Context context) {
         try {
             SharedPreferences preferences = preferences(context);
             LinearLayout content = new LinearLayout(context);
@@ -170,18 +308,8 @@ public final class IbrahimBufferControl {
 
             int savedTarget = Math.max(0, Math.min(120, preferences.getInt(TARGET, 3)));
             int savedResume = Math.max(0, Math.min(60, preferences.getInt(RESUME, 2)));
-            Object currentPlayer = invokeNoArgs(playerView, "getPlayer");
-            String currentCodec = readVideoCodec(currentPlayer);
-            float currentSpeed = readPlayerPlaybackSpeed(currentPlayer);
-            double speedExtra = Math.max(0d, currentSpeed - 1d);
-            String appliedTarget = savedTarget == 0 ? "بدون حد" :
-                    formatSeconds(savedTarget + speedExtra);
-            String appliedResume = formatSeconds(savedResume + speedExtra);
             TextView description = label(context,
-                    "الترميز الحالي: " + currentCodec +
-                    "\nسرعة التشغيل: " + formatSpeed(currentSpeed) +
-                    "\nالبفر الأمامي المطبق الآن: " + appliedTarget +
-                    "\nبفر الاستئناف المطبق الآن: " + appliedResume,
+                    "يظهر البفر الفعلي داخل زر المشغل، وتُطبّق القيم على أوضاع مشاهدة الفيديو المختلفة.",
                     13, 0xFFB8C1CE, false);
             content.addView(description);
 
@@ -255,55 +383,6 @@ public final class IbrahimBufferControl {
         }
     }
 
-    private static String readVideoCodec(Object player) {
-        if (player == null) return "—";
-        try {
-            Object tracks = invokeNoArgs(player, "getCurrentTracks");
-            Object groups = invokeNoArgs(tracks, "getGroups");
-            if (groups instanceof Iterable<?>) {
-                for (Object group : (Iterable<?>) groups) {
-                    Object type = invokeNoArgs(group, "getType");
-                    if (!(type instanceof Number) || ((Number) type).intValue() != 2) continue;
-                    Object length = null;
-                    try { length = readField(group, "length"); } catch (Throwable ignoredLength) {
-                        try { length = invokeNoArgs(group, "length"); } catch (Throwable ignoredMethod) {}
-                    }
-                    int count = length instanceof Number ? ((Number) length).intValue() : 0;
-                    for (int i = 0; i < count; i++) {
-                        Object selected = invoke(group, "isTrackSelected", new Class<?>[]{int.class}, i);
-                        if (Boolean.TRUE.equals(selected)) {
-                            Object format = invoke(group, "getTrackFormat", new Class<?>[]{int.class}, i);
-                            String mime = stringValue(format, "sampleMimeType");
-                            String codecs = stringValue(format, "codecs");
-                            String result = codecName(mime, codecs);
-                            if (!"—".equals(result)) return result;
-                        }
-                    }
-                }
-            }
-        } catch (Throwable ignored) {
-            // Older Media3 revisions expose a slightly different Tracks surface.
-        }
-        try {
-            Object format = invokeNoArgs(player, "getVideoFormat");
-            return codecName(stringValue(format, "sampleMimeType"), stringValue(format, "codecs"));
-        } catch (Throwable ignored) {
-            return "—";
-        }
-    }
-
-    private static String codecName(String mime, String codecs) {
-        String value = ((mime == null ? "" : mime) + " " + (codecs == null ? "" : codecs))
-                .toLowerCase(java.util.Locale.US);
-        if (value.contains("av01") || value.contains("av1")) return "AV1";
-        if (value.contains("vp09") || value.contains("vp9")) return "VP9";
-        if (value.contains("avc") || value.contains("h264")) return "AVC";
-        if (value.contains("hev") || value.contains("h265")) return "HEVC";
-        if (value.contains("mp4v")) return "MP4V";
-        if (value.contains("vp08") || value.contains("vp8")) return "VP8";
-        return "—";
-    }
-
     /** Read the playback speed carried by Media3 LoadControl.Parameters. */
     private static float readPlaybackSpeed(Object parameters) {
         if (parameters == null) return 1f;
@@ -334,21 +413,6 @@ public final class IbrahimBufferControl {
                 float speed = ((Number) fallback.get(parameters)).floatValue();
                 if (validSpeed(speed)) return speed;
             } catch (Throwable ignored) {}
-        }
-        return 1f;
-    }
-
-    /** Read the displayed speed for the details panel without relying on private player internals. */
-    private static float readPlayerPlaybackSpeed(Object player) {
-        if (player == null) return 1f;
-        try {
-            Object playbackParameters = invokeNoArgs(player, "getPlaybackParameters");
-            Object value = readField(playbackParameters, "speed");
-            if (value instanceof Number) {
-                float speed = ((Number) value).floatValue();
-                return validSpeed(speed) ? speed : 1f;
-            }
-        } catch (Throwable ignored) {
         }
         return 1f;
     }
