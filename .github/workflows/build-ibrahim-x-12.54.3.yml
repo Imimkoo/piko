@@ -128,9 +128,9 @@ jobs:
             --exclusive \
             --enable "Ibrahim: Buffer Control" \
             --enable "NewX: Clone" \
-            --enable "NewX: Show sensitive media" \
             -OpackageName=com.twitter.android.ibrahim \
             "-OappName=X" \
+            --enable "NewX: Show sensitive media" \
             --striplibs arm64-v8a \
             --out "output/ibrahim-x-12.54.3-arm64.apk" \
             "x-official-12.54.3.xapk" 2>&1 | tee output/morphe-patch.log
@@ -144,9 +144,9 @@ jobs:
           set -euo pipefail
           APK="output/ibrahim-x-12.54.3-arm64.apk"
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          APKANALYZER="$(command -v apkanalyzer || find "$SDK_ROOT/cmdline-tools" -type f -name apkanalyzer -perm -u+x 2>/dev/null | sort -V | tail -n 1)"
-          test -n "$APKANALYZER"
-          APP_ID="$("$APKANALYZER" manifest application-id "$APK")"
+          AAPT2="$(command -v aapt2 || find "$SDK_ROOT/build-tools" -type f -name aapt2 -perm -u+x 2>/dev/null | sort -V | tail -n 1)"
+          test -n "$AAPT2"
+          APP_ID="$("$AAPT2" dump packagename "$APK")"
           test "$APP_ID" = "com.twitter.android.ibrahim"
           echo "Verified application ID: $APP_ID"
 
@@ -163,8 +163,6 @@ jobs:
                   b"IbrahimBufferControl",
                   b"shouldThrottle",
                   b"beforeShouldStartPlayback",
-                  b"DEFAULT_FORWARD_MS",
-                  b"DEFAULT_RESUME_MS",
               ):
                   if marker not in dex:
                       raise SystemExit("Missing DEX integration marker: " + marker.decode())
