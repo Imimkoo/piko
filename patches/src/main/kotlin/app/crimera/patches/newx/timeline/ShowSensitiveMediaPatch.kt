@@ -3,12 +3,7 @@ package app.crimera.patches.newx.timeline
 import app.crimera.patches.newx.utils.unsupportedOnMount
 import app.crimera.patches.newx.models.resolvedNewXPostMediaModels
 import app.crimera.patches.newx.models.newXPostMediaModelResolutionPatch
-import app.crimera.patches.newx.settings.Categories
-import app.crimera.patches.settings.injectReadWithDefault
-import app.crimera.patches.settings.settingStrings
-import app.crimera.patches.newx.settings.newXToggle
 import app.crimera.patches.newx.utils.Constants.COMPATIBILITY_NEW_X
-import app.crimera.bytecode.Target
 import app.crimera.bytecode.insertHook
 import app.crimera.patches.common.requireExactlyOne
 import app.crimera.patches.common.scopedMatchAll
@@ -18,10 +13,7 @@ import app.morphe.patcher.extensions.InstructionExtensions.instructions
 import app.morphe.patcher.fieldAccess
 import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.patch
-import app.morphe.util.cloneMutable
 import app.morphe.patcher.util.getReference
-import app.morphe.patcher.util.numberOfParameterRegisters
-import app.morphe.patcher.util.numberOfParameterRegistersLogical
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.Instruction
 import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
@@ -73,21 +65,12 @@ private fun Match.guardedWrites(guardedFields: List<GuardedPostField>): List<Fie
 val newXShowSensitiveMediaPatch =
     patch(
         name = "NewX: Show sensitive media",
-        description = "Shows sensitive and age-restricted media without confirmation in NewX.",
+        description = "Always displays sensitive and age-restricted media without confirmation in NewX.",
     ) {
         unsupportedOnMount()
         compatibleWith(COMPATIBILITY_NEW_X)
         category("NewX patches")
         dependsOn(newXPostMediaModelResolutionPatch)
-
-        val showSensitiveMedia =
-            newXToggle(
-                id = "newx.content.show_sensitive_media",
-                category = Categories.CONTENT,
-                strings = settingStrings("piko_newx_show_sensitive_media_title", summary = "piko_newx_show_sensitive_media_summary"),
-                order = 300,
-                defaultValue = true,
-            )
 
         execute {
             val mediaModels = resolvedNewXPostMediaModels()
@@ -129,49 +112,23 @@ val newXShowSensitiveMediaPatch =
                 )
             }
 
-            val writesByMatch =
-                writeMatches.map { match -> match to match.guardedWrites(guardedFields) }
+            val writesByMatch = writeMatches.map { match -> match to match.guardedWrites(guardedFields) }
             writesByMatch.forEach { (match, writes) ->
-                val originalMethod = match.method
-                val originalRegisterCount =
-                    originalMethod.implementation?.registerCount
-                        ?: throw PatchException("NewX guarded post-model constructor has no implementation")
-                val parameterRegisterCount = originalMethod.numberOfParameterRegisters
-                val indexShift = originalMethod.numberOfParameterRegistersLogical
-                val method =
-                    originalMethod.cloneMutable(
-                        additionalRegisters = parameterRegisterCount + writes.size * 2,
-                    ).also { expandedMethod ->
-                        match.classDef.methods.remove(originalMethod)
-                        match.classDef.methods.add(expandedMethod)
-                    }
-                writes.forEachIndexed { ordinal, write ->
-                    val writeIndex = write.index + indexShift
+                val method = match.method
+                // Always clear both server-provided warning gates. There is deliberately
+                // no persisted toggle that could re-enable the confirmation interstitial
+                // after an app update or a settings restore.
+                writes.forEach { write ->
                     val fieldWrite =
-                        method.instructions[writeIndex] as? TwoRegisterInstruction
+                        method.instructions[write.index] as? TwoRegisterInstruction
                             ?: throw PatchException(
                                 "NewX ${write.guarded.label} field write has no two-register layout: " +
-                                    "${method.instructions[writeIndex]}",
+                                    "${method.instructions[write.index]}",
                             )
-                    // cloneMutable reserves these locals before the shifted parameter registers.
-                    val settingRegister = originalRegisterCount + ordinal * 2
-                    val defaultRegister = settingRegister + 1
-                    val settingRead =
-                        showSensitiveMedia.injectReadWithDefault(
-                            method = method,
-                            index = writeIndex,
-                            defaultValue = true,
-                            registerRange = settingRegister..defaultRegister,
-                        )
-                    // The old external label sat on the field write, which the injected read leaves
-                    // directly behind the hook, so the branch skips the guard via
-                    // `Target.Original`. Labels that reached the write stay there: the previous
-                    // plain insertion never moved them either.
                     method.insertHook(
-                        index = settingRead.nextIndex,
+                        index = write.index,
                         relocateBranchTargets = false,
                     ) {
-                        ifEqz(settingRead.register, Target.Original)
                         constInt(fieldWrite.registerA, 0)
                     }
                 }
