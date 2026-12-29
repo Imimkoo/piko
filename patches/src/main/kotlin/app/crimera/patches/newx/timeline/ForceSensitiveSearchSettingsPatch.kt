@@ -21,8 +21,8 @@ private const val SEARCH_SAFETY_COLUMN = "Lcom/x/repositories/search/safety/g;"
 /**
  * X 12.53.0 keeps search-safety preferences in response models separate from the
  * media-warning model. Override the client-side values before those models are read:
- * hideSensitiveContent=false, removeBlockedAndMutedAccounts=false,
- * optInFiltering=false and optInBlocking=false.
+ * hideSensitiveContent=false and optInFiltering=false. Blocked and muted
+ * account handling is preserved.
  *
  * This can expose results X actually returns to the client. It cannot retrieve posts
  * that the X service itself omitted from the response.
@@ -31,7 +31,7 @@ private const val SEARCH_SAFETY_COLUMN = "Lcom/x/repositories/search/safety/g;"
 val newXForceSensitiveSearchSettingsPatch =
     patch(
         name = "NewX: Force sensitive search settings",
-        description = "Disables client-side sensitive-search filtering and blocked/muted result removal.",
+        description = "Disables client-side sensitive-media hiding in search while preserving block and mute controls.",
     ) {
         unsupportedOnMount()
         compatibleWith(COMPATIBILITY_NEW_X)
@@ -42,7 +42,6 @@ val newXForceSensitiveSearchSettingsPatch =
                 SEARCH_SAFETY_SETTINGS,
                 listOf(
                     ForcedField("a", BOOLEAN_CLASS, true, "hideSensitiveContent"),
-                    ForcedField("b", "Z", false, "removeBlockedAndMutedAccounts"),
                 ),
                 listOf(
                     "SearchSafetySettings(hideSensitiveContent=",
@@ -53,7 +52,6 @@ val newXForceSensitiveSearchSettingsPatch =
                 SEARCH_SAFETY_COLUMN,
                 listOf(
                     ForcedField("a", BOOLEAN_CLASS, true, "optInFiltering"),
-                    ForcedField("b", BOOLEAN_CLASS, true, "optInBlocking"),
                 ),
                 listOf(
                     "SearchSafetyColumn(optInFiltering=",
