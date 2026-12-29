@@ -28,7 +28,8 @@ val ibrahimBrandingPatch =
             }
 
             resourceXml("AndroidManifest.xml").use { document ->
-                val application = document.root.elements("application").single()
+                val application = document.elements("application").firstOrNull()
+                    ?: throw IllegalStateException("X application manifest node was not found")
                 application.setAttribute("android:label", "إبراهيم X")
                 application.setAttribute("android:icon", "@mipmap/ibrahim_x_icon")
                 application.setAttribute("android:roundIcon", "@mipmap/ibrahim_x_icon_round")
