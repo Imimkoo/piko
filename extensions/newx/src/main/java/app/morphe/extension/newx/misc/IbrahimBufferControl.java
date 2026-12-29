@@ -199,6 +199,14 @@ public final class IbrahimBufferControl {
         return null;
     }
 
+    private static Activity resolveActivity(View playerView) {
+        Activity activity = playerView == null ? null : findActivity(playerView.getContext());
+        if (activity != null && !activity.isFinishing() && !activity.isDestroyed()) return activity;
+        activity = resumedActivity;
+        return activity != null && !activity.isFinishing() && !activity.isDestroyed()
+                ? activity : null;
+    }
+
     private static void setArabicAsDefault(Application application) {
         try {
             Locale arabic = Locale.forLanguageTag("ar");
@@ -219,15 +227,12 @@ public final class IbrahimBufferControl {
 
     private static void scanTree(Activity activity, View view) {
         if (view == null) return;
+        // Attach to the actual video surface, not to the speed-button row. X uses
+        // different controller layouts for inline, fullscreen and vertical playback.
+        // PlayerView itself is stable across those layouts, so the Ibrahim chip follows
+        // the currently bound player in every presentation mode.
         if (isPlayerView(view)) {
             attachPlayerButton(activity, view);
-        }
-        // X's immersive/vertical player can expose its speed button from a different
-        // controller container. Also scan the activity tree for the native speed control,
-        // then attach the Ibrahim chip beside that exact control even if its owner is not
-        // a Media3 PlayerView subclass.
-        if (isSpeedControl(activity, view)) {
-            attachAtNativeSpeedControl(activity, view);
         }
         if (view instanceof ViewGroup) {
             ViewGroup group = (ViewGroup) view;
@@ -335,11 +340,15 @@ public final class IbrahimBufferControl {
     private static void attachPlayerButton(Activity activity, View playerView) {
         try {
             Object overlayObject = invoke(playerView, "getOverlayFrameLayout");
-            FrameLayout host = overlayObject instanceof FrameLayout
-                    ? (FrameLayout) overlayObject
-                    : (playerView instanceof FrameLayout ? (FrameLayout) playerView : null);
+            // PlayerView is a FrameLayout in Media3. Adding the chip directly to that
+            // root makes it sit above X's changing controller hierarchy instead of
+            // disappearing when X swaps or hides its native speed-control row.
+            FrameLayout host = playerView instanceof FrameLayout
+                    ? (FrameLayout) playerView
+                    : (overlayObject instanceof FrameLayout ? (FrameLayout) overlayObject : null);
             if (host == null) {
-                Log.w(TAG, "Player surface has no FrameLayout overlay: " + playerView.getClass().getName());
+                Log.w(TAG, "Player surface has no usable FrameLayout overlay: " +
+                        playerView.getClass().getName());
                 return;
             }
 
@@ -349,19 +358,20 @@ public final class IbrahimBufferControl {
                 PLAYER_BUTTONS.put(playerView, button);
             }
 
-            boolean besideSpeed = attachBesideNativeControl(activity, playerView, host, button);
-            if (!besideSpeed && button.getParent() != host) {
-                if (button.getParent() instanceof ViewGroup) {
-                    ((ViewGroup) button.getParent()).removeView(button);
-                }
-                FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
-                        dp(activity, 42), dp(activity, 28), Gravity.BOTTOM | Gravity.END);
-                params.bottomMargin = dp(activity, 44);
-                params.rightMargin = dp(activity, 12);
-                host.addView(button, params);
-                button.bringToFront();
-                Log.w(TAG, "Speed control was not found; using the player overlay fallback");
+            if (button.getParent() instanceof ViewGroup && button.getParent() != host) {
+                ((ViewGroup) button.getParent()).removeView(button);
             }
+            FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
+                    dp(activity, 48), dp(activity, 28), Gravity.BOTTOM | Gravity.END);
+            params.bottomMargin = dp(activity, 52);
+            params.rightMargin = dp(activity, 12);
+            if (button.getParent() != host) {
+                host.addView(button, params);
+            } else {
+                button.setLayoutParams(params);
+            }
+            button.setVisibility(playerView.isShown() ? View.VISIBLE : View.INVISIBLE);
+            button.bringToFront();
 
             Object player = invoke(playerView, "getPlayer");
             if (player != null) {
@@ -370,7 +380,7 @@ public final class IbrahimBufferControl {
             }
             updateButton(button, playerView, player);
         } catch (Throwable error) {
-            Log.w(TAG, "Could not attach the player control", error);
+            Log.w(TAG, "Could not attach the Ibrahim chip to the video surface", error);
         }
     }
 
@@ -496,27 +506,33 @@ public final class IbrahimBufferControl {
         button.setGravity(Gravity.CENTER);
         button.setTextColor(Color.WHITE);
         button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
-        button.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+        button.setTypeface(android.graphics.Typeface.create(
+                "sans-serif-medium", android.graphics.Typeface.NORMAL));
         button.setSingleLine(true);
         button.setIncludeFontPadding(false);
-        button.setMinWidth(dp(activity, 42));
+        button.setMinWidth(dp(activity, 48));
+        button.setMinHeight(dp(activity, 28));
         button.setPadding(dp(activity, 5), 0, dp(activity, 5), 0);
-        button.setElevation(dp(activity, 7));
-        button.setContentDescription("زر التحكم في البفر: ضغطة للتبديل بين الوضعين، وضغط مطول لفتح الإعدادات");
+        button.setElevation(dp(activity, 12));
+        button.setClickable(true);
+        button.setFocusable(true);
+        button.setContentDescription(
+                "زر إبراهيم للبفر: ضغطة للتبديل بين ٣/٢ و٤/٣ ثوانٍ، وضغط مطوّل لفتح لوحة التحكم");
         GradientDrawable background = new GradientDrawable();
         background.setShape(GradientDrawable.RECTANGLE);
         background.setCornerRadius(dp(activity, 9));
         background.setColor(0xE619202B);
         background.setStroke(dp(activity, 1), 0xAA67D5C4);
         button.setBackground(background);
-        button.setOnClickListener(view -> toggleBoosted(activity, playerView));
+        button.setOnClickListener(view -> toggleBoosted(resolveActivity(playerView), playerView));
 
         final boolean[] longPressTriggered = {false};
         Runnable longPress = () -> {
             if (!button.isPressed() || !button.isAttachedToWindow()) return;
             longPressTriggered[0] = true;
             button.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
-            showControls(activity, playerView);
+            Activity currentActivity = resolveActivity(playerView);
+            if (currentActivity != null) showControls(currentActivity, playerView);
         };
         button.setOnTouchListener((view, event) -> {
             switch (event.getActionMasked()) {
@@ -524,7 +540,7 @@ public final class IbrahimBufferControl {
                     longPressTriggered[0] = false;
                     view.setPressed(true);
                     MAIN.removeCallbacks(longPress);
-                    MAIN.postDelayed(longPress, 900L);
+                    MAIN.postDelayed(longPress, 1000L);
                     return true;
                 case MotionEvent.ACTION_UP:
                     MAIN.removeCallbacks(longPress);
@@ -558,10 +574,12 @@ public final class IbrahimBufferControl {
         if (player != null) applyCurrentPlayerSettings(player, readSpeed(player));
         int forward = effectiveSeconds(prefs, FORWARD_MS, DEFAULT_FORWARD_MS, boosted);
         int resume = effectiveSeconds(prefs, RESUME_MS, DEFAULT_RESUME_MS, boosted);
-        Toast.makeText(activity,
-                "البفر الأمامي " + toArabicDigits(String.valueOf(forward / 1000)) +
-                " ث · الاستئناف " + toArabicDigits(String.valueOf(resume / 1000)) + " ث",
-                Toast.LENGTH_SHORT).show();
+        if (activity != null && !activity.isFinishing() && !activity.isDestroyed()) {
+            Toast.makeText(activity,
+                    "البفر الأمامي " + toArabicDigits(String.valueOf(forward / 1000)) +
+                    " ث · الاستئناف " + toArabicDigits(String.valueOf(resume / 1000)) + " ث",
+                    Toast.LENGTH_SHORT).show();
+        }
         TextView button = PLAYER_BUTTONS.get(playerView);
         if (button != null) updateButton(button, playerView, player);
     }
@@ -594,9 +612,8 @@ public final class IbrahimBufferControl {
             button.setText(formatSeconds(bufferedMs) + " ث");
             button.setContentDescription("البفر المحمّل حاليًا: " + formatSeconds(bufferedMs) + " ثانية");
         }
-        View anchor = PLAYER_SPEED_ANCHORS.get(playerView);
-        if (anchor != null) {
-            button.setVisibility(anchor.isShown() ? View.VISIBLE : View.INVISIBLE);
+        if (playerView != null) {
+            button.setVisibility(playerView.isShown() ? View.VISIBLE : View.INVISIBLE);
         }
     }
 
