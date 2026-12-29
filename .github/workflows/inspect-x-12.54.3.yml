@@ -1,0 +1,88 @@
+name: Inspect X 12.54.3 Media3 player internals
+
+on:
+  push:
+    branches:
+      - ibrahim/x-12.54.3-buffer-toggle
+    paths:
+      - ".github/workflows/inspect-x-12.54.3.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Setup Java 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Download exact X 12.54.3 ARM64 XAPK
+        run: |
+          set -euo pipefail
+          URL="https://d.apkpure.net/b/XAPK/com.twitter.android?nc=arm64-v8a&sv=32&versionCode=312543001"
+          curl -fL --retry 4 --retry-all-errors "$URL" -o x-12.54.3.xapk
+          echo "21911b0a21d22f3d370f5228d2dd655522b8dc9fc25f93744355793234dfe3cf  x-12.54.3.xapk" | sha256sum -c -
+          unzip -tq x-12.54.3.xapk
+          mkdir -p xapk
+          unzip -q x-12.54.3.xapk -d xapk
+          find xapk -type f -name '*.apk' -printf '%p %s bytes\n' | sort
+          BASE="$(find xapk -type f -name 'com.twitter.android.apk' -print -quit)"
+          if [[ -z "$BASE" ]]; then BASE="$(find xapk -type f -name 'base.apk' -print -quit)"; fi
+          test -n "$BASE"
+          cp "$BASE" x-original.apk
+          sha256sum x-original.apk
+          echo "BASE_APK=x-original.apk" >> "$GITHUB_ENV"
+
+      - name: Download JADX
+        run: |
+          set -euo pipefail
+          RELEASE="$(curl -fsSL https://api.github.com/repos/skylot/jadx/releases/latest)"
+          URL="$(python -c 'import json,sys; d=json.load(sys.stdin); print(next(a["browser_download_url"] for a in d["assets"] if a["name"].startswith("jadx-") and a["name"].endswith(".zip")))' <<< "$RELEASE")"
+          curl -fL --retry 3 "$URL" -o jadx.zip
+          unzip -q jadx.zip -d jadx
+          echo "JADX=$(find jadx -type f -path '*/bin/jadx' -print -quit)" >> "$GITHUB_ENV"
+
+      - name: Decompile player and load-control classes
+        run: |
+          set -euo pipefail
+          mkdir -p output
+          set +e
+          "$JADX" --threads-count 4 --no-res --no-imports --show-bad-code -d output/decompiled "$BASE_APK" 2>&1 | tee output/jadx.log
+          STATUS=${PIPESTATUS[0]}
+          set -e
+          echo "JADX_EXIT=$STATUS" > output/jadx-status.txt
+          test -d output/decompiled/sources
+          grep -RinE "DefaultLoadControl|bufferForPlayback|bufferForPlaybackAfterRebuffer|shouldStartPlayback|shouldContinueLoading|LoadControl|PlayerView" output/decompiled/sources > output/player-symbols.txt || true
+          mkdir -p output/media3
+          for package in androidx/media3/exoplayer androidx/media3/common androidx/media3/ui; do
+            if [[ -d "output/decompiled/sources/$package" ]]; then
+              find "output/decompiled/sources/$package" -type f -name '*.java' -print0 |
+                while IFS= read -r -d '' f; do cp --parents "$f" output/media3/; done
+            fi
+          done
+          grep -RinE "shouldStartPlayback|shouldContinueLoading|bufferForPlayback|bufferForPlaybackAfterRebuffer|bufferedDurationUs" output/media3 > output/load-control-excerpts.txt || true
+          tar -czf output/media3-sources.tar.gz -C output/media3 .
+          sha256sum x-12.54.3.xapk x-original.apk
+          wc -l output/player-symbols.txt output/load-control-excerpts.txt
+
+      - name: Upload X player analysis
+        uses: actions/upload-artifact@v4
+        with:
+          name: X-12.54.3-Player-Internals
+          path: |
+            x-12.54.3.xapk
+            x-original.apk
+            output/jadx.log
+            output/jadx-status.txt
+            output/player-symbols.txt
+            output/load-control-excerpts.txt
+            output/media3-sources.tar.gz
+          if-no-files-found: error
+          retention-days: 14
