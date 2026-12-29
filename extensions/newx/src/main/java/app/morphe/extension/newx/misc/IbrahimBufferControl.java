@@ -63,17 +63,32 @@ public final class IbrahimBufferControl {
 
     private static volatile Activity resumedActivity;
     private static volatile boolean installed;
+    private static volatile long lastTreeScan;
     private static final Runnable SCAN = new Runnable() {
         @Override public void run() {
             Activity activity = resumedActivity;
             if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
             try {
+                long now = android.os.SystemClock.uptimeMillis();
                 View decor = activity.getWindow() == null ? null : activity.getWindow().getDecorView();
-                if (decor != null) scanTree(activity, decor);
+                if (decor != null && now - lastTreeScan >= 900L) {
+                    scanTree(activity, decor);
+                    lastTreeScan = now;
+                }
+                synchronized (PLAYER_BUTTONS) {
+                    for (Map.Entry<View, TextView> entry : PLAYER_BUTTONS.entrySet()) {
+                        View playerView = entry.getKey();
+                        TextView button = entry.getValue();
+                        if (playerView == null || button == null || !playerView.isAttachedToWindow()) continue;
+                        Object player = invoke(playerView, "getPlayer");
+                        if (player != null) attachCodecListener(player);
+                        updateButton(button, player);
+                    }
+                }
             } catch (Throwable error) {
                 Log.w(TAG, "Player scan failed", error);
             }
-            MAIN.postDelayed(this, 300L);
+            MAIN.postDelayed(this, 250L);
         }
     };
 
@@ -95,6 +110,7 @@ public final class IbrahimBufferControl {
             @Override public void onActivityResumed(Activity activity) {
                 resumedActivity = activity;
                 MAIN.removeCallbacks(SCAN);
+                lastTreeScan = 0L;
                 MAIN.post(SCAN);
             }
             @Override public void onActivityPaused(Activity activity) {
@@ -160,6 +176,7 @@ public final class IbrahimBufferControl {
                 params.topMargin = dp(activity, 14);
                 params.rightMargin = dp(activity, 12);
                 overlay.addView(button, params);
+                button.bringToFront();
             }
             Object player = invoke(playerView, "getPlayer");
             if (player != null) attachCodecListener(player);
