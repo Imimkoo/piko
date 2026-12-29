@@ -153,6 +153,7 @@ jobs:
               --patches "$MPP_PATH" \
               --enable "NewX: Ibrahim in-player buffer control" \
               --enable "NewX: Ibrahim identity" \
+              --enable "NewX: Show sensitive media" \
               --enable "NewX: Browse tweet object" \
               --enable "NewX: Clone" \
               -OpackageName=com.twitter.android.ibrahim \
@@ -176,7 +177,7 @@ jobs:
       - name: Upload installable APKs
         uses: actions/upload-artifact@v4
         with:
-          name: X-Ibrahim-12.48.1-v2-APK-ARM64-ARM32
+          name: X-Ibrahim-12.48.1-v4-APK-ARM64-ARM32
           path: |
             output/*.apk
             output/*.log
