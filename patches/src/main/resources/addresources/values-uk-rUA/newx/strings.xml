@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="piko_newx_settings_title">Налаштування Piko</string>
+    <string name="piko_newx_settings_title">Налаштування Ibrahim X</string>
     <string name="piko_newx_settings_ok">ОК</string>
     <string name="piko_newx_settings_cancel">Скасувати</string>
-    <string name="piko_newx_settings_open_failed">Не вдалося відкрити налаштування Piko NewX</string>
+    <string name="piko_newx_settings_open_failed">Не вдалося відкрити налаштування Ibrahim X</string>
     <string name="piko_newx_category_timeline_title">Стрічка</string>
     <string name="piko_newx_category_content_title">Вміст</string>
     <string name="piko_newx_category_appearance_title">Зовнішній вигляд</string>
@@ -12,7 +12,7 @@
     <string name="piko_newx_category_navigation_title">Навігація</string>
     <string name="piko_newx_category_advanced_title">Додатково</string>
     <string name="piko_newx_backup_restore_title">Резервне копіювання та відновлення</string>
-    <string name="piko_newx_backup_restore_summary">Збереження або відновлення налаштувань Piko NewX</string>
+    <string name="piko_newx_backup_restore_summary">Збереження або відновлення налаштувань Ibrahim X</string>
     <string name="piko_newx_disable_timeline_refresh_title">Вимкнути автоматичне оновлення стрічки</string>
     <string name="piko_newx_disable_timeline_refresh_summary">Запобігає стрибкам стрічки під час запуску NewX або повернення на передній план</string>
     <string name="piko_newx_restore_timeline_position_title">Відновлювати позицію у стрічці</string>
@@ -89,12 +89,12 @@
     <string name="piko_newx_server_logging_title">Перехоплювати помилки сервера</string>
     <string name="piko_newx_server_logging_summary">Зберігає оброблені помилки сервера NewX у пам\'яті до моменту їх експорту</string>
     <string name="piko_newx_save_server_logs_title">Зберегти журнали сервера</string>
-    <string name="piko_newx_save_server_logs_summary">Експортує перехоплені помилки сервера до Download/piko-server-logs.txt</string>
+    <string name="piko_newx_save_server_logs_summary">Експортує перехоплені помилки сервера до Download/ibrahim-x-server-logs.txt</string>
     <string name="piko_newx_crash_app_title">Викликати збій додатка</string>
     <string name="piko_newx_crash_app_summary">Негайно викликає збій додатка для перевірки журналювання збоїв</string>
     <string name="piko_newx_crash_post_option_title">Пункт збою в меню допису</string>
     <string name="piko_newx_crash_post_option_summary">Додає параметр виклику збою до меню дописів у стрічці</string>
-    <string name="piko_newx_server_logs_saved">Журнали сервера збережено до Download/piko-server-logs.txt</string>
+    <string name="piko_newx_server_logs_saved">Журнали сервера збережено до Download/ibrahim-x-server-logs.txt</string>
     <string name="piko_newx_server_logs_save_failed">Не вдалося зберегти журнали сервера NewX</string>
     <string name="piko_newx_reply_sort_relevance">Актуальні відповіді</string>
     <string name="piko_newx_reply_sort_recency">Нещодавні відповіді</string>
@@ -282,8 +282,8 @@
     <string name="piko_newx_profile_tabs_editor_reset_confirm">Скинути</string>
     <string name="piko_newx_drawer_title">Елементи бічного меню, які слід приховати</string>
     <string name="piko_newx_drawer_summary">Виберіть, які елементи приховано з бічного меню навігації NewX</string>
-    <string name="piko_newx_show_piko_settings_in_drawer_title">Показувати налаштування Piko внизу бічного меню</string>
-    <string name="piko_newx_show_piko_settings_in_drawer_summary">Додає ярлик налаштувань Piko в нижню частину бічного меню NewX</string>
+    <string name="piko_newx_show_piko_settings_in_drawer_title">Показувати налаштування Ibrahim X внизу бічного меню</string>
+    <string name="piko_newx_show_piko_settings_in_drawer_summary">Додає ярлик налаштувань Ibrahim X в нижню частину бічного меню NewX</string>
     <string name="piko_newx_show_messages_in_drawer_title">Показувати «Повідомлення» в бічному меню</string>
     <string name="piko_newx_show_messages_in_drawer_summary">Додає ярлик «Повідомлення» під пунктом «Профіль» у бічному меню NewX</string>
     <string name="piko_newx_show_grok_in_drawer_title">Показувати «Grok» у бічному меню</string>
@@ -438,9 +438,9 @@
     <string name="piko_newx_feature_switch_type_string">String</string>
     <string name="piko_newx_feature_switch_type_list">List</string>
     <string name="piko_newx_backup_title">Створити резервну копію налаштувань</string>
-    <string name="piko_newx_backup_summary">Зберегти налаштування Piko NewX у файл JSON</string>
+    <string name="piko_newx_backup_summary">Зберегти налаштування Ibrahim X у файл JSON</string>
     <string name="piko_newx_restore_title">Відновити налаштування</string>
-    <string name="piko_newx_restore_summary">Відновити налаштування Piko NewX із файлу JSON</string>
+    <string name="piko_newx_restore_summary">Відновити налаштування Ibrahim X із файлу JSON</string>
     <string name="piko_newx_backup_success">Резервну копію налаштувань NewX створено</string>
     <string name="piko_newx_backup_failed">Не вдалося створити резервну копію налаштувань NewX</string>
     <string name="piko_newx_restore_failed">Не вдалося відновити налаштування NewX</string>
