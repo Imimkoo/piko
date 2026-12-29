@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="piko_newx_settings_title">Piko 設定</string>
+    <string name="piko_newx_settings_title">Ibrahim X 設定</string>
     <string name="piko_newx_settings_ok">確定</string>
     <string name="piko_newx_settings_cancel">取消</string>
-    <string name="piko_newx_settings_open_failed">無法開啟 Piko X 設定</string>
+    <string name="piko_newx_settings_open_failed">無法開啟 Ibrahim X X 設定</string>
     <string name="piko_newx_category_timeline_title">時間軸</string>
     <string name="piko_newx_category_content_title">內容</string>
     <string name="piko_newx_category_appearance_title">外觀</string>
@@ -12,7 +12,7 @@
     <string name="piko_newx_category_navigation_title">導覽</string>
     <string name="piko_newx_category_advanced_title">進階設定</string>
     <string name="piko_newx_backup_restore_title">備份和還原</string>
-    <string name="piko_newx_backup_restore_summary">儲存或還原你的 Piko X 設定</string>
+    <string name="piko_newx_backup_restore_summary">儲存或還原你的 Ibrahim X X 設定</string>
     <string name="piko_newx_disable_timeline_refresh_title">停用時間軸自動重新整理</string>
     <string name="piko_newx_disable_timeline_refresh_summary">防止 X 啟動或回到前景時的時間軸自動跳動</string>
     <string name="piko_newx_restore_timeline_position_title">還原時間軸位置</string>
@@ -89,12 +89,12 @@
     <string name="piko_newx_server_logging_title">擷取伺服器錯誤</string>
     <string name="piko_newx_server_logging_summary">將解析後的 X 伺服器錯誤保留在記憶體中，直到匯出為止</string>
     <string name="piko_newx_save_server_logs_title">儲存伺服器記錄</string>
-    <string name="piko_newx_save_server_logs_summary">將擷取的伺服器錯誤匯出至 Download/piko-server-logs.txt</string>
+    <string name="piko_newx_save_server_logs_summary">將擷取的伺服器錯誤匯出至 Download/ibrahim-x-server-logs.txt</string>
     <string name="piko_newx_crash_app_title">讓應用程式當機</string>
     <string name="piko_newx_crash_app_summary">立即讓應用程式當機，以測試當機記錄</string>
     <string name="piko_newx_crash_post_option_title">貼文選單當機選項</string>
     <string name="piko_newx_crash_post_option_summary">在時間軸貼文選單中新增當機選項</string>
-    <string name="piko_newx_server_logs_saved">伺服器記錄已儲存至 Download/piko-server-logs.txt</string>
+    <string name="piko_newx_server_logs_saved">伺服器記錄已儲存至 Download/ibrahim-x-server-logs.txt</string>
     <string name="piko_newx_server_logs_save_failed">無法儲存 X 伺服器記錄</string>
     <string name="piko_newx_reply_sort_relevance">最相關的回覆</string>
     <string name="piko_newx_reply_sort_recency">最近期的回覆</string>
@@ -282,8 +282,8 @@
     <string name="piko_newx_profile_tabs_editor_reset_confirm">重設</string>
     <string name="piko_newx_drawer_title">要隱藏的側邊選單項目</string>
     <string name="piko_newx_drawer_summary">選擇要從 X 側邊選單中隱藏的項目</string>
-    <string name="piko_newx_show_piko_settings_in_drawer_title">在側邊選單底部顯示 Piko 設定</string>
-    <string name="piko_newx_show_piko_settings_in_drawer_summary">在 X 側邊選單底部新增 Piko 設定捷徑</string>
+    <string name="piko_newx_show_piko_settings_in_drawer_title">在側邊選單底部顯示 Ibrahim X 設定</string>
+    <string name="piko_newx_show_piko_settings_in_drawer_summary">在 X 側邊選單底部新增 Ibrahim X 設定捷徑</string>
     <string name="piko_newx_show_messages_in_drawer_title">在側邊選單中顯示訊息</string>
     <string name="piko_newx_show_messages_in_drawer_summary">在 X 側邊選單的「個人資料」下方新增「訊息」捷徑</string>
     <string name="piko_newx_show_grok_in_drawer_title">在側邊選單中顯示 Grok</string>
@@ -438,9 +438,9 @@
     <string name="piko_newx_feature_switch_type_string">字串</string>
     <string name="piko_newx_feature_switch_type_list">列表</string>
     <string name="piko_newx_backup_title">備份設定</string>
-    <string name="piko_newx_backup_summary">將你的 Piko X 設定儲存至 JSON 檔案</string>
+    <string name="piko_newx_backup_summary">將你的 Ibrahim X X 設定儲存至 JSON 檔案</string>
     <string name="piko_newx_restore_title">還原設定</string>
-    <string name="piko_newx_restore_summary">從 JSON 檔案還原你的 Piko X 設定</string>
+    <string name="piko_newx_restore_summary">從 JSON 檔案還原你的 Ibrahim X X 設定</string>
     <string name="piko_newx_backup_success">已備份 X 設定</string>
     <string name="piko_newx_backup_failed">無法備份 X 設定</string>
     <string name="piko_newx_restore_failed">無法還原 X 設定</string>
