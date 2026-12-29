@@ -35,20 +35,22 @@ val ibrahimBrandingPatch =
                 application.setAttribute("android:roundIcon", "@mipmap/ibrahim_x_icon_round")
             }
 
-            resourceXml("res/values/strings.xml").use { strings ->
+            fun replacePikoBrand(strings: app.morphe.patcher.xml.ResourceXml) {
+                strings.elements("string").forEach { element ->
+                    val value = element.text ?: return@forEach
+                    element.text = value
+                        .replace("Piko NewX", "Ibrahim X")
+                        .replace("Piko", "Ibrahim X")
+                        .replace("piko", "ibrahimx")
+                }
                 strings.resourceOrNull("piko_newx_settings_title")?.text = "إعدادات إبراهيم X"
                 strings.resourceOrNull("piko_newx_patch_version")?.text = "إبراهيم X %s"
                 strings.resourceOrNull("piko_newx_settings_open_failed")?.text = "تعذر فتح إعدادات إبراهيم X"
                 strings.resourceOrNull("piko_newx_backup_restore_summary")?.text =
                     "حفظ إعدادات إبراهيم X أو استعادتها"
             }
-            resourceXmlOrNull("res/values-ar-rSA/strings.xml")?.use { strings ->
-                strings.resourceOrNull("piko_newx_settings_title")?.text = "إعدادات إبراهيم X"
-                strings.resourceOrNull("piko_newx_patch_version")?.text = "إبراهيم X %s"
-                strings.resourceOrNull("piko_newx_settings_open_failed")?.text = "تعذر فتح إعدادات إبراهيم X"
-                strings.resourceOrNull("piko_newx_backup_restore_summary")?.text =
-                    "حفظ إعدادات إبراهيم X أو استعادتها"
-            }
+            resourceXml("res/values/strings.xml").use(::replacePikoBrand)
+            resourceXmlOrNull("res/values-ar-rSA/strings.xml")?.use(::replacePikoBrand)
 
             writeResource(
                 "res/values/ibrahim_x_icon_colors.xml",
