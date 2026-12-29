@@ -1,0 +1,69 @@
+name: Inspect X 12.54.3 LoadControl only
+
+on:
+  push:
+    branches:
+      - ibrahim/x-12.54.3-buffer-toggle
+    paths:
+      - ".github/workflows/inspect-x-12.54.3-loadcontrol.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Setup Java 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Download X 12.54.3 and extract base APK
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 --retry-all-errors             "https://d.apkpure.net/b/XAPK/com.twitter.android?nc=arm64-v8a&sv=32&versionCode=312543001"             -o x.apk.xapk
+          echo "21911b0a21d22f3d370f5228d2dd655522b8dc9fc25f93744355793234dfe3cf  x.apk.xapk" | sha256sum -c -
+          mkdir apk && unzip -q x.apk.xapk -d apk
+          BASE="$(find apk -type f -name 'com.twitter.android.apk' -print -quit)"
+          if [[ -z "$BASE" ]]; then BASE="$(find apk -type f -name 'base.apk' -print -quit)"; fi
+          test -n "$BASE"
+          cp "$BASE" x.apk
+          sha256sum x.apk
+
+      - name: Install JADX
+        run: |
+          set -euo pipefail
+          RELEASE="$(curl -fsSL https://api.github.com/repos/skylot/jadx/releases/latest)"
+          URL="$(python -c 'import json,sys; d=json.load(sys.stdin); print(next(a["browser_download_url"] for a in d["assets"] if a["name"].startswith("jadx-") and a["name"].endswith(".zip")))' <<< "$RELEASE")"
+          curl -fL --retry 3 "$URL" -o jadx.zip
+          unzip -q jadx.zip -d jadx
+          echo "JADX=$(find jadx -type f -path '*/bin/jadx' -print -quit)" >> "$GITHUB_ENV"
+
+      - name: Decompile LoadControl class only
+        run: |
+          set -euo pipefail
+          mkdir -p output
+          "$JADX" --help > output/jadx-help.txt 2>&1
+          grep -E "single-class|class" output/jadx-help.txt | head -n 30 || true
+          "$JADX" --no-res --no-imports --show-bad-code --single-class androidx.media3.exoplayer.i -d output/decompiled x.apk 2>&1 | tee output/jadx.log
+          test -f output/decompiled/sources/androidx/media3/exoplayer/i.java
+          cp output/decompiled/sources/androidx/media3/exoplayer/i.java output/LoadControl.java
+          grep -nE "shouldContinueLoading|shouldStartPlayback|bufferForPlayback|bufferedDuration|class i|boolean [a-z]" output/LoadControl.java > output/load-control-lines.txt || true
+          cat output/load-control-lines.txt
+
+      - name: Upload targeted LoadControl source
+        uses: actions/upload-artifact@v4
+        with:
+          name: X-12.54.3-LoadControl-Class
+          path: |
+            output/jadx-help.txt
+            output/jadx.log
+            output/LoadControl.java
+            output/load-control-lines.txt
+          if-no-files-found: error
+          retention-days: 14
