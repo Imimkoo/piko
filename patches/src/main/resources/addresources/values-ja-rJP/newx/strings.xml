@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="piko_newx_settings_title">Piko設定</string>
+    <string name="piko_newx_settings_title">Ibrahim X設定</string>
     <string name="piko_newx_settings_ok">OK</string>
     <string name="piko_newx_settings_cancel">キャンセル</string>
-    <string name="piko_newx_settings_open_failed">Piko NewX設定を開けませんでした</string>
+    <string name="piko_newx_settings_open_failed">Ibrahim X設定を開けませんでした</string>
     <string name="piko_newx_category_timeline_title">タイムライン</string>
     <string name="piko_newx_category_content_title">コンテンツ</string>
     <string name="piko_newx_category_appearance_title">外観</string>
@@ -12,7 +12,7 @@
     <string name="piko_newx_category_navigation_title">ナビゲーション</string>
     <string name="piko_newx_category_advanced_title">詳細設定</string>
     <string name="piko_newx_backup_restore_title">バックアップと復元</string>
-    <string name="piko_newx_backup_restore_summary">PikoのNewX設定を保存または復元します</string>
+    <string name="piko_newx_backup_restore_summary">Ibrahim XのNewX設定を保存または復元します</string>
     <string name="piko_newx_disable_timeline_refresh_title">タイムラインの自動更新を無効化</string>
     <string name="piko_newx_disable_timeline_refresh_summary">NewXの起動時や、別のアプリから戻ったときに、タイムラインの表示位置が勝手に変わるのを防ぎます</string>
     <string name="piko_newx_restore_timeline_position_title">タイムラインの位置を復元</string>
@@ -89,12 +89,12 @@
     <string name="piko_newx_server_logging_title">サーバーエラーを記録</string>
     <string name="piko_newx_server_logging_summary">解析したNewXのサーバーエラーを書き出すまでメモリに保持します</string>
     <string name="piko_newx_save_server_logs_title">サーバーログを保存</string>
-    <string name="piko_newx_save_server_logs_summary">記録したサーバーエラーをDownload/piko-server-logs.txtに書き出します</string>
+    <string name="piko_newx_save_server_logs_summary">記録したサーバーエラーをDownload/ibrahim-x-server-logs.txtに書き出します</string>
     <string name="piko_newx_crash_app_title">アプリを強制終了</string>
     <string name="piko_newx_crash_app_summary">クラッシュログをテストするため、アプリを直ちに強制終了します</string>
     <string name="piko_newx_crash_post_option_title">ポストのメニューに強制終了を追加</string>
     <string name="piko_newx_crash_post_option_summary">タイムラインのポストのメニューに、アプリを強制終了する項目を追加します</string>
-    <string name="piko_newx_server_logs_saved">サーバーログをDownload/piko-server-logs.txtに保存しました</string>
+    <string name="piko_newx_server_logs_saved">サーバーログをDownload/ibrahim-x-server-logs.txtに保存しました</string>
     <string name="piko_newx_server_logs_save_failed">NewXのサーバーログを保存できませんでした</string>
     <string name="piko_newx_reply_sort_relevance">関連性の高い返信</string>
     <string name="piko_newx_reply_sort_recency">新しい返信</string>
@@ -282,8 +282,8 @@
     <string name="piko_newx_profile_tabs_editor_reset_confirm">リセット</string>
     <string name="piko_newx_drawer_title">サイドメニューで非表示にする項目</string>
     <string name="piko_newx_drawer_summary">NewXのサイドメニューで非表示にする項目を選びます</string>
-    <string name="piko_newx_show_piko_settings_in_drawer_title">サイドメニューの下部にPiko設定を表示</string>
-    <string name="piko_newx_show_piko_settings_in_drawer_summary">NewXのサイドメニューの下部にPiko設定へのショートカットを追加します</string>
+    <string name="piko_newx_show_piko_settings_in_drawer_title">サイドメニューの下部にIbrahim X設定を表示</string>
+    <string name="piko_newx_show_piko_settings_in_drawer_summary">NewXのサイドメニューの下部にIbrahim X設定へのショートカットを追加します</string>
     <string name="piko_newx_show_messages_in_drawer_title">サイドメニューにメッセージを表示</string>
     <string name="piko_newx_show_messages_in_drawer_summary">NewXのサイドメニューのプロフィールの下にメッセージへのショートカットを追加します</string>
     <string name="piko_newx_show_grok_in_drawer_title">サイドメニューにGrokを表示</string>
@@ -438,9 +438,9 @@
     <string name="piko_newx_feature_switch_type_string">文字列</string>
     <string name="piko_newx_feature_switch_type_list">リスト</string>
     <string name="piko_newx_backup_title">設定をバックアップ</string>
-    <string name="piko_newx_backup_summary">Piko NewXの設定をJSONファイルに保存します</string>
+    <string name="piko_newx_backup_summary">Ibrahim Xの設定をJSONファイルに保存します</string>
     <string name="piko_newx_restore_title">設定を復元</string>
-    <string name="piko_newx_restore_summary">JSONファイルからPiko NewXの設定を復元します</string>
+    <string name="piko_newx_restore_summary">JSONファイルからIbrahim Xの設定を復元します</string>
     <string name="piko_newx_backup_success">NewXの設定をバックアップしました</string>
     <string name="piko_newx_backup_failed">NewXの設定をバックアップできませんでした</string>
     <string name="piko_newx_restore_failed">NewXの設定を復元できませんでした</string>
