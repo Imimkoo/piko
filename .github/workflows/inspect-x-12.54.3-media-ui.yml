@@ -46,8 +46,13 @@ jobs:
           unzip -q input/jadx.zip -d input/jadx
           chmod +x input/jadx/bin/jadx
           mkdir -p output
-          input/jadx/bin/jadx --threads-count 4 --deobf \
+          set +e
+          input/jadx/bin/jadx --threads-count 6 --deobf --show-bad-code \
             -d output/decompiled input/x-12.54.3.apk
+          JADX_STATUS=$?
+          set -e
+          echo "JADX exit status (partial extraction is allowed): $JADX_STATUS"
+          test -d output/decompiled/sources
 
       - name: Extract media, speed, Grok and locale evidence
         run: |
