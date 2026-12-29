@@ -18,6 +18,12 @@ val ibrahimBrandingPatch =
         category("NewX patches")
 
         execute {
+            fun writeResource(path: String, content: String) {
+                val file = resourceFile(path, copy = false)
+                file.parentFile?.mkdirs()
+                file.writeText(content)
+            }
+
             resourceXml("AndroidManifest.xml").use { document ->
                 val application = document.root.elements("application").single()
                 application.setAttribute("android:label", "إبراهيم X")
@@ -63,9 +69,3 @@ val ibrahimBrandingPatch =
             writeResource("res/mipmap-anydpi-v26/ibrahim_x_icon_round.xml", adaptiveIcon)
         }
     }
-
-private fun writeResource(path: String, content: String) {
-    val file = resourceFile(path, copy = false)
-    file.parentFile?.mkdirs()
-    file.writeText(content)
-}
