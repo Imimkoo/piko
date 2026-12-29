@@ -1,5 +1,6 @@
 package app.crimera.patches.newx.misc.ibrahimbuffer
 
+import app.crimera.patches.newx.settings.newXSettingsPatch
 import app.crimera.patches.newx.utils.Constants.COMPATIBILITY_NEW_X
 import app.crimera.patches.newx.utils.unsupportedOnMount
 import app.morphe.patcher.patch.patch
@@ -17,6 +18,7 @@ val ibrahimBrandingPatch =
         unsupportedOnMount(default = false)
         compatibleWith(COMPATIBILITY_NEW_X)
         category("NewX patches")
+        dependsOn(newXSettingsPatch)
 
         execute {
             fun writeResource(path: String, content: String) {
