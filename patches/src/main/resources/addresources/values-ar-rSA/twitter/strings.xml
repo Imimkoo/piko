@@ -5,13 +5,13 @@
     <string name="piko_settings_search_clear">مسح الإدخال</string>
     <string name="piko_settings_search_no_results">لا توجد نتائج لـ \"%s\"</string>
     <!-- Premium Settings -->
-    <string name="piko_title_premium">Premium</string>
+    <string name="piko_title_premium">الاشتراك المميز</string>
     <string name="piko_pref_undo_posts">تمكين التراجع عن المنشورات</string>
     <string name="piko_pref_undo_posts_desc">تمكين القدرة على التراجع عن المنشورات قبل النشر</string>
     <string name="piko_pref_undo_posts_btn">إعدادات التراجع عن المنشورات</string>
     <string name="piko_pref_icon_n_navbar_btn">إعدادات تخصيص أيقونة التطبيق وشريط التنقل</string>
-    <string name="piko_pref_enable_force_pip">فرض وضع PiP</string>
-    <string name="piko_pref_enable_force_pip_desc">تمكين وضع صورة داخل صورة عند إغلاق التطبيق</string>
+    <string name="piko_pref_enable_force_pip">فرض وضع صورة داخل صورة</string>
+    <string name="piko_pref_enable_force_pip_desc">تشغيل الفيديو في نافذة عائمة عند مغادرة التطبيق</string>
     <!-- Download Settings -->
     <string name="piko_title_download">التنزيل</string>
     <string name="piko_pref_video_download">تنزيل الفيديو</string>
@@ -96,7 +96,7 @@
     <string name="piko_pref_ryb_section">إخفاء قسم \"إعادة النظر في الإشارة المرجعية الخاصة بك\"</string>
     <string name="piko_pref_pinned_posts_section">إخفاء قسم \"مشاركات مثبتة بواسطة المتابَعون\"</string>
     <string name="piko_pref_hide_unrelated_replies">إخفاء الردود غير ذات الصلة</string>
-    <string name="piko_pref_hide_premium_prompt">إخفاء رسالة مطالبات Premium</string>
+    <string name="piko_pref_hide_premium_prompt">إخفاء رسائل الترقية إلى الاشتراك المميز</string>
     <string name="piko_pref_hide_todays_news">إخفاء أخبار اليوم</string>
     <string name="piko_pref_del_from_db">حذف الإدخالات من قاعدة البيانات</string>
     <string name="piko_pref_db_promoted_posts">منشورات المحتوى المُروَّج</string>
@@ -111,8 +111,8 @@
     <string name="piko_pref_db_not_found">لم يتم العثور على قاعدة البيانات</string>
     <string name="piko_pref_db_not_open">لم يتم فتح قاعدة البيانات</string>
     <string name="piko_pref_db_del_items">عنصر محذوف</string>
-    <string name="piko_pref_hide_premium_upsell">إخفاء ترقية Premium</string>
-    <string name="piko_pref_hide_premium_upsell_desc">يخفي ترقية Premium في الخط الزمني للصفحة الرئيسية</string>
+    <string name="piko_pref_hide_premium_upsell">إخفاء عروض الاشتراك المميز</string>
+    <string name="piko_pref_hide_premium_upsell_desc">يخفي عروض الاشتراك المميز في الصفحة الرئيسية</string>
     <string name="piko_pref_top_people_search">إخفاء أعلى الأشخاص في البحث</string>
     <string name="piko_pref_top_people_search_desc">يخفي قسم الأشخاص بعد البحث</string>
     <!-- Misc Settings -->
@@ -131,7 +131,7 @@
     <string name="piko_pref_unshorten_link_desc">تخلص من عناوين URL القصيرة لـ t.co</string>
     <string name="piko_pref_round_off_numbers">اختصار الأرقام</string>
     <string name="piko_pref_round_off_numbers_desc">عرض الأرقام بصيغة K و M</string>
-    <string name="piko_pref_debug_menu">تمكين قائمة Debug للمنشورات</string>
+    <string name="piko_pref_debug_menu">تفعيل قائمة تشخيص المنشورات</string>
     <string name="piko_pref_quick_settings">تمكين الإعدادات السريعة</string>
     <string name="piko_pref_quick_settings_summary">إضافة زر الإعدادات السريعة في الشريط الجانبي</string>
     <string name="piko_pref_pause_search_suggestion">إيقاف اقتراحات البحث</string>
@@ -143,23 +143,23 @@
     <string name="piko_pref_block_update_screen">منع شاشة التحديث</string>
     <string name="piko_pref_block_update_screen_desc">يمنع عرض شاشة التحديث \'هذا التطبيق قديم\' عند التشغيل</string>
     <!-- Feature flags Settings -->
-    <string name="piko_title_feature_flags">Feature Flags</string>
-    <string name="piko_pref_feature_flags">Feature Flags إضافة</string>
-    <string name="piko_pref_edit_flag_title">Flag تعديل</string>
-    <string name="piko_pref_add_flag_title">Flag إضافة</string>
-    <string name="piko_pref_search_flags">Flags بحث</string>
+    <string name="piko_title_feature_flags">مفاتيح الميزات</string>
+    <string name="piko_pref_feature_flags">إضافة مفاتيح الميزات</string>
+    <string name="piko_pref_edit_flag_title">تعديل مفتاح ميزة</string>
+    <string name="piko_pref_add_flag_title">إضافة مفتاح ميزة</string>
+    <string name="piko_pref_search_flags">البحث عن مفاتيح الميزات</string>
     <string name="piko_pref_add_selected_flags">إضافة المحدّد</string>
-    <string name="piko_pref_flag_name">اسم Flag</string>
+    <string name="piko_pref_flag_name">اسم مفتاح الميزة</string>
     <string name="piko_pref_flag_already_added">تمت الإضافة مسبقًا</string>
-    <string name="piko_pref_flag_invalid_name">أدخل اسم Flag بدون فراغات أو فواصل أو نقطتين.</string>
+    <string name="piko_pref_flag_invalid_name">أدخل اسم مفتاح الميزة دون مسافات أو فواصل أو نقطتين.</string>
     <string name="piko_pref_select_flags">اختيار</string>
-    <string name="piko_pref_check_flags">فحص Flags</string>
+    <string name="piko_pref_check_flags">فحص مفاتيح الميزات</string>
     <string name="piko_pref_flags_enable">مفعل</string>
     <string name="piko_pref_flags_disable">متوقف</string>
-    <string name="piko_pref_flags_remove_selected">إزالة Flags المحددة؟</string>
+    <string name="piko_pref_flags_remove_selected">إزالة مفاتيح الميزات المحددة؟</string>
     <string name="piko_pref_flag_verify_name">أسماء Flags مقترحة</string>
     <string name="piko_pref_flags_selected">تم تحديد %s</string>
-    <string name="piko_pref_flag_unknown">لم يتم العثور عليه في بحث Flags. قد يكون هذا خطأ إملائيًا أو Flag لم يجمعه التطبيق بعد.</string>
+    <string name="piko_pref_flag_unknown">لم يتم العثور عليه في البحث. قد يكون الاسم غير صحيح أو أن التطبيق لم يحمّل مفتاح الميزة بعد.</string>
     <string name="piko_pref_flag_duplicates">إدخالات مكررة</string>
     <string name="piko_pref_flag_unverified_short">اسم غير مُتحقق منه</string>
     <string name="piko_pref_flag_typo_short">خطأ مطبعي محتمل</string>
@@ -171,8 +171,8 @@
     <string name="piko_pref_flag_suggested_name">اسم مقترح:</string>
     <string name="piko_pref_flag_check_clear">لم يتم العثور على أسماء مكررة أو غير مُتحقق منها.</string>
     <string name="piko_pref_import_flags">استيراد Flags</string>
-    <string name="piko_pref_export_flags">تصدير Flags</string>
-    <string name="piko_pref_reset_flags">إعادة تعيين Flags</string>
+    <string name="piko_pref_export_flags">تصدير مفاتيح الميزات</string>
+    <string name="piko_pref_reset_flags">إعادة تعيين مفاتيح الميزات</string>
     <!-- Timeline Settings -->
     <string name="piko_title_timeline">الخط الزمني</string>
     <string name="piko_pref_disable_auto_timeline_scroll">تعطيل التمرير التلقائي للخط الزمني عند التشغيل</string>
