@@ -317,8 +317,7 @@ public final class IbrahimBufferControl {
         CharSequence description = view.getContentDescription();
         if (description != null) {
             String value = description.toString().toLowerCase(Locale.ROOT);
-            if (value.contains("playback speed") || value.contains("speed control")
-                    || value.contains("سرعة التشغيل") || value.contains("سرعة الفيديو")) return true;
+            if (value.contains("speed") || value.contains("سرعة")) return true;
         }
         if (view instanceof TextView) {
             String value = ((TextView) view).getText().toString().trim().toLowerCase(Locale.ROOT);
