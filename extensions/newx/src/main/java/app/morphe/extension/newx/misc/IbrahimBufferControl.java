@@ -87,9 +87,9 @@ public final class IbrahimBufferControl {
                         if (playerView == null || button == null || !playerView.isAttachedToWindow()) continue;
                         Object player = invoke(playerView, "getPlayer");
                         if (player != null) {
-                attachCodecListener(player);
-                attachSpeedListener(player);
-            }
+                            attachCodecListener(player);
+                            attachSpeedListener(player);
+                        }
                         updateButton(button, player);
                     }
                 }
@@ -187,7 +187,10 @@ public final class IbrahimBufferControl {
                 button.bringToFront();
             }
             Object player = invoke(playerView, "getPlayer");
-            if (player != null) attachCodecListener(player);
+            if (player != null) {
+                attachCodecListener(player);
+                attachSpeedListener(player);
+            }
             updateButton(button, player);
         } catch (Throwable error) {
             Log.w(TAG, "Could not attach the player control", error);
