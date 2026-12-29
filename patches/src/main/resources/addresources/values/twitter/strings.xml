@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Settings Search -->
-    <string name="piko_settings_search_hint">Search Piko settings</string>
+    <string name="piko_settings_search_hint">Search Ibrahim X settings</string>
     <string name="piko_settings_search_clear">Clear input</string>
     <string name="piko_settings_search_no_results">No results for \"%s\"</string>
 
@@ -36,7 +36,7 @@
 
     <!-- Native -->
     <string name="piko_title_native">Native features</string>
-    <string name="piko_pref_native_page_desc">These Piko native features are available in the post menu.</string>
+    <string name="piko_pref_native_page_desc">These Ibrahim X native features are available in the post menu.</string>
     <string name="piko_title_native_downloader">Native downloader</string>
     <string name="piko_title_native_downloader_toggle">Enable native downloader</string>
     <string name="piko_pref_native_downloader_autodownload_highest_video_res">Automatically download highest video resolution</string>
@@ -261,15 +261,15 @@
     <!-- Logging Settings -->
     <string name="piko_title_logging">Logging</string>
     <string name="piko_pref_server_response_logging">Log server response</string>
-    <string name="piko_pref_server_response_logging_desc">Log json responses received from the server in \'Download/Piko\'</string>
+    <string name="piko_pref_server_response_logging_desc">Log json responses received from the server in \'Download/Ibrahim X\'</string>
     <string name="piko_pref_server_response_logging_file_overwrite">Overwrite response log file</string>
     <string name="piko_pref_server_response_logging_file_overwrite_desc">Clear existing response log data on launch</string>
 
     <!-- Backup and Restore -->
     <string name="piko_title_backup">Backup and restore</string>
-    <string name="piko_pref_import_settings">Import Piko settings</string>
-    <string name="piko_pref_export_settings">Export Piko settings</string>
-    <string name="piko_pref_reset_settings">Reset Piko settings</string>
+    <string name="piko_pref_import_settings">Import Ibrahim X settings</string>
+    <string name="piko_pref_export_settings">Export Ibrahim X settings</string>
+    <string name="piko_pref_reset_settings">Reset Ibrahim X settings</string>
     <string name="piko_pref_export_success">Export successful</string>
     <string name="piko_pref_import_success">Import successful</string>
     <string name="piko_pref_export_failed">Error: Exporting %s failed</string>
@@ -285,7 +285,7 @@
     <string name="piko_pref_patch_info">Patch Information</string>
     <string name="piko_pref_version_info">Version Information</string>
     <string name="piko_changelogs_title">Changelogs</string>
-    <string name="piko_debug">Piko debug</string>
+    <string name="piko_debug">Ibrahim X debug</string>
     <string name="piko_pref_patches">Patches</string>
     <string name="piko_pref_included">Included</string>
     <string name="piko_pref_excluded">Excluded</string>
@@ -312,7 +312,7 @@
 
     <!-- App icon strings -->
     <string name="piko_app_icon_thanks">Thanks to @NeoFreeBird for app icons from iOS</string>
-    <string name="piko_app_icon_piko_exclusive">(Piko exclusive)</string>
+    <string name="piko_app_icon_piko_exclusive">(Ibrahim X exclusive)</string>
 
     <!-- Category -->
     <string name="piko_app_icon_category_legacy">Legacy</string>
