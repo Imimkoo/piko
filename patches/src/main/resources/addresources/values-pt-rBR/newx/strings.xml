@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="piko_newx_settings_title">Configurações Piko</string>
+    <string name="piko_newx_settings_title">Configurações Ibrahim X</string>
     <string name="piko_newx_settings_ok">Ok</string>
     <string name="piko_newx_settings_cancel">Cancelar</string>
-    <string name="piko_newx_settings_open_failed">Não foi possível abrir as configurações do Piko NewX</string>
+    <string name="piko_newx_settings_open_failed">Não foi possível abrir as configurações do Ibrahim X</string>
     <string name="piko_newx_category_timeline_title">Linha do tempo</string>
     <string name="piko_newx_category_content_title">Conteúdo</string>
     <string name="piko_newx_category_appearance_title">Aparência</string>
@@ -12,7 +12,7 @@
     <string name="piko_newx_category_navigation_title">Navegação</string>
     <string name="piko_newx_category_advanced_title">Avançado</string>
     <string name="piko_newx_backup_restore_title">Backup e restauração</string>
-    <string name="piko_newx_backup_restore_summary">Salve ou restaure suas configurações do Piko NewX</string>
+    <string name="piko_newx_backup_restore_summary">Salve ou restaure suas configurações do Ibrahim X</string>
     <string name="piko_newx_disable_timeline_refresh_title">Desativar atualização automática da linha do tempo</string>
     <string name="piko_newx_disable_timeline_refresh_summary">Impede saltos na linha do tempo quando o NewX inicia ou retorna ao primeiro plano</string>
     <string name="piko_newx_restore_timeline_position_title">Restaurar posição na linha do tempo</string>
@@ -89,12 +89,12 @@
     <string name="piko_newx_server_logging_title">Capturar erros do servidor</string>
     <string name="piko_newx_server_logging_summary">Mantém os erros analisados do servidor NewX na memória até que sejam exportados</string>
     <string name="piko_newx_save_server_logs_title">Salvar logs do servidor</string>
-    <string name="piko_newx_save_server_logs_summary">Exporta os erros capturados do servidor para Download/piko-server-logs.txt</string>
+    <string name="piko_newx_save_server_logs_summary">Exporta os erros capturados do servidor para Download/ibrahim-x-server-logs.txt</string>
     <string name="piko_newx_crash_app_title">Crashar o aplicativo</string>
     <string name="piko_newx_crash_app_summary">O aplicativo trava imediatamente para testar o registro de falhas</string>
     <string name="piko_newx_crash_post_option_title">Item de menu de publicação de falha</string>
     <string name="piko_newx_crash_post_option_summary">Adiciona uma opção de falha aos menus de postagens da linha do tempo</string>
-    <string name="piko_newx_server_logs_saved">Registros do servidor salvos em Download/piko-server-logs.txt</string>
+    <string name="piko_newx_server_logs_saved">Registros do servidor salvos em Download/ibrahim-x-server-logs.txt</string>
     <string name="piko_newx_server_logs_save_failed">Não foi possível salvar os logs do servidor NewX</string>
     <string name="piko_newx_reply_sort_relevance">Respostas relevantes</string>
     <string name="piko_newx_reply_sort_recency">Respostas recentes</string>
@@ -282,8 +282,8 @@
     <string name="piko_newx_profile_tabs_editor_reset_confirm">Reiniciar</string>
     <string name="piko_newx_drawer_title">Itens para esconder na gaveta</string>
     <string name="piko_newx_drawer_summary">Escolha quais itens serão ocultados da gaveta de navegação do NewX</string>
-    <string name="piko_newx_show_piko_settings_in_drawer_title">Exibir as configurações do Piko no rodapé da gaveta</string>
-    <string name="piko_newx_show_piko_settings_in_drawer_summary">Adiciona um atalho para as Configurações do Piko ao rodapé da gaveta NewX</string>
+    <string name="piko_newx_show_piko_settings_in_drawer_title">Exibir as configurações do Ibrahim X no rodapé da gaveta</string>
+    <string name="piko_newx_show_piko_settings_in_drawer_summary">Adiciona um atalho para as Configurações do Ibrahim X ao rodapé da gaveta NewX</string>
     <string name="piko_newx_show_messages_in_drawer_title">Exibir mensagens na gaveta</string>
     <string name="piko_newx_show_messages_in_drawer_summary">Adiciona um atalho para Mensagens abaixo de Perfil na gaveta NewX</string>
     <string name="piko_newx_show_grok_in_drawer_title">Mostre Grok na gaveta</string>
@@ -437,10 +437,10 @@
     <string name="piko_newx_feature_switch_type_double">Duplo</string>
     <string name="piko_newx_feature_switch_type_string">String</string>
     <string name="piko_newx_feature_switch_type_list">Lista</string>
-    <string name="piko_newx_backup_title">Exportar configurações do Piko</string>
-    <string name="piko_newx_backup_summary">Salve suas configurações do Piko NewX em um arquivo JSON</string>
-    <string name="piko_newx_restore_title">Importar configurações do Piko</string>
-    <string name="piko_newx_restore_summary">Restaure as configurações do seu Piko NewX a partir de um arquivo JSON</string>
+    <string name="piko_newx_backup_title">Exportar configurações do Ibrahim X</string>
+    <string name="piko_newx_backup_summary">Salve suas configurações do Ibrahim X em um arquivo JSON</string>
+    <string name="piko_newx_restore_title">Importar configurações do Ibrahim X</string>
+    <string name="piko_newx_restore_summary">Restaure as configurações do seu Ibrahim X a partir de um arquivo JSON</string>
     <string name="piko_newx_backup_success">As configurações do NewX foram salvas</string>
     <string name="piko_newx_backup_failed">Não foi possível fazer backup das configurações do NewX</string>
     <string name="piko_newx_restore_failed">Não foi possível restaurar as configurações do NewX</string>
