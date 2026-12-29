@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="piko_newx_settings_title">Ustawienia Piko</string>
+    <string name="piko_newx_settings_title">Ustawienia Ibrahim X</string>
     <string name="piko_newx_settings_ok">OK</string>
     <string name="piko_newx_settings_cancel">Anuluj</string>
-    <string name="piko_newx_settings_open_failed">Nie udało się otworzyć ustawień Piko NewX</string>
+    <string name="piko_newx_settings_open_failed">Nie udało się otworzyć ustawień Ibrahim X</string>
     <string name="piko_newx_category_timeline_title">Oś czasu</string>
     <string name="piko_newx_category_content_title">Treści</string>
     <string name="piko_newx_category_appearance_title">Wygląd</string>
@@ -12,7 +12,7 @@
     <string name="piko_newx_category_navigation_title">Nawigacja</string>
     <string name="piko_newx_category_advanced_title">Zaawansowane</string>
     <string name="piko_newx_backup_restore_title">Kopia zapasowa i przywracanie</string>
-    <string name="piko_newx_backup_restore_summary">Zapisz lub przywróć ustawienia Piko NewX</string>
+    <string name="piko_newx_backup_restore_summary">Zapisz lub przywróć ustawienia Ibrahim X</string>
     <string name="piko_newx_disable_timeline_refresh_title">Wyłącz automatyczne odświeżanie osi czasu</string>
     <string name="piko_newx_disable_timeline_refresh_summary">Zapobiega przeskakiwaniu osi czasu przy uruchamianiu NewX lub powrocie aplikacji na pierwszy plan</string>
     <string name="piko_newx_restore_timeline_position_title">Przywracaj pozycję na osi czasu</string>
@@ -89,12 +89,12 @@
     <string name="piko_newx_server_logging_title">Przechwytuj błędy serwera</string>
     <string name="piko_newx_server_logging_summary">Przechowuje przeanalizowane błędy serwera NewX w pamięci do momentu ich wyeksportowania</string>
     <string name="piko_newx_save_server_logs_title">Zapisz dzienniki serwera</string>
-    <string name="piko_newx_save_server_logs_summary">Eksportuje przechwycone błędy serwera do pliku Download/piko-server-logs.txt</string>
+    <string name="piko_newx_save_server_logs_summary">Eksportuje przechwycone błędy serwera do pliku Download/ibrahim-x-server-logs.txt</string>
     <string name="piko_newx_crash_app_title">Wymuś awarię aplikacji</string>
     <string name="piko_newx_crash_app_summary">Natychmiast wywołuje awarię aplikacji w celu przetestowania rejestrowania błędów</string>
     <string name="piko_newx_crash_post_option_title">Opcja wymuszenia awarii w menu wpisu</string>
     <string name="piko_newx_crash_post_option_summary">Dodaje opcję wymuszenia awarii do menu wpisów na osi czasu</string>
-    <string name="piko_newx_server_logs_saved">Zapisano dzienniki serwera w Download/piko-server-logs.txt</string>
+    <string name="piko_newx_server_logs_saved">Zapisano dzienniki serwera w Download/ibrahim-x-server-logs.txt</string>
     <string name="piko_newx_server_logs_save_failed">Nie udało się zapisać dzienników serwera NewX</string>
     <string name="piko_newx_reply_sort_relevance">Najtrafniejsze odpowiedzi</string>
     <string name="piko_newx_reply_sort_recency">Najnowsze odpowiedzi</string>
@@ -282,8 +282,8 @@
     <string name="piko_newx_profile_tabs_editor_reset_confirm">Resetuj</string>
     <string name="piko_newx_drawer_title">Ukrywanie elementów panelu bocznego</string>
     <string name="piko_newx_drawer_summary">Wybierz, które elementy mają być ukryte w panelu bocznym nawigacji NewX</string>
-    <string name="piko_newx_show_piko_settings_in_drawer_title">Pokaż ustawienia Piko w stopce panelu bocznego</string>
-    <string name="piko_newx_show_piko_settings_in_drawer_summary">Dodaje skrót do ustawień Piko w stopce panelu bocznego NewX</string>
+    <string name="piko_newx_show_piko_settings_in_drawer_title">Pokaż ustawienia Ibrahim X w stopce panelu bocznego</string>
+    <string name="piko_newx_show_piko_settings_in_drawer_summary">Dodaje skrót do ustawień Ibrahim X w stopce panelu bocznego NewX</string>
     <string name="piko_newx_show_messages_in_drawer_title">Pokaż \"Wiadomości\" w panelu bocznym</string>
     <string name="piko_newx_show_messages_in_drawer_summary">Dodaje skrót \"Wiadomości\" pod pozycją \"Profil\" w panelu bocznym NewX</string>
     <string name="piko_newx_show_grok_in_drawer_title">Pokaż \"Grok\" w panelu bocznym</string>
@@ -438,9 +438,9 @@
     <string name="piko_newx_feature_switch_type_string">Ciąg znaków</string>
     <string name="piko_newx_feature_switch_type_list">Lista</string>
     <string name="piko_newx_backup_title">Utwórz kopię zapasową ustawień</string>
-    <string name="piko_newx_backup_summary">Zapisz ustawienia Piko NewX do pliku JSON</string>
+    <string name="piko_newx_backup_summary">Zapisz ustawienia Ibrahim X do pliku JSON</string>
     <string name="piko_newx_restore_title">Przywróć ustawienia</string>
-    <string name="piko_newx_restore_summary">Przywróć ustawienia Piko NewX z pliku JSON</string>
+    <string name="piko_newx_restore_summary">Przywróć ustawienia Ibrahim X z pliku JSON</string>
     <string name="piko_newx_backup_success">Utworzono kopię zapasową ustawień NewX</string>
     <string name="piko_newx_backup_failed">Nie udało się utworzyć kopii zapasowej ustawień NewX</string>
     <string name="piko_newx_restore_failed">Nie udało się przywrócić ustawień NewX</string>
