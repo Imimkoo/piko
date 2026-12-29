@@ -49,11 +49,10 @@ public final class IbrahimBufferControl {
     private static final String PREFS = "ibrahim_x_buffer_control";
     private static final String FORWARD_MS = "forward_ms";
     private static final String RESUME_MS = "resume_ms";
-    private static final int UNSET = -1;
+    private static final int DEFAULT_FORWARD_MS = 1000;
+    private static final int DEFAULT_RESUME_MS = 2000;
 
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
-    private static final Map<Object, long[]> BASE_THRESHOLDS =
-            Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<View, TextView> PLAYER_BUTTONS =
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<Object, Object> PLAYER_LISTENERS =
@@ -175,17 +174,23 @@ public final class IbrahimBufferControl {
                 button = createPlayerButton(activity, playerView);
                 PLAYER_BUTTONS.put(playerView, button);
             }
-            if (button.getParent() != overlay) {
-                if (button.getParent() instanceof ViewGroup) {
-                    ((ViewGroup) button.getParent()).removeView(button);
+
+            // Prefer the native Media3 control row so the Ibrahim control sits beside
+            // the existing settings/speed controls instead of floating over the video.
+            if (!attachBesideNativeControl(activity, playerView, button)) {
+                if (button.getParent() != overlay) {
+                    if (button.getParent() instanceof ViewGroup) {
+                        ((ViewGroup) button.getParent()).removeView(button);
+                    }
+                    FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
+                            dp(activity, 36), dp(activity, 28), Gravity.BOTTOM | Gravity.END);
+                    params.bottomMargin = dp(activity, 44);
+                    params.rightMargin = dp(activity, 12);
+                    overlay.addView(button, params);
+                    button.bringToFront();
                 }
-                FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
-                        dp(activity, 36), dp(activity, 28), Gravity.TOP | Gravity.END);
-                params.topMargin = dp(activity, 14);
-                params.rightMargin = dp(activity, 12);
-                overlay.addView(button, params);
-                button.bringToFront();
             }
+
             Object player = invoke(playerView, "getPlayer");
             if (player != null) {
                 attachCodecListener(player);
@@ -197,24 +202,57 @@ public final class IbrahimBufferControl {
         }
     }
 
-    private static TextView createPlayerButton(Activity activity, View playerView) {
-        TextView button = new TextView(activity);
-        button.setGravity(Gravity.CENTER);
-        button.setTextColor(Color.WHITE);
-        button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9);
-        button.setSingleLine(true);
-        button.setIncludeFontPadding(false);
-        button.setPadding(dp(activity, 2), 0, dp(activity, 2), 0);
-        button.setElevation(dp(activity, 5));
-        button.setContentDescription("مقدار البفر الفعلي");
-        GradientDrawable background = new GradientDrawable();
-        background.setShape(GradientDrawable.RECTANGLE);
-        background.setCornerRadius(dp(activity, 7));
-        background.setColor(0xD9000000);
-        background.setStroke(dp(activity, 1), 0x66FFFFFF);
-        button.setBackground(background);
-        button.setOnClickListener(view -> showControls(activity, playerView));
-        return button;
+    private static boolean attachBesideNativeControl(
+            Activity activity, View playerView, TextView button) {
+        // Names are resolved at runtime because X may use either the standard Media3
+        // controller or a product-specific wrapper around its control row.
+        String[] anchors = {
+                "exo_settings",
+                "exo_playback_speed",
+                "exo_fullscreen",
+                "exo_subtitle",
+                "av_player_button_exit_fullscreen"
+        };
+        for (String anchorName : anchors) {
+            int id = activity.getResources().getIdentifier(
+                    anchorName, "id", activity.getPackageName());
+            if (id == 0) continue;
+            View anchor = playerView.findViewById(id);
+            if (anchor == null || anchor == button || anchor.getVisibility() == View.GONE) continue;
+
+            View current = anchor;
+            while (current.getParent() instanceof ViewGroup) {
+                ViewGroup parent = (ViewGroup) current.getParent();
+                if (parent instanceof LinearLayout) {
+                    if (button.getParent() instanceof ViewGroup) {
+                        ((ViewGroup) button.getParent()).removeView(button);
+                    }
+
+                    LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                            current.getLayoutParams().width,
+                            current.getLayoutParams().height);
+                    params.gravity = Gravity.CENTER_VERTICAL;
+                    params.weight = 0f;
+                    params.leftMargin = dp(activity, 2);
+                    params.rightMargin = dp(activity, 2);
+                    button.setMinWidth(current.getMinimumWidth());
+                    button.setMinHeight(current.getMinimumHeight());
+                    button.setPadding(
+                            current.getPaddingLeft(),
+                            current.getPaddingTop(),
+                            current.getPaddingRight(),
+                            current.getPaddingBottom());
+
+                    int insertionIndex = parent.indexOfChild(current) + 1;
+                    parent.addView(button, insertionIndex, params);
+                    button.bringToFront();
+                    return true;
+                }
+                if (parent == playerView) break;
+                current = parent;
+            }
+        }
+        return false;
     }
 
     private static void updateButton(TextView button, Object player) {
@@ -488,30 +526,20 @@ public final class IbrahimBufferControl {
             Field resumeRemote = findField(loadControl.getClass(), "j");
             Field resumeLocal = findField(loadControl.getClass(), "k");
 
-            long[] base = BASE_THRESHOLDS.get(loadControl);
-            if (base == null) {
-                synchronized (BASE_THRESHOLDS) {
-                    base = BASE_THRESHOLDS.get(loadControl);
-                    if (base == null) {
-                        base = new long[]{
-                                forwardRemote.getLong(loadControl),
-                                forwardLocal.getLong(loadControl),
-                                resumeRemote.getLong(loadControl),
-                                resumeLocal.getLong(loadControl)
-                        };
-                        BASE_THRESHOLDS.put(loadControl, base);
-                    }
-                }
-            }
-
             SharedPreferences prefs = preferences();
-            int forwardMs = prefs == null ? UNSET : prefs.getInt(FORWARD_MS, UNSET);
-            int resumeMs = prefs == null ? UNSET : prefs.getInt(RESUME_MS, UNSET);
+            // The values shown in the panel are also the values used from the first
+            // playback attempt; opening the panel is not required to activate defaults.
+            int forwardMs = prefs == null
+                    ? DEFAULT_FORWARD_MS : prefs.getInt(FORWARD_MS, DEFAULT_FORWARD_MS);
+            int resumeMs = prefs == null
+                    ? DEFAULT_RESUME_MS : prefs.getInt(RESUME_MS, DEFAULT_RESUME_MS);
 
-            long forwardRemoteUs = (forwardMs == UNSET ? base[0] : forwardMs * 1000L) + extraUs;
-            long forwardLocalUs = (forwardMs == UNSET ? base[1] : forwardMs * 1000L) + extraUs;
-            long resumeRemoteUs = (resumeMs == UNSET ? base[2] : resumeMs * 1000L) + extraUs;
-            long resumeLocalUs = (resumeMs == UNSET ? base[3] : resumeMs * 1000L) + extraUs;
+            // Recompute from saved base values on every call. Speed changes therefore
+            // never accumulate previous increments.
+            long forwardRemoteUs = forwardMs * 1000L + extraUs;
+            long forwardLocalUs = forwardMs * 1000L + extraUs;
+            long resumeRemoteUs = resumeMs * 1000L + extraUs;
+            long resumeLocalUs = resumeMs * 1000L + extraUs;
 
             forwardRemote.setLong(loadControl, forwardRemoteUs);
             forwardLocal.setLong(loadControl, forwardLocalUs);
