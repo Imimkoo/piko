@@ -31,6 +31,7 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.util.ArrayDeque;
 import java.util.Collections;
 import java.util.Locale;
 import java.util.Map;
@@ -54,6 +55,8 @@ public final class IbrahimBufferControl {
 
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final Map<View, TextView> PLAYER_BUTTONS =
+            Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<View, View> PLAYER_SPEED_ANCHORS =
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<Object, Object> PLAYER_LISTENERS =
             Collections.synchronizedMap(new WeakHashMap<>());
@@ -89,7 +92,7 @@ public final class IbrahimBufferControl {
                             attachCodecListener(player);
                             attachSpeedListener(player);
                         }
-                        updateButton(button, player);
+                        updateButton(button, playerView, player);
                     }
                 }
             } catch (Throwable error) {
@@ -136,14 +139,20 @@ public final class IbrahimBufferControl {
     }
 
     private static void setArabicAsDefault(Application application) {
-        if (Build.VERSION.SDK_INT < 33) return;
         try {
-            LocaleManager manager = application.getSystemService(LocaleManager.class);
-            if (manager != null && manager.getApplicationLocales().isEmpty()) {
-                manager.setApplicationLocales(LocaleList.forLanguageTags("ar"));
+            Locale arabic = Locale.forLanguageTag("ar");
+            Locale.setDefault(arabic);
+            if (Build.VERSION.SDK_INT >= 33) {
+                LocaleManager manager = application.getSystemService(LocaleManager.class);
+                if (manager != null) {
+                    LocaleList current = manager.getApplicationLocales();
+                    if (current.isEmpty() || !"ar".equals(current.get(0).getLanguage())) {
+                        manager.setApplicationLocales(LocaleList.forLanguageTags("ar"));
+                    }
+                }
             }
         } catch (Throwable error) {
-            Log.w(TAG, "Could not set Arabic app locale", error);
+            Log.w(TAG, "Could not force Arabic app locale", error);
         }
     }
 
@@ -161,34 +170,42 @@ public final class IbrahimBufferControl {
     }
 
     private static boolean isPlayerView(View view) {
-        return view.getClass().getName().equals("androidx.media3.ui.PlayerView");
+        for (Class<?> type = view.getClass(); type != null; type = type.getSuperclass()) {
+            if ("androidx.media3.ui.PlayerView".equals(type.getName())) return true;
+        }
+        // X may wrap Media3 PlayerView in a subclass or a player container.
+        return view instanceof ViewGroup && invoke(view, "getPlayer") != null;
     }
 
     private static void attachPlayerButton(Activity activity, View playerView) {
         try {
             Object overlayObject = invoke(playerView, "getOverlayFrameLayout");
-            if (!(overlayObject instanceof FrameLayout)) return;
-            FrameLayout overlay = (FrameLayout) overlayObject;
+            FrameLayout host = overlayObject instanceof FrameLayout
+                    ? (FrameLayout) overlayObject
+                    : (playerView instanceof FrameLayout ? (FrameLayout) playerView : null);
+            if (host == null) {
+                Log.w(TAG, "Player surface has no FrameLayout overlay: " + playerView.getClass().getName());
+                return;
+            }
+
             TextView button = PLAYER_BUTTONS.get(playerView);
             if (button == null) {
                 button = createPlayerButton(activity, playerView);
                 PLAYER_BUTTONS.put(playerView, button);
             }
 
-            // Prefer the native Media3 control row so the Ibrahim control sits beside
-            // the existing settings/speed controls instead of floating over the video.
-            if (!attachBesideNativeControl(activity, playerView, button)) {
-                if (button.getParent() != overlay) {
-                    if (button.getParent() instanceof ViewGroup) {
-                        ((ViewGroup) button.getParent()).removeView(button);
-                    }
-                    FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
-                            dp(activity, 36), dp(activity, 28), Gravity.BOTTOM | Gravity.END);
-                    params.bottomMargin = dp(activity, 44);
-                    params.rightMargin = dp(activity, 12);
-                    overlay.addView(button, params);
-                    button.bringToFront();
+            boolean besideSpeed = attachBesideNativeControl(activity, playerView, host, button);
+            if (!besideSpeed && button.getParent() != host) {
+                if (button.getParent() instanceof ViewGroup) {
+                    ((ViewGroup) button.getParent()).removeView(button);
                 }
+                FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
+                        dp(activity, 42), dp(activity, 28), Gravity.BOTTOM | Gravity.END);
+                params.bottomMargin = dp(activity, 44);
+                params.rightMargin = dp(activity, 12);
+                host.addView(button, params);
+                button.bringToFront();
+                Log.w(TAG, "Speed control was not found; using the player overlay fallback");
             }
 
             Object player = invoke(playerView, "getPlayer");
@@ -196,63 +213,116 @@ public final class IbrahimBufferControl {
                 attachCodecListener(player);
                 attachSpeedListener(player);
             }
-            updateButton(button, player);
+            updateButton(button, playerView, player);
         } catch (Throwable error) {
             Log.w(TAG, "Could not attach the player control", error);
         }
     }
 
     private static boolean attachBesideNativeControl(
-            Activity activity, View playerView, TextView button) {
-        // Names are resolved at runtime because X may use either the standard Media3
-        // controller or a product-specific wrapper around its control row.
-        String[] anchors = {
-                "exo_settings",
-                "exo_playback_speed",
-                "exo_fullscreen",
-                "exo_subtitle",
-                "av_player_button_exit_fullscreen"
-        };
-        for (String anchorName : anchors) {
-            int id = activity.getResources().getIdentifier(
-                    anchorName, "id", activity.getPackageName());
-            if (id == 0) continue;
-            View anchor = playerView.findViewById(id);
-            if (anchor == null || anchor == button || anchor.getVisibility() == View.GONE) continue;
+            Activity activity, View playerView, FrameLayout host, TextView button) {
+        View anchor = findSpeedControl(activity, playerView);
+        if (anchor == null) {
+            PLAYER_SPEED_ANCHORS.remove(playerView);
+            return false;
+        }
+        PLAYER_SPEED_ANCHORS.put(playerView, anchor);
 
-            View current = anchor;
-            while (current.getParent() instanceof ViewGroup) {
-                ViewGroup parent = (ViewGroup) current.getParent();
-                if (parent instanceof LinearLayout) {
-                    // The tree scanner runs repeatedly; keep the button in place once attached.
-                    if (button.getParent() == parent) return true;
-                    if (button.getParent() instanceof ViewGroup) {
-                        ((ViewGroup) button.getParent()).removeView(button);
-                    }
-
-                    LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                            current.getLayoutParams().width,
-                            current.getLayoutParams().height);
-                    params.gravity = Gravity.CENTER_VERTICAL;
-                    params.weight = 0f;
-                    params.leftMargin = dp(activity, 2);
-                    params.rightMargin = dp(activity, 2);
-                    button.setMinWidth(current.getMinimumWidth());
-                    button.setMinHeight(current.getMinimumHeight());
-                    button.setPadding(
-                            current.getPaddingLeft(),
-                            current.getPaddingTop(),
-                            current.getPaddingRight(),
-                            current.getPaddingBottom());
-
-                    int insertionIndex = parent.indexOfChild(current) + 1;
-                    parent.addView(button, insertionIndex, params);
-                    button.bringToFront();
-                    return true;
-                }
-                if (parent == playerView) break;
-                current = parent;
+        if (anchor.getParent() instanceof LinearLayout) {
+            LinearLayout parent = (LinearLayout) anchor.getParent();
+            if (button.getParent() == parent) {
+                button.setVisibility(anchor.isShown() ? View.VISIBLE : View.INVISIBLE);
+                return true;
             }
+            if (button.getParent() instanceof ViewGroup) {
+                ((ViewGroup) button.getParent()).removeView(button);
+            }
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                    anchor.getLayoutParams().width, anchor.getLayoutParams().height);
+            params.gravity = Gravity.CENTER_VERTICAL;
+            params.weight = 0f;
+            params.leftMargin = dp(activity, 3);
+            params.rightMargin = dp(activity, 3);
+            button.setMinWidth(anchor.getMinimumWidth());
+            button.setMinHeight(anchor.getMinimumHeight());
+            int index = parent.indexOfChild(anchor) + 1;
+            parent.addView(button, index, params);
+            button.setVisibility(anchor.isShown() ? View.VISIBLE : View.INVISIBLE);
+            button.bringToFront();
+            return true;
+        }
+
+        // Custom X controllers are sometimes FrameLayouts, not Media3 LinearLayouts.
+        // Anchor the button to the actual speed control coordinates inside PlayerView.
+        if (button.getParent() instanceof ViewGroup) {
+            ((ViewGroup) button.getParent()).removeView(button);
+        }
+        int[] anchorLocation = new int[2];
+        int[] hostLocation = new int[2];
+        anchor.getLocationOnScreen(anchorLocation);
+        host.getLocationOnScreen(hostLocation);
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
+                Math.max(dp(activity, 36), anchor.getWidth()),
+                Math.max(dp(activity, 26), anchor.getHeight()),
+                Gravity.TOP | Gravity.START);
+        params.leftMargin = Math.max(0,
+                anchorLocation[0] - hostLocation[0] + anchor.getWidth() + dp(activity, 3));
+        params.topMargin = Math.max(0,
+                anchorLocation[1] - hostLocation[1] + Math.max(0, (anchor.getHeight() - dp(activity, 26)) / 2));
+        host.addView(button, params);
+        button.setVisibility(anchor.isShown() ? View.VISIBLE : View.INVISIBLE);
+        button.bringToFront();
+        return true;
+    }
+
+    private static View findSpeedControl(Activity activity, View playerView) {
+        String[] knownIds = {
+                "exo_playback_speed",
+                "exo_styled_controls_speed",
+                "exo_controls_playback_speed",
+                "immersive_video_playback_speed_control",
+                "av_player_button_speed",
+                "av_player_button_playback_speed",
+                "playback_speed"
+        };
+        for (String idName : knownIds) {
+            int id = activity.getResources().getIdentifier(idName, "id", activity.getPackageName());
+            if (id == 0) continue;
+            View candidate = playerView.findViewById(id);
+            if (candidate != null && candidate.getVisibility() != View.GONE) return candidate;
+        }
+
+        ArrayDeque<View> pending = new ArrayDeque<>();
+        pending.add(playerView);
+        while (!pending.isEmpty()) {
+            View candidate = pending.removeFirst();
+            if (candidate != playerView && candidate.getVisibility() != View.GONE
+                    && isSpeedControl(activity, candidate)) return candidate;
+            if (candidate instanceof ViewGroup) {
+                ViewGroup group = (ViewGroup) candidate;
+                for (int i = 0; i < group.getChildCount(); i++) pending.addLast(group.getChildAt(i));
+            }
+        }
+        return null;
+    }
+
+    private static boolean isSpeedControl(Activity activity, View view) {
+        try {
+            int id = view.getId();
+            if (id != View.NO_ID) {
+                String entry = activity.getResources().getResourceEntryName(id).toLowerCase(Locale.ROOT);
+                if (entry.contains("speed") || entry.contains("playback_rate")) return true;
+            }
+        } catch (Throwable ignored) { }
+        CharSequence description = view.getContentDescription();
+        if (description != null) {
+            String value = description.toString().toLowerCase(Locale.ROOT);
+            if (value.contains("playback speed") || value.contains("speed control")
+                    || value.contains("سرعة التشغيل") || value.contains("سرعة الفيديو")) return true;
+        }
+        if (view instanceof TextView) {
+            String value = ((TextView) view).getText().toString().trim().toLowerCase(Locale.ROOT);
+            if (value.matches("([0-9]+([.,][0-9]+)?\\s*[x×])|(speed)|(سرعة)")) return true;
         }
         return false;
     }
@@ -277,9 +347,14 @@ public final class IbrahimBufferControl {
         return button;
     }
 
-    private static void updateButton(TextView button, Object player) {
+    private static void updateButton(TextView button, View playerView, Object player) {
         long bufferedMs = readBufferedAheadMs(player);
-        button.setText(formatSeconds(bufferedMs) + "s");
+        button.setText(formatSeconds(bufferedMs) + " ث");
+        button.setContentDescription("البفر الفعلي: " + formatSeconds(bufferedMs) + " ثانية");
+        View anchor = PLAYER_SPEED_ANCHORS.get(playerView);
+        if (anchor != null) {
+            button.setVisibility(anchor.isShown() ? View.VISIBLE : View.INVISIBLE);
+        }
     }
 
     private static long readBufferedAheadMs(Object player) {
@@ -440,7 +515,7 @@ public final class IbrahimBufferControl {
         panel.addView(appliedValues, new LinearLayout.LayoutParams(-1, -2));
 
         TextView forwardLabel = new TextView(activity);
-        forwardLabel.setText("البفر الأمامي (Forward Buffer) — ثانية");
+        forwardLabel.setText("البفر الأمامي — بالثواني");
         LinearLayout.LayoutParams labelParams = new LinearLayout.LayoutParams(-1, -2);
         labelParams.topMargin = dp(activity, 14);
         panel.addView(forwardLabel, labelParams);
@@ -449,7 +524,7 @@ public final class IbrahimBufferControl {
         panel.addView(forward, new LinearLayout.LayoutParams(-1, -2));
 
         TextView resumeLabel = new TextView(activity);
-        resumeLabel.setText("بفر الاستئناف (Resume Buffer) — ثانية");
+        resumeLabel.setText("بفر الاستئناف — بالثواني");
         LinearLayout.LayoutParams resumeLabelParams = new LinearLayout.LayoutParams(-1, -2);
         resumeLabelParams.topMargin = dp(activity, 10);
         panel.addView(resumeLabel, resumeLabelParams);
@@ -592,7 +667,7 @@ public final class IbrahimBufferControl {
     private static Object invoke(Object target, String methodName) {
         if (target == null) return null;
         try {
-            Method method = target.getClass().getMethod(methodName);
+            Method method = findMethod(target.getClass(), methodName);
             return method.invoke(target);
         } catch (Throwable ignored) {
             return null;
@@ -632,11 +707,22 @@ public final class IbrahimBufferControl {
         BigDecimal value = BigDecimal.valueOf(Math.max(0L, milliseconds))
                 .divide(BigDecimal.valueOf(1000), 1, RoundingMode.HALF_UP)
                 .stripTrailingZeros();
-        return value.toPlainString();
+        return toArabicDigits(value.toPlainString());
     }
 
     private static String formatSpeed(float speed) {
-        return BigDecimal.valueOf((double) speed).stripTrailingZeros().toPlainString() + "×";
+        return toArabicDigits(BigDecimal.valueOf((double) speed).stripTrailingZeros().toPlainString()) + "×";
+    }
+
+    private static String toArabicDigits(String value) {
+        StringBuilder result = new StringBuilder(value.length());
+        for (int i = 0; i < value.length(); i++) {
+            char ch = value.charAt(i);
+            if (ch >= '0' && ch <= '9') ch = (char) ('٠' + ch - '0');
+            else if (ch == '.') ch = '٫';
+            result.append(ch);
+        }
+        return result.toString();
     }
 
     private static int dp(Context context, int value) {
