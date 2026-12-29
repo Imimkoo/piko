@@ -34,6 +34,7 @@ import app.morphe.extension.shared.Utils;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
+import java.lang.ref.WeakReference;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayDeque;
@@ -45,10 +46,9 @@ import java.util.WeakHashMap;
 /**
  * Ibrahim X's player-integrated buffer control.
  *
- * The UI is attached to the overlay frame of each active Media3 PlayerView, so pooled
- * PlayerViews are handled as they move between inline, timeline and immersive playback.
- * The load-control hook updates the four real DefaultLoadControl thresholds before
- * shouldStartPlayback evaluates them.
+ * Long-pressing X's native playback-speed control opens per-speed buffer profiles.
+ * The native tap-to-cycle behavior remains intact. Profile changes are persisted and
+ * pushed to each active player's Media3 LoadControl immediately on its playback thread.
  */
 public final class IbrahimBufferControl {
     private static final String TAG = "IbrahimBuffer";
@@ -59,6 +59,13 @@ public final class IbrahimBufferControl {
     private static final int DEFAULT_RESUME_MS = 2000;
     private static final String DEFAULT_MODE = "default_mode";
     private static final String BOOSTED = "boosted";
+    private static final String PROFILE_SCHEMA = "buffer_profile_schema";
+    private static final String FORWARD_1X = "forward_ms_100";
+    private static final String RESUME_1X = "resume_ms_100";
+    private static final String FORWARD_15X = "forward_ms_150";
+    private static final String RESUME_15X = "resume_ms_150";
+    private static final String FORWARD_2X = "forward_ms_200";
+    private static final String RESUME_2X = "resume_ms_200";
     private static final Object THROTTLE_LOCK = new Object();
     private static final Map<Object, ThrottleState> THROTTLE_STATES =
             Collections.synchronizedMap(new WeakHashMap<>());
@@ -68,6 +75,11 @@ public final class IbrahimBufferControl {
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<View, View> PLAYER_SPEED_ANCHORS =
             Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<View, Boolean> SPEED_MENU_ATTACHED =
+            Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<View, View> SPEED_CONTROL_OWNERS =
+            Collections.synchronizedMap(new WeakHashMap<>());
+    private static volatile WeakReference<View> activePlayerView = new WeakReference<>(null);
     private static final Map<Object, Object> PLAYER_LISTENERS =
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<Object, Object> PLAYER_SPEED_LISTENERS =
@@ -176,11 +188,18 @@ public final class IbrahimBufferControl {
         if (activity == null) return;
         installWithContext(activity);
         try {
-            if (isPlayerView(playerView)) attachPlayerButton(activity, playerView);
+            if (isPlayerView(playerView)) {
+                activePlayerView = new WeakReference<>(playerView);
+                Object player = invoke(playerView, "getPlayer");
+                if (player != null) {
+                    attachCodecListener(player);
+                    attachSpeedListener(player);
+                }
+            }
             View decor = activity.getWindow() == null ? null : activity.getWindow().getDecorView();
             if (decor != null) scanTree(activity, decor);
         } catch (Throwable error) {
-            Log.w(TAG, "Could not initialize the Ibrahim player control", error);
+            Log.w(TAG, "Could not initialize Ibrahim's native speed menu", error);
         }
     }
 
@@ -227,18 +246,53 @@ public final class IbrahimBufferControl {
 
     private static void scanTree(Activity activity, View view) {
         if (view == null) return;
-        // Attach to the actual video surface, not to the speed-button row. X uses
-        // different controller layouts for inline, fullscreen and vertical playback.
-        // PlayerView itself is stable across those layouts, so the Ibrahim chip follows
-        // the currently bound player in every presentation mode.
         if (isPlayerView(view)) {
-            attachPlayerButton(activity, view);
+            activePlayerView = new WeakReference<>(view);
+            Object player = invoke(view, "getPlayer");
+            if (player != null) {
+                attachCodecListener(player);
+                attachSpeedListener(player);
+            }
         }
+        // Add the long-press action to X's actual speed button. Its normal click
+        // listener remains untouched, so the native 1x -> 1.5x -> 2x cycle is preserved.
+        if (isSpeedControl(activity, view)) attachSpeedControlMenu(activity, view);
         if (view instanceof ViewGroup) {
             ViewGroup group = (ViewGroup) view;
             for (int index = 0; index < group.getChildCount(); index++) {
                 scanTree(activity, group.getChildAt(index));
             }
+        }
+    }
+
+    private static void attachSpeedControlMenu(Activity activity, View speedControl) {
+        if (speedControl == null) return;
+        View owner = findOwningPlayerView(speedControl);
+        if (owner == null) {
+            WeakReference<View> active = activePlayerView;
+            owner = active == null ? null : active.get();
+        }
+        if (owner != null) SPEED_CONTROL_OWNERS.put(speedControl, owner);
+        if (SPEED_MENU_ATTACHED.containsKey(speedControl)) return;
+        try {
+            speedControl.setLongClickable(true);
+            speedControl.setOnLongClickListener(view -> {
+                View currentOwner = findOwningPlayerView(view);
+                if (currentOwner == null) currentOwner = SPEED_CONTROL_OWNERS.get(view);
+                if (currentOwner == null) {
+                    WeakReference<View> active = activePlayerView;
+                    currentOwner = active == null ? null : active.get();
+                }
+                Activity host = resolveActivity(currentOwner);
+                if (host == null && activity != null &&
+                        !activity.isFinishing() && !activity.isDestroyed()) host = activity;
+                if (host == null) return false;
+                showControls(host, currentOwner);
+                return true;
+            });
+            SPEED_MENU_ATTACHED.put(speedControl, true);
+        } catch (Throwable error) {
+            Log.w(TAG, "Could not bind the long-press menu to X's speed control", error);
         }
     }
 
@@ -736,108 +790,159 @@ public final class IbrahimBufferControl {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
         SharedPreferences prefs = preferences();
         if (prefs == null) return;
+        ensureProfilePreferences(prefs);
 
+        ScrollView scroll = new ScrollView(activity);
+        scroll.setFillViewport(false);
         LinearLayout panel = new LinearLayout(activity);
         panel.setOrientation(LinearLayout.VERTICAL);
-        int pad = dp(activity, 18);
-        panel.setPadding(pad, dp(activity, 6), pad, dp(activity, 4));
+        int pad = dp(activity, 16);
+        panel.setPadding(pad, dp(activity, 8), pad, dp(activity, 8));
 
-        CheckBox defaultMode = new CheckBox(activity);
-        defaultMode.setText("الوضع الافتراضي: 3 ثوانٍ أمامي + 2 ثانية استئناف");
-        defaultMode.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        defaultMode.setChecked(prefs.getBoolean(DEFAULT_MODE, true));
-        panel.addView(defaultMode, new LinearLayout.LayoutParams(-1, -2));
+        TextView help = new TextView(activity);
+        help.setText("كل سرعة لها إعداد مستقل. حرّك المؤشر وسيُطبَّق التغيير فورًا على الفيديو الجاري، ويُحفظ تلقائيًا.");
+        help.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        help.setTextColor(0xFFB9C4D0);
+        help.setPadding(0, 0, 0, dp(activity, 10));
+        panel.addView(help, new LinearLayout.LayoutParams(-1, -2));
+
+        addProfileCard(activity, panel, prefs, 1.0f, playerView);
+        addProfileCard(activity, panel, prefs, 1.5f, playerView);
+        addProfileCard(activity, panel, prefs, 2.0f, playerView);
+
+        TextView status = new TextView(activity);
+        status.setText("التغييرات تُحفظ وتُطبّق تلقائيًا؛ لا يوجد زر حفظ.");
+        status.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        status.setTextColor(0xFF67D5C4);
+        status.setPadding(0, dp(activity, 12), 0, 0);
+        panel.addView(status, new LinearLayout.LayoutParams(-1, -2));
+
+        scroll.addView(panel, new ScrollView.LayoutParams(-1, -2));
+        AlertDialog dialog = new AlertDialog.Builder(activity)
+                .setTitle("تحكم البفر مع السرعة")
+                .setView(scroll)
+                .setNegativeButton("إغلاق", null)
+                .create();
+        dialog.show();
+    }
+
+    private static void addProfileCard(
+            Activity activity,
+            LinearLayout container,
+            SharedPreferences prefs,
+            float speed,
+            View playerView) {
+        int[] values = readProfile(prefs, speed);
+        LinearLayout card = new LinearLayout(activity);
+        card.setOrientation(LinearLayout.VERTICAL);
+        int pad = dp(activity, 12);
+        card.setPadding(pad, dp(activity, 8), pad, dp(activity, 6));
+        GradientDrawable background = new GradientDrawable();
+        background.setShape(GradientDrawable.RECTANGLE);
+        background.setCornerRadius(dp(activity, 12));
+        background.setColor(0xFF202833);
+        background.setStroke(dp(activity, 1), 0x554D6377);
+        card.setBackground(background);
+        LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(-1, -2);
+        cardParams.bottomMargin = dp(activity, 9);
+        container.addView(card, cardParams);
+
+        LinearLayout titleRow = new LinearLayout(activity);
+        titleRow.setOrientation(LinearLayout.HORIZONTAL);
+        titleRow.setGravity(Gravity.CENTER_VERTICAL);
+        TextView title = new TextView(activity);
+        title.setText(formatSpeed(speed));
+        title.setTextColor(Color.WHITE);
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        title.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
+        titleRow.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView active = new TextView(activity);
+        active.setText(isProfileActive(speed) ? "نشطة الآن" : "ملف مستقل");
+        active.setTextColor(isProfileActive(speed) ? 0xFF67D5C4 : 0xFF9AA8B7);
+        active.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        titleRow.addView(active, new LinearLayout.LayoutParams(-2, -2));
+        card.addView(titleRow, new LinearLayout.LayoutParams(-1, -2));
 
         TextView forwardLabel = new TextView(activity);
+        forwardLabel.setTextColor(0xFFE7EDF3);
         forwardLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        LinearLayout.LayoutParams forwardLabelParams = new LinearLayout.LayoutParams(-1, -2);
-        forwardLabelParams.topMargin = dp(activity, 12);
-        panel.addView(forwardLabel, forwardLabelParams);
+        forwardLabel.setPadding(0, dp(activity, 8), 0, 0);
+        card.addView(forwardLabel, new LinearLayout.LayoutParams(-1, -2));
 
         SeekBar forward = new SeekBar(activity);
-        forward.setMax(60);
-        forward.setProgress(Math.max(1, Math.min(60,
-                prefs.getInt(FORWARD_MS, DEFAULT_FORWARD_MS) / 1000)));
-        panel.addView(forward, new LinearLayout.LayoutParams(-1, -2));
+        forward.setMax(9);
+        forward.setProgress(values[0] - 1);
+        card.addView(forward, new LinearLayout.LayoutParams(-1, -2));
 
         TextView resumeLabel = new TextView(activity);
+        resumeLabel.setTextColor(0xFFE7EDF3);
         resumeLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        LinearLayout.LayoutParams resumeLabelParams = new LinearLayout.LayoutParams(-1, -2);
-        resumeLabelParams.topMargin = dp(activity, 10);
-        panel.addView(resumeLabel, resumeLabelParams);
+        resumeLabel.setPadding(0, dp(activity, 4), 0, 0);
+        card.addView(resumeLabel, new LinearLayout.LayoutParams(-1, -2));
 
         SeekBar resume = new SeekBar(activity);
-        resume.setMax(59);
-        resume.setProgress(Math.max(0, Math.min(59,
-                prefs.getInt(RESUME_MS, DEFAULT_RESUME_MS) / 1000)));
-        panel.addView(resume, new LinearLayout.LayoutParams(-1, -2));
+        resume.setMax(9);
+        resume.setProgress(values[1] - 1);
+        card.addView(resume, new LinearLayout.LayoutParams(-1, -2));
 
-        Runnable labels = () -> {
-            forwardLabel.setText("البفر الأمامي: " +
-                    toArabicDigits(String.valueOf(forward.getProgress())) + " ثانية");
-            resumeLabel.setText("بفر الاستئناف: " +
-                    toArabicDigits(String.valueOf(resume.getProgress())) + " ثانية");
+        Runnable refreshLabels = () -> {
+            int forwardSeconds = forward.getProgress() + 1;
+            int resumeSeconds = resume.getProgress() + 1;
+            forwardLabel.setText("إيقاف التحميل عند: " +
+                    toArabicDigits(String.valueOf(forwardSeconds)) + " ث");
+            resumeLabel.setText("استئناف التحميل عند: " +
+                    toArabicDigits(String.valueOf(resumeSeconds)) + " ث");
+            boolean isActive = isProfileActive(speed);
+            active.setText(isActive ? "نشطة الآن" : "ملف مستقل");
+            active.setTextColor(isActive ? 0xFF67D5C4 : 0xFF9AA8B7);
+        };
+        refreshLabels.run();
+
+        Runnable persistAndApply = () -> {
+            int forwardSeconds = forward.getProgress() + 1;
+            int resumeSeconds = resume.getProgress() + 1;
+            saveProfile(prefs, speed, forwardSeconds, resumeSeconds);
+            resetThrottleStates();
+            applyAllPlayerSettings();
+            refreshLabels.run();
         };
         forward.setOnSeekBarChangeListener(new SimpleSeekListener() {
             @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
-                if (progress < 1) forward.setProgress(1);
-                if (resume.getProgress() >= forward.getProgress()) {
-                    resume.setProgress(Math.max(0, forward.getProgress() - 1));
-                }
-                labels.run();
+                if (!fromUser) return;
+                // Keep the resume point at or below the stop point, while preserving
+                // the full 1..10 second range for both controls.
+                if (resume.getProgress() > progress) resume.setProgress(progress);
+                persistAndApply.run();
             }
         });
         resume.setOnSeekBarChangeListener(new SimpleSeekListener() {
             @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
-                if (forward.getProgress() > 0 && progress >= forward.getProgress()) {
-                    resume.setProgress(Math.max(0, forward.getProgress() - 1));
-                }
-                labels.run();
+                if (!fromUser) return;
+                if (progress > forward.getProgress()) forward.setProgress(progress);
+                persistAndApply.run();
             }
         });
+    }
 
-        Runnable updateEnabled = () -> {
-            boolean custom = !defaultMode.isChecked();
-            forward.setEnabled(custom);
-            resume.setEnabled(custom);
-            forwardLabel.setEnabled(custom);
-            resumeLabel.setEnabled(custom);
-            if (!custom) {
-                forward.setProgress(3);
-                resume.setProgress(2);
+    private static boolean isProfileActive(float speed) {
+        synchronized (PLAYER_SPEED_LISTENERS) {
+            for (Object player : PLAYER_SPEED_LISTENERS.keySet()) {
+                if (player != null && sameSpeed(readSpeed(player), speed)) return true;
             }
-        };
-        defaultMode.setOnCheckedChangeListener((buttonView, checked) -> updateEnabled.run());
-        updateEnabled.run();
-        labels.run();
+        }
+        return false;
+    }
 
-        AlertDialog dialog = new AlertDialog.Builder(activity)
-                .setTitle("إعدادات بفر إبراهيم X")
-                .setView(panel)
-                .setNegativeButton("إلغاء", null)
-                .setPositiveButton("حفظ", null)
-                .create();
-        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
-                .setOnClickListener(view -> {
-                    boolean useDefault = defaultMode.isChecked();
-                    int forwardMs = (useDefault ? 3 : Math.max(1, forward.getProgress())) * 1000;
-                    int resumeMs = (useDefault ? 2 : Math.min(resume.getProgress(),
-                            Math.max(0, forwardMs / 1000 - 1))) * 1000;
-                    prefs.edit()
-                            .putBoolean(DEFAULT_MODE, useDefault)
-                            .putInt(FORWARD_MS, forwardMs)
-                            .putInt(RESUME_MS, resumeMs)
-                            .putBoolean(BOOSTED, false)
-                            .apply();
-                    resetThrottleStates();
-                    Object player = invoke(playerView, "getPlayer");
-                    if (player != null) applyCurrentPlayerSettings(player, readSpeed(player));
-                    TextView button = PLAYER_BUTTONS.get(playerView);
-                    if (button != null) updateButton(button, playerView, player);
-                    Toast.makeText(activity, "تم حفظ إعدادات البفر", Toast.LENGTH_SHORT).show();
-                    dialog.dismiss();
-                }));
-        dialog.show();
+    private static boolean sameSpeed(float first, float second) {
+        return Math.abs(first - second) < 0.08f;
+    }
+
+    private static void applyAllPlayerSettings() {
+        synchronized (PLAYER_SPEED_LISTENERS) {
+            for (Object player : PLAYER_SPEED_LISTENERS.keySet()) {
+                if (player != null) applyCurrentPlayerSettings(player, readSpeed(player));
+            }
+        }
     }
 
     private abstract static class SimpleSeekListener implements SeekBar.OnSeekBarChangeListener {
@@ -901,16 +1006,11 @@ public final class IbrahimBufferControl {
             Field resumeLocal = findField(loadControl.getClass(), "k");
 
             SharedPreferences prefs = preferences();
-            boolean useDefault = prefs == null || prefs.getBoolean(DEFAULT_MODE, true);
-            boolean boosted = prefs != null && prefs.getBoolean(BOOSTED, false);
-            int forwardMs = useDefault ? DEFAULT_FORWARD_MS : prefs.getInt(FORWARD_MS, DEFAULT_FORWARD_MS);
-            int resumeMs = useDefault ? DEFAULT_RESUME_MS : prefs.getInt(RESUME_MS, DEFAULT_RESUME_MS);
-            if (boosted) {
-                forwardMs += 1000;
-                resumeMs += 1000;
-            }
-            long forwardUs = Math.max(0L, forwardMs) * 1000L;
-            long resumeUs = Math.max(0L, resumeMs) * 1000L;
+            int[] profile = readProfile(prefs, speed);
+            int forwardMs = profile[0] * 1000;
+            int resumeMs = profile[1] * 1000;
+            long forwardUs = Math.max(1L, forwardMs) * 1000L;
+            long resumeUs = Math.max(1L, resumeMs) * 1000L;
 
             forwardRemote.setLong(loadControl, forwardUs);
             forwardLocal.setLong(loadControl, forwardUs);
@@ -940,20 +1040,13 @@ public final class IbrahimBufferControl {
             if (playerKey == null || !(bufferedValue instanceof Number)) return false;
             long bufferedUs = ((Number) bufferedValue).longValue();
 
-            SharedPreferences prefs = preferences();
-            boolean useDefault = prefs == null || prefs.getBoolean(DEFAULT_MODE, true);
-            int forwardMs = useDefault ? DEFAULT_FORWARD_MS :
-                    prefs.getInt(FORWARD_MS, DEFAULT_FORWARD_MS);
-            int resumeMs = useDefault ? DEFAULT_RESUME_MS :
-                    prefs.getInt(RESUME_MS, DEFAULT_RESUME_MS);
-            boolean boosted = prefs != null && prefs.getBoolean(BOOSTED, false);
-            if (boosted) {
-                forwardMs += 1000;
-                resumeMs += 1000;
-            }
-            int forwardSeconds = Math.max(0, forwardMs / 1000);
-            int resumeSeconds = Math.max(0, resumeMs / 1000);
-            if (forwardSeconds <= 0) return false;
+            float speed = 1.0f;
+            try {
+                speed = findField(loadingParameters.getClass(), "e").getFloat(loadingParameters);
+            } catch (Throwable ignored) { }
+            int[] profile = readProfile(preferences(), speed);
+            int forwardSeconds = profile[0];
+            int resumeSeconds = profile[1];
 
             synchronized (THROTTLE_LOCK) {
                 ThrottleState state = THROTTLE_STATES.get(playerKey);
@@ -971,6 +1064,82 @@ public final class IbrahimBufferControl {
 
     private static final class ThrottleState {
         final IbrahimBufferPolicy policy = new IbrahimBufferPolicy();
+    }
+
+    private static void ensureProfilePreferences(SharedPreferences prefs) {
+        if (prefs == null || prefs.getInt(PROFILE_SCHEMA, 0) >= 1) return;
+        boolean useDefault = prefs.getBoolean(DEFAULT_MODE, true);
+        boolean boosted = prefs.getBoolean(BOOSTED, false);
+        int legacyForward = useDefault ? DEFAULT_FORWARD_MS :
+                prefs.getInt(FORWARD_MS, DEFAULT_FORWARD_MS);
+        int legacyResume = useDefault ? DEFAULT_RESUME_MS :
+                prefs.getInt(RESUME_MS, DEFAULT_RESUME_MS);
+        if (boosted) {
+            legacyForward += 1000;
+            legacyResume += 1000;
+        }
+        int forward1x = clampSeconds(legacyForward / 1000, 3, 10);
+        int resume1x = Math.min(forward1x, clampSeconds(legacyResume / 1000, 2, 10));
+        prefs.edit()
+                .putInt(FORWARD_1X, forward1x * 1000)
+                .putInt(RESUME_1X, resume1x * 1000)
+                .putInt(FORWARD_15X, 3000)
+                .putInt(RESUME_15X, 2000)
+                .putInt(FORWARD_2X, 4000)
+                .putInt(RESUME_2X, 3000)
+                .putInt(PROFILE_SCHEMA, 1)
+                .apply();
+    }
+
+    private static int[] readProfile(SharedPreferences prefs, float speed) {
+        String forwardKey;
+        String resumeKey;
+        int defaultForward;
+        int defaultResume;
+        if (speed >= 1.75f) {
+            forwardKey = FORWARD_2X;
+            resumeKey = RESUME_2X;
+            defaultForward = 4;
+            defaultResume = 3;
+        } else if (speed >= 1.25f) {
+            forwardKey = FORWARD_15X;
+            resumeKey = RESUME_15X;
+            defaultForward = 3;
+            defaultResume = 2;
+        } else {
+            forwardKey = FORWARD_1X;
+            resumeKey = RESUME_1X;
+            defaultForward = 3;
+            defaultResume = 2;
+        }
+        if (prefs == null) return new int[]{defaultForward, defaultResume};
+        ensureProfilePreferences(prefs);
+        int forward = clampSeconds(prefs.getInt(forwardKey, defaultForward * 1000) / 1000,
+                defaultForward, 10);
+        int resume = clampSeconds(prefs.getInt(resumeKey, defaultResume * 1000) / 1000,
+                defaultResume, 10);
+        resume = Math.min(resume, forward);
+        return new int[]{forward, resume};
+    }
+
+    private static void saveProfile(
+            SharedPreferences prefs, float speed, int forwardSeconds, int resumeSeconds) {
+        if (prefs == null) return;
+        String forwardKey = speed >= 1.75f ? FORWARD_2X :
+                (speed >= 1.25f ? FORWARD_15X : FORWARD_1X);
+        String resumeKey = speed >= 1.75f ? RESUME_2X :
+                (speed >= 1.25f ? RESUME_15X : RESUME_1X);
+        int forward = clampSeconds(forwardSeconds, 1, 10);
+        int resume = Math.min(clampSeconds(resumeSeconds, 1, 10), forward);
+        prefs.edit()
+                .putInt(forwardKey, forward * 1000)
+                .putInt(resumeKey, resume * 1000)
+                .putInt(PROFILE_SCHEMA, 1)
+                .apply();
+    }
+
+    private static int clampSeconds(int value, int fallback, int maximum) {
+        return Math.max(1, Math.min(maximum, value <= 0 ? fallback : value));
     }
 
     private static SharedPreferences preferences() {
