@@ -208,7 +208,7 @@ public final class IbrahimBufferControl {
         try {
             ViewGroup parent = anchor.getParent() instanceof ViewGroup
                     ? (ViewGroup) anchor.getParent() : null;
-            if (parent == null || anchor.getVisibility() == View.GONE) return;
+            if (parent == null || !anchor.isShown()) return;
 
             View playerView = findOwningPlayerView(anchor);
             View key = playerView != null ? playerView : anchor;
@@ -392,7 +392,7 @@ public final class IbrahimBufferControl {
             int id = activity.getResources().getIdentifier(idName, "id", activity.getPackageName());
             if (id == 0) continue;
             View candidate = playerView.findViewById(id);
-            if (candidate != null && candidate.getVisibility() != View.GONE) return candidate;
+            if (candidate != null && candidate.isShown()) return candidate;
         }
 
         ArrayDeque<View> pending = new ArrayDeque<>();
