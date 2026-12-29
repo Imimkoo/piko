@@ -102,12 +102,19 @@ jobs:
               assert dexes, "No DEX files in patched APK"
               assert "AndroidManifest.xml" in names, "Missing manifest"
               payload = b"".join(z.read(n) for n in dexes)
-              for marker in (b"beforeShouldStartPlayback", b"إبراهيم X", b"IbrahimBuffer"):
+              for marker in (b"beforeShouldStartPlayback", b"IbrahimBuffer"):
                   if marker not in payload:
                       print("Missing DEX marker:", marker.decode("utf-8", "replace"))
                       sys.exit(2)
+              resource_blob = z.read("resources.arsc") if "resources.arsc" in names else b""
+              manifest_blob = z.read("AndroidManifest.xml")
+              arabic_brand = "إبراهيم X".encode("utf-16le")
+              if arabic_brand not in resource_blob and arabic_brand not in manifest_blob:
+                  print("Missing Ibrahim X Arabic app label")
+                  sys.exit(3)
+              assert any("ibrahim_x_icon" in name for name in names), "Missing Ibrahim X launcher icon resources"
               print("DEX count:", len(dexes))
-              print("Verified buffer hook, Ibrahim branding and manifest presence")
+              print("Verified live buffer hook, Arabic Ibrahim X label and launcher icon")
           PY
           grep -E "Ibrahim: Buffer Control|Ibrahim: Brand Identity|Applied|Successfully" output/morphe-patch.log | tail -80 || true
 
