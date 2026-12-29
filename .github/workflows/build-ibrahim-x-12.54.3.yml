@@ -1,0 +1,151 @@
+name: Build Ibrahim X 12.54.3
+
+on:
+  push:
+    branches:
+      - ibrahim/x-12.54.3-buffer-toggle
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout Ibrahim X on Piko 3.14
+        uses: actions/checkout@v7
+        with:
+          ref: ibrahim/x-12.54.3-buffer-toggle
+          persist-credentials: false
+
+      - name: Setup Java 17 for Piko
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Cache Gradle
+        uses: burrunan/gradle-cache-action@v3
+
+      - name: Build MPP and unit tests
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon clean buildAndroid
+          ./gradlew --no-daemon :extensions:newx:test
+          MPP="$(find patches/build/libs -maxdepth 1 -type f -name '*.mpp' -print -quit)"
+          test -n "$MPP"
+          test -s "$MPP"
+          unzip -tq "$MPP"
+          sha256sum "$MPP"
+          echo "MPP_PATH=$MPP" >> "$GITHUB_ENV"
+
+      - name: Upload Ibrahim MPP build evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: Ibrahim-X-Piko-3.14.0-dev.1-MPP
+          path: ${{ env.MPP_PATH }}
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Download exact official X 12.54.3-prod.01 ARM64 XAPK
+        run: |
+          set -euo pipefail
+          curl -fL --retry 4 --retry-all-errors \
+            "https://d.apkpure.net/b/XAPK/com.twitter.android?nc=arm64-v8a&sv=32&versionCode=312543001" \
+            -o x-official-12.54.3.xapk
+          echo "21911b0a21d22f3d370f5228d2dd655522b8dc9fc25f93744355793234dfe3cf  x-official-12.54.3.xapk" | sha256sum -c -
+          unzip -tq x-official-12.54.3.xapk
+          mkdir -p xapk-source
+          unzip -q x-official-12.54.3.xapk -d xapk-source
+          find xapk-source -maxdepth 2 -type f -name '*.apk' -printf '%p %s bytes\n' | sort
+          BASE_APK="$(find xapk-source -maxdepth 2 -type f -name 'com.twitter.android.apk' -print -quit)"
+          if [[ -z "$BASE_APK" ]]; then
+            BASE_APK="$(find xapk-source -maxdepth 2 -type f -name 'base.apk' -print -quit)"
+          fi
+          test -n "$BASE_APK"
+          test -s "$BASE_APK"
+          echo "Selected base split: $BASE_APK"
+
+      - name: Download verified Morphe Desktop CLI 2.9.0
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 \
+            "https://github.com/MorpheApp/morphe-desktop/releases/download/v2.9.0/morphe-desktop-2.9.0-all.jar" \
+            -o morphe-desktop.jar
+          echo "3da858a137836cf0c98499183320d8689a4df90c7fc62e560156ff6c9d4b54bd  morphe-desktop.jar" | sha256sum -c -
+
+      - name: Setup Java 21 for Morphe
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Patch X with Ibrahim controls and identity
+        run: |
+          set -euo pipefail
+          mkdir -p output
+          java -jar morphe-desktop.jar patch \
+            --patches "$MPP_PATH" \
+            --enable "Ibrahim: Buffer Control" \
+            --enable "Ibrahim: Brand Identity" \
+            --enable "NewX: Clone" \
+            -OpackageName=com.twitter.android.ibrahim \
+            "-OappName=إبراهيم X" \
+            --striplibs arm64-v8a \
+            --out "output/ibrahim-x-12.54.3-arm64.apk" \
+            "x-official-12.54.3.xapk" 2>&1 | tee output/morphe-patch.log
+
+          test -s output/ibrahim-x-12.54.3-arm64.apk
+          unzip -tq output/ibrahim-x-12.54.3-arm64.apk
+          sha256sum output/ibrahim-x-12.54.3-arm64.apk
+
+      - name: Verify APK payload, identity and buffer integration
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import zipfile, sys
+          apk = "output/ibrahim-x-12.54.3-arm64.apk"
+          with zipfile.ZipFile(apk) as z:
+              names = z.namelist()
+              dexes = [n for n in names if n.startswith("classes") and n.endswith(".dex")]
+              assert dexes, "No DEX files in output APK"
+              assert "AndroidManifest.xml" in names, "Missing Android manifest"
+              dex = b"".join(z.read(n) for n in dexes)
+              for marker in (
+                  b"IbrahimBufferControl",
+                  b"shouldThrottle",
+                  b"beforeShouldStartPlayback",
+                  b"DEFAULT_FORWARD_MS",
+                  b"DEFAULT_RESUME_MS",
+                  b"setArabicAsDefault",
+              ):
+                  if marker not in dex:
+                      raise SystemExit("Missing DEX integration marker: " + marker.decode())
+              manifest = z.read("AndroidManifest.xml")
+              assert b"com.twitter.android.ibrahim" in manifest, "Clone package name not applied"
+              assert any("ibrahim_x_icon" in name for name in names), "Ibrahim launcher icon is missing"
+              assert any("lib/arm64-v8a/" in name for name in names), "ARM64 native libraries are missing"
+              print("DEX files:", len(dexes))
+              print("ARM64 native libraries:", sum("lib/arm64-v8a/" in n for n in names))
+              print("APK entries:", len(names))
+          PY
+          grep -Fq "Applied: Ibrahim: Buffer Control" output/morphe-patch.log
+          grep -Fq "Applied: Ibrahim: Brand Identity" output/morphe-patch.log
+          grep -Fq "Applied: NewX: Clone" output/morphe-patch.log
+          grep -E "Applied: Ibrahim: Buffer Control|Applied: Ibrahim: Brand Identity|Applied: NewX: Clone|Successfully" output/morphe-patch.log | tail -80
+
+      - name: Upload installable Ibrahim X APK and build evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: Ibrahim-X-12.54.3-ARM64
+          path: |
+            output/ibrahim-x-12.54.3-arm64.apk
+            output/morphe-patch.log
+            ${{ env.MPP_PATH }}
+          if-no-files-found: error
+          retention-days: 30
