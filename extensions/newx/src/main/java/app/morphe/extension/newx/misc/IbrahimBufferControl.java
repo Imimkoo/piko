@@ -418,7 +418,7 @@ public final class IbrahimBufferControl {
     private static void resetThrottleStates() {
         synchronized (THROTTLE_LOCK) {
             for (ThrottleState state : THROTTLE_STATES.values()) {
-                if (state != null) state.throttled = false;
+                if (state != null) state.policy.reset();
             }
         }
     }
@@ -739,6 +739,59 @@ public final class IbrahimBufferControl {
             lastThresholdStatus = "تعذر تطبيق إعدادات البفر: " + error.getClass().getSimpleName();
             Log.e(TAG, "Failed to update Media3 buffer thresholds", error);
         }
+    }
+
+    /**
+     * Called before Media3 DefaultLoadControl.shouldContinueLoading. Returning true tells
+     * X to stop requesting more media data until the lower resume threshold is reached.
+     * The reflected fields are version-specific and will be locked to the verified 12.54.3
+     * Parameters layout by the patch fingerprint.
+     */
+    public static boolean shouldThrottle(Object loadingParameters) {
+        try {
+            if (loadingParameters == null) return false;
+            Object playerKey = findField(loadingParameters.getClass(), "a").get(loadingParameters);
+            Object periodKey = findField(loadingParameters.getClass(), "c").get(loadingParameters);
+            Object bufferedValue = findField(loadingParameters.getClass(), "d").get(loadingParameters);
+            if (playerKey == null || !(bufferedValue instanceof Number)) return false;
+            long bufferedUs = ((Number) bufferedValue).longValue();
+
+            SharedPreferences prefs = preferences();
+            int forwardMs = prefs == null ? DEFAULT_FORWARD_MS :
+                    prefs.getInt(FORWARD_MS, DEFAULT_FORWARD_MS);
+            int resumeMs = prefs == null ? DEFAULT_RESUME_MS :
+                    prefs.getInt(RESUME_MS, DEFAULT_RESUME_MS);
+            boolean boosted = prefs != null && prefs.getBoolean(BOOSTED, false);
+            if (boosted) {
+                forwardMs += 1000;
+                resumeMs += 1000;
+            }
+            int forwardSeconds = Math.max(0, forwardMs / 1000);
+            int resumeSeconds = Math.max(0, resumeMs / 1000);
+            if (forwardSeconds <= 0) return false;
+
+            synchronized (THROTTLE_LOCK) {
+                ThrottleState state = THROTTLE_STATES.get(playerKey);
+                if (state == null) {
+                    state = new ThrottleState(periodKey);
+                    THROTTLE_STATES.put(playerKey, state);
+                } else if (state.period != periodKey &&
+                        (state.period == null || !state.period.equals(periodKey))) {
+                    state.period = periodKey;
+                    state.policy.reset();
+                }
+                return state.policy.shouldThrottle(bufferedUs, forwardSeconds, resumeSeconds);
+            }
+        } catch (Throwable error) {
+            Log.w(TAG, "Could not evaluate the forward-buffer limit; keeping native loading", error);
+            return false;
+        }
+    }
+
+    private static final class ThrottleState {
+        Object period;
+        final IbrahimBufferPolicy policy = new IbrahimBufferPolicy();
+        ThrottleState(Object period) { this.period = period; }
     }
 
     private static SharedPreferences preferences() {
