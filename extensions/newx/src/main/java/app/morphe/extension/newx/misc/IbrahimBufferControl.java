@@ -580,11 +580,12 @@ public final class IbrahimBufferControl {
     private static void updateButton(TextView button, View playerView, Object player) {
         SharedPreferences prefs = preferences();
         if (player == null) {
-            int forward = prefs == null ? DEFAULT_FORWARD_MS : prefs.getInt(FORWARD_MS, DEFAULT_FORWARD_MS);
-            if (prefs != null && prefs.getBoolean(BOOSTED, false)) forward += 1000;
-            button.setText(toArabicDigits(String.valueOf(Math.max(0, forward / 1000))) + " ث");
+            boolean boosted = prefs != null && prefs.getBoolean(BOOSTED, false);
+            int forwardSeconds = prefs == null ? 3 :
+                    effectiveSeconds(prefs, FORWARD_MS, DEFAULT_FORWARD_MS, boosted);
+            button.setText(toArabicDigits(String.valueOf(forwardSeconds)) + " ث");
             button.setContentDescription("حد البفر الأمامي: " +
-                    toArabicDigits(String.valueOf(Math.max(0, forward / 1000))) + " ثانية");
+                    toArabicDigits(String.valueOf(forwardSeconds)) + " ثانية");
         } else {
             long bufferedMs = readBufferedAheadMs(player);
             button.setText(formatSeconds(bufferedMs) + " ث");
