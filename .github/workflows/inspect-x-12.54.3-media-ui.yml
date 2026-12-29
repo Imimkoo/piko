@@ -1,0 +1,124 @@
+name: Inspect X media UI internals
+
+on:
+  push:
+    branches:
+      - inspect/x-12.54.3-media-ui
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout inspection branch
+        uses: actions/checkout@v7
+        with:
+          ref: inspect/x-12.54.3-media-ui
+          persist-credentials: false
+
+      - name: Download the previously built official-base patched APK
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p input
+          curl -fsSL --retry 3 \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/Imimkoo/piko/actions/artifacts/18182296953/zip" \
+            -o input/build-artifact.zip
+          unzip -q input/build-artifact.zip -d input/unpacked
+          APK="$(find input/unpacked -type f -name '*.apk' -print -quit)"
+          test -n "$APK" && test -s "$APK"
+          cp "$APK" input/x-12.54.3.apk
+          sha256sum input/x-12.54.3.apk | tee input/apk-sha256.txt
+
+      - name: Decompile app with JADX
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 \
+            "https://github.com/skylot/jadx/releases/download/v1.5.7/jadx-1.5.7.zip" \
+            -o input/jadx.zip
+          unzip -q input/jadx.zip -d input/jadx
+          chmod +x input/jadx/bin/jadx
+          mkdir -p output
+          input/jadx/bin/jadx --threads-count 4 --deobf \
+            -d output/decompiled input/x-12.54.3.apk
+
+      - name: Extract media, speed, Grok and locale evidence
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os, re, shutil
+          from pathlib import Path
+          root = Path("output/decompiled")
+          out = Path("output/evidence")
+          out.mkdir(parents=True, exist_ok=True)
+          patterns = re.compile(
+              r"playback.?speed|setPlaybackSpeed|speed.?control|speed.?dialog|"
+              r"exo_playback_speed|PlayerView|media3|immersive.?video|"
+              r"grok.{0,30}(button|media|video)|ask.?grok|"
+              r"ai.?button|background.?audio|setTrackSelectionParameters|"
+              r"TRACK_TYPE_VIDEO|ACTION_SCREEN_OFF|localeConfig|AppLocales",
+              re.I
+          )
+          source_root = root / "sources"
+          report = []
+          selected = []
+          for path in source_root.rglob("*.java"):
+              try:
+                  lines = path.read_text(errors="ignore").splitlines()
+              except Exception:
+                  continue
+              hits = [i for i,line in enumerate(lines) if patterns.search(line)]
+              if not hits:
+                  continue
+              report.append(f"\n===== {path.relative_to(source_root)} ({len(hits)} hits) =====")
+              ranges = []
+              for i in hits[:45]:
+                  a, b = max(0, i-3), min(len(lines), i+5)
+                  if ranges and a <= ranges[-1][1]:
+                      ranges[-1] = (ranges[-1][0], max(ranges[-1][1], b))
+                  else:
+                      ranges.append((a,b))
+              for a,b in ranges[:18]:
+                  for line_no in range(a,b):
+                      report.append(f"{line_no+1}: {lines[line_no]}")
+              selected.append(path)
+          (out / "source-hits.txt").write_text("\n".join(report))
+          (out / "matched-class-list.txt").write_text(
+              "\n".join(str(p.relative_to(source_root)) for p in selected)
+          )
+          relevant = out / "selected-sources"
+          for path in selected[:180]:
+              dest = relevant / path.relative_to(source_root)
+              dest.parent.mkdir(parents=True, exist_ok=True)
+              shutil.copy2(path, dest)
+          resources = root / "resources"
+          resource_report = []
+          if resources.exists():
+              for path in resources.rglob("*.xml"):
+                  try:
+                      content = path.read_text(errors="ignore")
+                  except Exception:
+                      continue
+                  if re.search(r"grok|speed|player|video|background|locale|language|ai", content, re.I):
+                      resource_report.append(f"\n===== {path.relative_to(resources)} =====\n{content[:12000]}")
+          (out / "resource-hits.txt").write_text("\n".join(resource_report))
+          print("Matched source files:", len(selected))
+          print("Evidence report bytes:", (out / "source-hits.txt").stat().st_size)
+          PY
+          cp output/decompiled/resources/AndroidManifest.xml output/evidence/AndroidManifest.xml 2>/dev/null || true
+          find output/evidence -type f -printf '%p %s bytes\n' | sort > output/evidence-files.txt
+
+      - name: Upload targeted source evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: X-12.54.3-media-ui-source-evidence
+          path: output/evidence
+          if-no-files-found: error
+          retention-days: 7
