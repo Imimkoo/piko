@@ -515,7 +515,8 @@ public final class IbrahimBufferControl {
     }
 
     private static int effectiveSeconds(SharedPreferences prefs, String key, int fallbackMs, boolean boosted) {
-        int baseMs = prefs.getInt(key, fallbackMs);
+        boolean useDefault = prefs.getBoolean(DEFAULT_MODE, true);
+        int baseMs = useDefault ? fallbackMs : prefs.getInt(key, fallbackMs);
         return Math.max(0, (baseMs + (boosted ? 1000 : 0)) / 1000);
     }
 
@@ -830,9 +831,10 @@ public final class IbrahimBufferControl {
             Field resumeLocal = findField(loadControl.getClass(), "k");
 
             SharedPreferences prefs = preferences();
+            boolean useDefault = prefs == null || prefs.getBoolean(DEFAULT_MODE, true);
             boolean boosted = prefs != null && prefs.getBoolean(BOOSTED, false);
-            int forwardMs = prefs == null ? DEFAULT_FORWARD_MS : prefs.getInt(FORWARD_MS, DEFAULT_FORWARD_MS);
-            int resumeMs = prefs == null ? DEFAULT_RESUME_MS : prefs.getInt(RESUME_MS, DEFAULT_RESUME_MS);
+            int forwardMs = useDefault ? DEFAULT_FORWARD_MS : prefs.getInt(FORWARD_MS, DEFAULT_FORWARD_MS);
+            int resumeMs = useDefault ? DEFAULT_RESUME_MS : prefs.getInt(RESUME_MS, DEFAULT_RESUME_MS);
             if (boosted) {
                 forwardMs += 1000;
                 resumeMs += 1000;
@@ -870,9 +872,10 @@ public final class IbrahimBufferControl {
             long bufferedUs = ((Number) bufferedValue).longValue();
 
             SharedPreferences prefs = preferences();
-            int forwardMs = prefs == null ? DEFAULT_FORWARD_MS :
+            boolean useDefault = prefs == null || prefs.getBoolean(DEFAULT_MODE, true);
+            int forwardMs = useDefault ? DEFAULT_FORWARD_MS :
                     prefs.getInt(FORWARD_MS, DEFAULT_FORWARD_MS);
-            int resumeMs = prefs == null ? DEFAULT_RESUME_MS :
+            int resumeMs = useDefault ? DEFAULT_RESUME_MS :
                     prefs.getInt(RESUME_MS, DEFAULT_RESUME_MS);
             boolean boosted = prefs != null && prefs.getBoolean(BOOSTED, false);
             if (boosted) {
