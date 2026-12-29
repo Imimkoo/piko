@@ -9,6 +9,10 @@ final class IbrahimBufferPolicy {
     private boolean throttled;
 
     synchronized boolean shouldThrottle(long bufferedUs, int forwardSeconds, int resumeSeconds) {
+        if (forwardSeconds <= 0) {
+            throttled = false;
+            return false;
+        }
         int forward = Math.max(1, Math.min(10, forwardSeconds));
         int resume = Math.max(1, Math.min(forward, resumeSeconds));
         long safeBufferedUs = Math.max(0L, bufferedUs);
