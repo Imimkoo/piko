@@ -28,6 +28,7 @@ import app.morphe.patcher.patch.resourceFile
 import app.morphe.patcher.patch.resourceXml
 import app.morphe.patcher.util.numberOfParameterRegisters
 import app.morphe.patcher.util.p0Register
+import app.morphe.patcher.util.registersUsed
 
 private const val OBJECT_DESCRIPTOR = "Ljava/lang/Object;"
 private const val LOAD_PARAMETERS_DESCRIPTOR = "Landroidx/media3/exoplayer/v0;"
@@ -55,13 +56,12 @@ private val DEFAULT_LOAD_CONTROL_FINGERPRINT =
         parameters = listOf(LOAD_PARAMETERS_DESCRIPTOR),
     )
 
-/** Common inline PlayerView binding callback used by X's in-app video player. */
+/**
+ * Match every call site to Media3 PlayerView.setPlayer, irrespective of X's screen,
+ * feed container, orientation or inline/fullscreen player implementation.
+ */
 private val PLAYER_VIEW_BINDING_FINGERPRINT =
     Fingerprint(
-        definingClass = "Lcom/x/media/playback/v1;",
-        name = "invoke",
-        returnType = OBJECT_DESCRIPTOR,
-        parameters = listOf(OBJECT_DESCRIPTOR),
         filters = listOf(
             methodCall(
                 definingClass = "Landroidx/media3/ui/PlayerView;",
@@ -75,7 +75,7 @@ val newXIbrahimBufferControlPatch =
     patch(
         name = "NewX: Ibrahim in-player buffer control",
         description =
-            "Applies two-threshold forward-buffer control to the shared Media3 LoadControl path and shows live codec/buffer telemetry in every X PlayerView.",
+            "Applies two-threshold forward-buffer control to the shared Media3 LoadControl path and installs the compact live-buffer chip on every Media3 PlayerView.",
     ) {
         unsupportedOnMount()
         compatibleWith(IBRAHIM_X_BUFFER_COMPATIBILITY)
@@ -121,49 +121,49 @@ val newXIbrahimBufferControlPatch =
                         val method = match.originalMethod
                         "${method.definingClass}->${method.name}(${method.parameterTypes.joinToString("")})"
                     }
-            if (playerViewMethods.size != 1) {
+            if (playerViewMethods.isEmpty()) {
                 throw PatchException(
-                    "Expected one X PlayerView binding callback, found ${playerViewMethods.size}: " +
-                        playerViewMethods.joinToString { it.originalMethod.toString() },
+                    "No Media3 PlayerView.setPlayer call sites were found in X 12.48.1",
                 )
             }
 
-            val playerViewMethod = playerViewMethods.single().method
-            val setPlayerIndices =
-                playerViewMethod.instructions.mapIndexedNotNull { index, instruction ->
-                    val reference = instruction.getReference<MethodReference>()
-                    if (reference?.definingClass == "Landroidx/media3/ui/PlayerView;" &&
-                        reference.name == "setPlayer"
-                    ) index else null
+            var hookedPlayerViewCalls = 0
+            playerViewMethods.forEach { match ->
+                val method = match.method
+                val setPlayerIndices =
+                    method.instructions.mapIndexedNotNull { index, instruction ->
+                        val reference = instruction.getReference<MethodReference>()
+                        if (reference?.definingClass == "Landroidx/media3/ui/PlayerView;" &&
+                            reference.name == "setPlayer"
+                        ) index else null
+                    }
+                setPlayerIndices.sortedDescending().forEach { index ->
+                    val invoke = method.instructions[index]
+                    val viewRegister = invoke.registersUsed.firstOrNull()
+                        ?: throw PatchException("Could not identify PlayerView receiver register in $method")
+                    method.insertHook(
+                        index = index + 1,
+                        excludedRegisters = (
+                            (method.p0Register until
+                                (method.p0Register + method.numberOfParameterRegisters)).toList() +
+                                viewRegister
+                            ).distinct(),
+                        relocateBranchTargets = false,
+                    ) {
+                        val viewCopy = scratchRegister(RegisterLimit.BYTE)
+                        move(viewCopy, viewRegister, "Landroidx/media3/ui/PlayerView;")
+                        invokeStatic(
+                            methodReference("$BUFFER_CONTROL_DESCRIPTOR->attachPlayerView(Ljava/lang/Object;)V"),
+                            viewCopy,
+                        )
+                    }
+                    hookedPlayerViewCalls++
                 }
-            if (setPlayerIndices.size != 2) {
-                throw PatchException(
-                    "Expected both X PlayerView.setPlayer branches, found ${setPlayerIndices.size} in " +
-                        playerViewMethod,
-                )
+            }
+            if (hookedPlayerViewCalls == 0) {
+                throw PatchException("Media3 PlayerView.setPlayer call-site scan returned no instructions")
             }
 
-            setPlayerIndices.sortedDescending().forEach { index ->
-                if (playerViewMethod.parameterTypes.map(CharSequence::toString) != listOf(OBJECT_DESCRIPTOR)) {
-                    throw PatchException(
-                        "Unexpected X PlayerView binding callback parameters: ${playerViewMethod.parameterTypes}",
-                    )
-                }
-                val viewRegister = playerViewMethod.p0Register + 1
-                playerViewMethod.insertHook(
-                    index = index + 1,
-                    excludedRegisters = (playerViewMethod.p0Register until
-                        (playerViewMethod.p0Register + playerViewMethod.numberOfParameterRegisters)).toList(),
-                    relocateBranchTargets = false,
-                ) {
-                    val viewCopy = scratchRegister(RegisterLimit.BYTE)
-                    move(viewCopy, viewRegister, OBJECT_DESCRIPTOR)
-                    invokeStatic(
-                        methodReference("$BUFFER_CONTROL_DESCRIPTOR->attachPlayerView(Ljava/lang/Object;)V"),
-                        viewCopy,
-                    )
-                }
-            }
         }
     }
 
