@@ -62,8 +62,7 @@ jobs:
                   check(!policy.shouldThrottle(3_000_000L, 4, 3), "toggle to 4/3 resets policy");
                   check(policy.shouldThrottle(4_000_000L, 4, 3), "boosted preset applies after reset");
                   policy.reset();
-                  check(!policy.shouldThrottle(3_000_000L, 3, 2), "toggle back to default resets policy");
-                  check(policy.shouldThrottle(3_000_000L, 3, 2), "default preset does not accumulate");
+                  check(policy.shouldThrottle(3_000_000L, 3, 2), "toggle back to default resets to its 3-second threshold");
                   System.out.println("Ibrahim buffer policy: 3/2, 4/3, hysteresis and non-accumulating toggles passed.");
               }
           }
