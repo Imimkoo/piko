@@ -41,7 +41,7 @@ val newXForceSensitiveSearchSettingsPatch =
             forceSearchSafetyFields(
                 SEARCH_SAFETY_SETTINGS,
                 listOf(
-                    ForcedField("a", BOOLEAN_CLASS, false, "hideSensitiveContent"),
+                    ForcedField("a", BOOLEAN_CLASS, true, "hideSensitiveContent"),
                     ForcedField("b", "Z", false, "removeBlockedAndMutedAccounts"),
                 ),
                 listOf(
@@ -52,8 +52,8 @@ val newXForceSensitiveSearchSettingsPatch =
             forceSearchSafetyFields(
                 SEARCH_SAFETY_COLUMN,
                 listOf(
-                    ForcedField("a", BOOLEAN_CLASS, false, "optInFiltering"),
-                    ForcedField("b", BOOLEAN_CLASS, false, "optInBlocking"),
+                    ForcedField("a", BOOLEAN_CLASS, true, "optInFiltering"),
+                    ForcedField("b", BOOLEAN_CLASS, true, "optInBlocking"),
                 ),
                 listOf(
                     "SearchSafetyColumn(optInFiltering=",
