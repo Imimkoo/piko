@@ -108,8 +108,9 @@ jobs:
                       sys.exit(2)
               resource_blob = z.read("resources.arsc") if "resources.arsc" in names else b""
               manifest_blob = z.read("AndroidManifest.xml")
-              arabic_brand = "إبراهيم X".encode("utf-16le")
-              if arabic_brand not in resource_blob and arabic_brand not in manifest_blob:
+              arabic_brand_utf16 = "إبراهيم X".encode("utf-16le")
+              arabic_brand_utf8 = "إبراهيم X".encode("utf-8")
+              if all(marker not in blob for marker in (arabic_brand_utf16, arabic_brand_utf8) for blob in (resource_blob, manifest_blob)):
                   print("Missing Ibrahim X Arabic app label")
                   sys.exit(3)
               assert any("ibrahim_x_icon" in name for name in names), "Missing Ibrahim X launcher icon resources"
