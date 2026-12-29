@@ -125,9 +125,11 @@ jobs:
           mkdir -p output
           java -jar morphe-desktop.jar patch \
             --patches "$MPP_PATH" \
+            --exclusive \
             --enable "Ibrahim: Buffer Control" \
             --enable "Ibrahim: Brand Identity" \
             --enable "NewX: Clone" \
+            --enable "NewX: Show sensitive media" \
             -OpackageName=com.twitter.android.ibrahim \
             "-OappName=إبراهيم X" \
             --striplibs arm64-v8a \
@@ -141,8 +143,17 @@ jobs:
       - name: Verify APK payload, identity and buffer integration
         run: |
           set -euo pipefail
+          set -euo pipefail
+          APK="output/ibrahim-x-12.54.3-arm64.apk"
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          AAPT="$(command -v aapt || find "$SDK_ROOT/build-tools" -type f -name aapt -perm -u+x 2>/dev/null | sort -V | tail -n 1)"
+          test -n "$AAPT"
+          BADGING="$("$AAPT" dump badging "$APK")"
+          printf '%s\\n' "$BADGING" | grep -F "package: name='com.twitter.android.ibrahim'"
+          printf '%s\\n' "$BADGING" | grep -F "application-label:'إبراهيم X'"
+
           python - <<'PY'
-          import zipfile, sys
+          import zipfile
           apk = "output/ibrahim-x-12.54.3-arm64.apk"
           with zipfile.ZipFile(apk) as z:
               names = z.namelist()
@@ -160,8 +171,6 @@ jobs:
               ):
                   if marker not in dex:
                       raise SystemExit("Missing DEX integration marker: " + marker.decode())
-              manifest = z.read("AndroidManifest.xml")
-              assert b"com.twitter.android.ibrahim" in manifest, "Clone package name not applied"
               assert any("ibrahim_x_icon" in name for name in names), "Ibrahim launcher icon is missing"
               assert any("lib/arm64-v8a/" in name for name in names), "ARM64 native libraries are missing"
               print("DEX files:", len(dexes))
@@ -171,7 +180,12 @@ jobs:
           grep -Fq "Applied: Ibrahim: Buffer Control" output/morphe-patch.log
           grep -Fq "Applied: Ibrahim: Brand Identity" output/morphe-patch.log
           grep -Fq "Applied: NewX: Clone" output/morphe-patch.log
-          grep -E "Applied: Ibrahim: Buffer Control|Applied: Ibrahim: Brand Identity|Applied: NewX: Clone|Successfully" output/morphe-patch.log | tail -80
+          grep -Fq "Applied: NewX: Show sensitive media" output/morphe-patch.log
+          if grep -Fq "Applied: NewX: Disable video player scrolling" output/morphe-patch.log; then
+            echo "Unexpected video-scroll disabling patch was applied"
+            exit 1
+          fi
+          grep -E "Applied: Ibrahim: Buffer Control|Applied: Ibrahim: Brand Identity|Applied: NewX: Clone|Applied: NewX: Show sensitive media|Successfully" output/morphe-patch.log | tail -80
 
       - name: Upload installable Ibrahim X APK and build evidence
         uses: actions/upload-artifact@v4
