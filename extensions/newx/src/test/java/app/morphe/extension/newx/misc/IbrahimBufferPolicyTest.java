@@ -44,4 +44,20 @@ public final class IbrahimBufferPolicyTest {
         assertTrue(policy.shouldThrottle(3_000_000L, 3, 2));
         assertFalse(policy.shouldThrottle(30_000_000L, 0, 0));
     }
+    @Test public void equalThresholdDoesNotFlipAtTheBoundary() {
+        IbrahimBufferPolicy policy = new IbrahimBufferPolicy();
+        assertTrue(policy.shouldThrottle(5_000_000L, 5, 5));
+        assertTrue(policy.shouldThrottle(5_000_000L, 5, 5));
+        assertFalse(policy.shouldThrottle(4_999_000L, 5, 5));
+    }
+
+    @Test public void lowerAndUpperLimitsAreClampedToTenSeconds() {
+        IbrahimBufferPolicy policy = new IbrahimBufferPolicy();
+        assertFalse(policy.shouldThrottle(9_999_000L, 11, 10));
+        assertTrue(policy.shouldThrottle(10_000_000L, 11, 10));
+        policy.reset();
+        assertTrue(policy.shouldThrottle(10_000_000L, 10, 12));
+        assertTrue(policy.shouldThrottle(10_000_000L, 10, 12));
+        assertFalse(policy.shouldThrottle(9_999_000L, 10, 12));
+    }
 }
