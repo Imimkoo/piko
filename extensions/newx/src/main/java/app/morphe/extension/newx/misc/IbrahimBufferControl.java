@@ -76,7 +76,7 @@ public final class IbrahimBufferControl {
             try {
                 long now = android.os.SystemClock.uptimeMillis();
                 View decor = activity.getWindow() == null ? null : activity.getWindow().getDecorView();
-                if (decor != null && now - lastTreeScan >= 900L) {
+                if (decor != null && now - lastTreeScan >= 500L) {
                     scanTree(activity, decor);
                     lastTreeScan = now;
                 }
@@ -586,7 +586,7 @@ public final class IbrahimBufferControl {
     }
 
     private static String formatSpeed(float speed) {
-        return String.format(Locale.US, "%.2f×", speed).replaceAll("0+×$", "×").replaceAll("\\.×$", "×");
+        return BigDecimal.valueOf((double) speed).stripTrailingZeros().toPlainString() + "×";
     }
 
     private static int dp(Context context, int value) {
