@@ -147,7 +147,7 @@ jobs:
           AAPT="$(command -v aapt || find "$SDK_ROOT/build-tools" -type f -name aapt -perm -u+x 2>/dev/null | sort -V | tail -n 1)"
           test -n "$AAPT"
           BADGING="$("$AAPT" dump badging "$APK")"
-          printf '%s\\n' "$BADGING" | grep -F "package: name='com.twitter.android.ibrahim'"
+          echo "$BADGING" | grep -F "package: name='com.twitter.android.ibrahim'"
 
           python - <<'PY'
           import zipfile
