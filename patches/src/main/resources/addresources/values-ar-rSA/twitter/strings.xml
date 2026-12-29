@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Settings Search -->
-    <string name="piko_settings_search_hint">البحث في إعدادات Piko</string>
+    <string name="piko_settings_search_hint">البحث في إعدادات إبراهيم X</string>
     <string name="piko_settings_search_clear">مسح الإدخال</string>
     <string name="piko_settings_search_no_results">لا توجد نتائج لـ \"%s\"</string>
     <!-- Premium Settings -->
@@ -33,7 +33,7 @@
     <string name="piko_pref_external_downloader_package_not_found">لم يتم العثور على حزمة أداة التنزيل الخارجي</string>
     <!-- Native -->
     <string name="piko_title_native">الميزات المحلية</string>
-    <string name="piko_pref_native_page_desc">تتوفر ميزات Piko المحلية هذه في قائمة المنشور.</string>
+    <string name="piko_pref_native_page_desc">تتوفر ميزات إبراهيم X المحلية هذه في قائمة المنشور.</string>
     <string name="piko_title_native_downloader">أداة التنزيل المحلية</string>
     <string name="piko_title_native_downloader_toggle">تمكين التنزيل المحلي</string>
     <string name="piko_pref_native_downloader_autodownload_highest_video_res">تنزيل أعلى دقة للفيديو تلقائيًا</string>
@@ -246,14 +246,14 @@
     <!-- Logging Settings -->
     <string name="piko_title_logging">Logging</string>
     <string name="piko_pref_server_response_logging">سجل استجابة الخادم</string>
-    <string name="piko_pref_server_response_logging_desc">تسجيل استجابات json المستلمة من الخادم في \'Download/Piko\'</string>
+    <string name="piko_pref_server_response_logging_desc">تسجيل استجابات json المستلمة من الخادم في \'Download/إبراهيم X\'</string>
     <string name="piko_pref_server_response_logging_file_overwrite">الكتابة فوق ملف سجل الاستجابة</string>
     <string name="piko_pref_server_response_logging_file_overwrite_desc">مسح بيانات سجل الاستجابة الموجودة عند بدء التشغيل</string>
     <!-- Backup and Restore -->
     <string name="piko_title_backup">النسخ الاحتياطي والإستعادة</string>
-    <string name="piko_pref_import_settings">استيراد إعدادات Piko</string>
-    <string name="piko_pref_export_settings">تصدير إعدادات Piko</string>
-    <string name="piko_pref_reset_settings">إعادة تعيين إعدادات Piko</string>
+    <string name="piko_pref_import_settings">استيراد إعدادات إبراهيم X</string>
+    <string name="piko_pref_export_settings">تصدير إعدادات إبراهيم X</string>
+    <string name="piko_pref_reset_settings">إعادة تعيين إعدادات إبراهيم X</string>
     <string name="piko_pref_export_success">تم التصدير بنجاح</string>
     <string name="piko_pref_import_success">تم الاستيراد بنجاح</string>
     <string name="piko_pref_export_failed">خطأ: فشل تصدير %s</string>
@@ -268,7 +268,7 @@
     <string name="piko_pref_patch_info">معلومات التعديل</string>
     <string name="piko_pref_version_info">معلومات الإصدار</string>
     <string name="piko_changelogs_title">سجل التغييرات</string>
-    <string name="piko_debug">Piko debug</string>
+    <string name="piko_debug">إبراهيم X debug</string>
     <string name="piko_pref_patches">التعديلات</string>
     <string name="piko_pref_included">مضمّن</string>
     <string name="piko_pref_excluded">مستبعد</string>
@@ -291,7 +291,7 @@
     <string name="piko_array_light_mode">الوضع الفاتح</string>
     <!-- App icon strings -->
     <string name="piko_app_icon_thanks">شكرًا لـ @NeoFreeBird لأيقونات التطبيق من iOS</string>
-    <string name="piko_app_icon_piko_exclusive">(حصري لـ Piko)</string>
+    <string name="piko_app_icon_piko_exclusive">(حصري لـ إبراهيم X)</string>
     <!-- Category -->
     <string name="piko_app_icon_category_legacy">كلاسيكي</string>
     <string name="piko_app_icon_category_seasonal_event">الأحداث الموسمية</string>
