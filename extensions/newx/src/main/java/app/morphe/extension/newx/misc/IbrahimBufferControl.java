@@ -243,7 +243,7 @@ public final class IbrahimBufferControl {
         button.setPadding(dp(context, 7), 0, dp(context, 7), 0);
         button.setTextColor(Color.WHITE);
         button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-        button.setTypeface(Typeface.DEFAULT, Typeface.MEDIUM);
+        button.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
 
         if (reference instanceof TextView) {
             TextView textReference = (TextView) reference;
