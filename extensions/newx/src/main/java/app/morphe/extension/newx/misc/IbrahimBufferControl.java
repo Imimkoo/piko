@@ -113,7 +113,7 @@ public final class IbrahimBufferControl {
             return;
         }
 
-        View speedButton = findSpeedControl(playerView);
+        View speedButton = findSpeedControlNearPlayerView(playerView);
         if (speedButton == null || !(speedButton.getParent() instanceof ViewGroup)) {
             if (attempt < 30) {
                 playerView.postDelayed(() -> scheduleControlRowInstall(playerView, context, attempt + 1), 400L);
@@ -181,6 +181,21 @@ public final class IbrahimBufferControl {
                 playerView.postDelayed(() -> scheduleControlRowInstall(playerView, context, attempt + 1), 400L);
             }
         }
+    }
+
+    /**
+     * X may host its playback-speed action in a sibling control overlay rather than
+     * inside Media3 PlayerView. Search the PlayerView first, then its nearest ancestors.
+     */
+    private static View findSpeedControlNearPlayerView(ViewGroup playerView) {
+        ViewGroup cursor = playerView;
+        for (int level = 0; level < 5 && cursor != null; level++) {
+            View found = findSpeedControl(cursor);
+            if (found != null) return found;
+            android.view.ViewParent parent = cursor.getParent();
+            cursor = parent instanceof ViewGroup ? (ViewGroup) parent : null;
+        }
+        return null;
     }
 
     /** Find X's playback-speed button by its resource name, accessibility label, or 1x text. */
