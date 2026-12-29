@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="piko_newx_settings_title">Piko Settings</string>
+    <string name="piko_newx_settings_title">Ibrahim X Settings</string>
     <string name="piko_newx_settings_ok">OK</string>
     <string name="piko_newx_settings_cancel">Cancel</string>
-    <string name="piko_newx_patch_version" translatable="false">Piko %s</string>
-    <string name="piko_newx_settings_open_failed">Could not open Piko NewX settings</string>
+    <string name="piko_newx_patch_version" translatable="false">Ibrahim X %s</string>
+    <string name="piko_newx_settings_open_failed">Could not open Ibrahim X settings</string>
     <string name="piko_newx_category_timeline_title">Timeline</string>
     <string name="piko_newx_category_content_title">Content</string>
     <string name="piko_newx_category_appearance_title">Appearance</string>
@@ -13,7 +13,7 @@
     <string name="piko_newx_category_navigation_title">Navigation</string>
     <string name="piko_newx_category_advanced_title">Advanced</string>
     <string name="piko_newx_backup_restore_title">Backup and restore</string>
-    <string name="piko_newx_backup_restore_summary">Save or restore your Piko NewX settings</string>
+    <string name="piko_newx_backup_restore_summary">Save or restore your Ibrahim X settings</string>
 
     <string name="piko_newx_disable_timeline_refresh_title">Disable automatic timeline refresh</string>
     <string name="piko_newx_disable_timeline_refresh_summary">Prevents timeline jumps when NewX starts or returns to the foreground</string>
@@ -91,12 +91,12 @@
     <string name="piko_newx_server_logging_title">Capture server errors</string>
     <string name="piko_newx_server_logging_summary">Keeps parsed NewX server errors in memory until they are exported</string>
     <string name="piko_newx_save_server_logs_title">Save server logs</string>
-    <string name="piko_newx_save_server_logs_summary">Exports captured server errors to Download/piko-server-logs.txt</string>
+    <string name="piko_newx_save_server_logs_summary">Exports captured server errors to Download/ibrahim-x-server-logs.txt</string>
     <string name="piko_newx_crash_app_title">Crash app</string>
     <string name="piko_newx_crash_app_summary">Immediately crashes the app to test crash logging</string>
     <string name="piko_newx_crash_post_option_title">Crash post menu item</string>
     <string name="piko_newx_crash_post_option_summary">Adds a crash option to timeline post menus</string>
-    <string name="piko_newx_server_logs_saved">Server logs saved to Download/piko-server-logs.txt</string>
+    <string name="piko_newx_server_logs_saved">Server logs saved to Download/ibrahim-x-server-logs.txt</string>
     <string name="piko_newx_server_logs_save_failed">Could not save NewX server logs</string>
     <string name="piko_newx_reply_sort_relevance">Relevant replies</string>
     <string name="piko_newx_reply_sort_recency">Recent replies</string>
@@ -295,8 +295,8 @@
 
     <string name="piko_newx_drawer_title">Drawer items to hide</string>
     <string name="piko_newx_drawer_summary">Choose which items are hidden from the NewX navigation drawer</string>
-    <string name="piko_newx_show_piko_settings_in_drawer_title">Show Piko Settings in the drawer footer</string>
-    <string name="piko_newx_show_piko_settings_in_drawer_summary">Adds a shortcut to Piko Settings to the NewX drawer footer</string>
+    <string name="piko_newx_show_piko_settings_in_drawer_title">Show Ibrahim X Settings in the drawer footer</string>
+    <string name="piko_newx_show_piko_settings_in_drawer_summary">Adds a shortcut to Ibrahim X Settings to the NewX drawer footer</string>
     <string name="piko_newx_show_messages_in_drawer_title">Show Messages in the drawer</string>
     <string name="piko_newx_show_messages_in_drawer_summary">Adds a Messages shortcut below Profile in the NewX drawer</string>
     <string name="piko_newx_show_grok_in_drawer_title">Show Grok in the drawer</string>
@@ -456,9 +456,9 @@
     <string name="piko_newx_feature_switch_type_list">List</string>
 
     <string name="piko_newx_backup_title">Back up settings</string>
-    <string name="piko_newx_backup_summary">Save your Piko NewX settings to a JSON file</string>
+    <string name="piko_newx_backup_summary">Save your Ibrahim X settings to a JSON file</string>
     <string name="piko_newx_restore_title">Restore settings</string>
-    <string name="piko_newx_restore_summary">Restore your Piko NewX settings from a JSON file</string>
+    <string name="piko_newx_restore_summary">Restore your Ibrahim X settings from a JSON file</string>
     <string name="piko_newx_backup_success">NewX settings backed up</string>
     <string name="piko_newx_backup_failed">Could not back up NewX settings</string>
     <string name="piko_newx_restore_failed">Could not restore NewX settings</string>
