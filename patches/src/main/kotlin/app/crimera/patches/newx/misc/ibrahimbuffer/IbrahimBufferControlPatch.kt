@@ -212,23 +212,27 @@ val ibrahimBufferControlPatch =
             }
             val backgroundAudioCallback = backgroundAudioCallbacks.single()
             val callbackPlayerRegister = backgroundAudioCallback.p0Register + 1
-            val keepAudioRegister =
-                backgroundAudioCallback
-                    .reserveFreeRegisters(
-                        index = 0,
-                        count = 1,
-                        maxRegister = 15,
-                        excludedRegisters = listOf(callbackPlayerRegister),
-                    ).first()
+            val nullCheckIndex =
+                backgroundAudioCallback.instructions.indexOfFirst { instruction ->
+                    val reference = instruction.getReference<MethodReference>()
+                    reference?.name == "getClass" &&
+                        reference.parameterTypes.isEmpty() &&
+                        reference.returnType == "Ljava/lang/Class;"
+                }
+            if (nullCheckIndex < 0) {
+                throw PatchException(
+                    "Ibrahim background audio: could not locate the player null-check in " +
+                        backgroundAudioCallback,
+                )
+            }
             backgroundAudioCallback.insertHook(
-                index = 0,
-                excludedRegisters =
-                    (backgroundAudioCallback.p0Register until
-                        (backgroundAudioCallback.p0Register +
-                            backgroundAudioCallback.numberOfParameterRegisters)).toList() +
-                        keepAudioRegister,
-                relocateBranchTargets = false,
+                index = nullCheckIndex + 1,
+                excludedRegisters = listOf(backgroundAudioCallback.p0Register),
+                relocateBranchTargets = true,
             ) {
+                // The native callback has already performed getClass() on p1; this argument
+                // is dead after the null-check, so the bytecode hook may safely reuse it.
+                val keepAudioRegister = scratchRegister(RegisterLimit.BYTE)
                 move(keepAudioRegister, callbackPlayerRegister, OBJECT_DESCRIPTOR)
                 invokeStatic(methodReference(BACKGROUND_AUDIO_HOOK), keepAudioRegister)
                 moveResult(keepAudioRegister, "Z")
