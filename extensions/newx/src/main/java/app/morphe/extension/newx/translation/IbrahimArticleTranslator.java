@@ -49,7 +49,7 @@ public final class IbrahimArticleTranslator {
             "  const latin=/[A-Za-z]/g;",
             "  const ignored='nav,header,footer,button,a,[role=button],[role=navigation],input,textarea,script,style,[contenteditable=true],.ibrahim-article-translation';",
             "  function apply(id,value){",
-            "    const holder=document.querySelector('[data-ibrahim-translation-id=\\\"'+String(id).replace(/[^a-zA-Z0-9_-]/g,'')+'\\\"]');",
+            "    const holder=document.querySelector('[data-ibrahim-translation-id=\"'+String(id).replace(/[^a-zA-Z0-9_-]/g,'')+'\"]');",
             "    if(!holder||!value) return;",
             "    holder.textContent=value;",
             "    holder.dataset.translationReady='1';",
