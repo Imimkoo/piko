@@ -26,32 +26,32 @@ public final class TranslatorConfig {
     // Kept out of settings export so API keys never end up in a backup file.
     private static final String CUSTOM_PROVIDER_KEYS_KEY = "newx.translation.custom_provider_keys";
     private static final String[][] TARGET_LANGUAGES = {
-            {"", "Device language"},
-            {"en", "English"},
-            {"es", "Spanish"},
-            {"pt-BR", "Portuguese (Brazil)"},
-            {"fr", "French"},
-            {"de", "German"},
-            {"it", "Italian"},
-            {"ja", "Japanese"},
-            {"ko", "Korean"},
-            {"zh-CN", "Chinese (Simplified)"},
-            {"zh-TW", "Chinese (Traditional)"},
-            {"ru", "Russian"},
-            {"ar", "Arabic"},
-            {"hi", "Hindi"},
-            {"id", "Indonesian"},
-            {"tr", "Turkish"},
-            {"vi", "Vietnamese"},
-            {"th", "Thai"},
-            {"tl", "Filipino"},
-            {"pl", "Polish"},
-            {"nl", "Dutch"},
-            {"uk", "Ukrainian"},
+            {"", "لغة الجهاز"},
+            {"en", "الإنجليزية"},
+            {"es", "الإسبانية"},
+            {"pt-BR", "البرتغالية (البرازيل)"},
+            {"fr", "الفرنسية"},
+            {"de", "الألمانية"},
+            {"it", "الإيطالية"},
+            {"ja", "اليابانية"},
+            {"ko", "الكورية"},
+            {"zh-CN", "الصينية المبسطة"},
+            {"zh-TW", "الصينية التقليدية"},
+            {"ru", "الروسية"},
+            {"ar", "العربية"},
+            {"hi", "الهندية"},
+            {"id", "الإندونيسية"},
+            {"tr", "التركية"},
+            {"vi", "الفيتنامية"},
+            {"th", "التايلاندية"},
+            {"tl", "الفلبينية"},
+            {"pl", "البولندية"},
+            {"nl", "الهولندية"},
+            {"uk", "الأوكرانية"},
     };
 
     public enum CustomType {
-        OPENAI("OpenAI-compatible"), DEEPL("DeepL"), LIBRETRANSLATE("LibreTranslate");
+        OPENAI("متوافق مع OpenAI"), DEEPL("DeepL"), LIBRETRANSLATE("LibreTranslate");
 
         public final String label;
 
