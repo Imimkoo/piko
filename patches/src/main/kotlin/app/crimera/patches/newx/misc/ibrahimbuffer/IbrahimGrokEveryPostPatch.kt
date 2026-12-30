@@ -8,12 +8,9 @@ package app.crimera.patches.newx.misc.ibrahimbuffer
 
 import app.crimera.bytecode.insertHook
 import app.crimera.patches.common.requireExactlyOne
-import app.crimera.patches.common.scopedMatchAllOrNull
 import app.crimera.patches.newx.models.fieldForOutlinedToStringField
 import app.crimera.patches.newx.models.fieldForOutlinedToStringLabel
-import app.morphe.patcher.Fingerprint
-import app.morphe.patcher.StringComparisonType
-import app.morphe.patcher.string
+import app.morphe.patcher.patch.classDefBy
 import app.crimera.patches.newx.misc.extension.newXExtensionPatch
 import app.crimera.patches.newx.utils.Constants.COMPATIBILITY_NEW_X
 import app.crimera.patches.newx.utils.unsupportedOnMount
@@ -30,28 +27,16 @@ import com.android.tools.smali.dexlib2.iface.reference.FieldReference
 
 private const val BOOLEAN_DESCRIPTOR = "Z"
 private const val STRING_DESCRIPTOR = "Ljava/lang/String;"
+private const val GROK_POST_MODEL_DESCRIPTOR = "Lcom/p104x/urt/items/post/C109105z6;"
+private const val GROK_NOTIFICATION_MODEL_DESCRIPTOR =
+    "Lcom/p104x/urt/items/notification/C108461a0;"
 
-private val grokPostModelFingerprint =
-    Fingerprint(
-        definingClass = "Lcom/p104x/urt/items/post/",
-        name = "toString",
-        returnType = STRING_DESCRIPTOR,
-        parameters = emptyList(),
-        filters = listOf(
-            string("AvailablePost(entryId=", comparison = StringComparisonType.STARTS_WITH),
-        ),
-    )
-
-private val grokNotificationPostFingerprint =
-    Fingerprint(
-        definingClass = "Lcom/p104x/urt/items/notification/",
-        name = "toString",
-        returnType = STRING_DESCRIPTOR,
-        parameters = emptyList(),
-        filters = listOf(
-            string("PostMessage(icon=", comparison = StringComparisonType.STARTS_WITH),
-        ),
-    )
+private fun originalToStringMethod(descriptor: String, label: String) =
+    classDefBy(descriptor).methods.singleOrNull { method ->
+        method.name == "toString" &&
+            method.parameterTypes.isEmpty() &&
+            method.returnType == STRING_DESCRIPTOR
+    } ?: throw PatchException("Ibrahim Grok: missing unique $label toString method")
 
 @Suppress("unused")
 val ibrahimGrokEveryPostPatch =
@@ -132,38 +117,23 @@ val ibrahimGrokEveryPostPatch =
                 }
             }
 
-            val postModelMatches = grokPostModelFingerprint.scopedMatchAllOrNull().orEmpty()
-            if (postModelMatches.size != 1) {
-                throw PatchException(
-                    "Ibrahim X 12.54.3 Grok post model: expected one match, found ${postModelMatches.size}",
-                )
-            }
-            val postModelMatch = postModelMatches.single()
-            val postModelDescriptor = postModelMatch.originalClassDef.type
+            val postModelDescriptor = GROK_POST_MODEL_DESCRIPTOR
+            val postToString = originalToStringMethod(postModelDescriptor, "timeline post")
             val showAskGrokField =
-                postModelMatch.originalMethod.fieldForOutlinedToStringField("showAskGrokButton")
+                postToString.fieldForOutlinedToStringField("showAskGrokButton")
             val showAskGrokInActionBarField =
-                postModelMatch.originalMethod.fieldForOutlinedToStringField("showsAskGrokInActionBar")
+                postToString.fieldForOutlinedToStringField("showsAskGrokInActionBar")
             forceBooleanFields(
                 postModelDescriptor,
                 listOf(showAskGrokField, showAskGrokInActionBarField),
                 "timeline post",
             )
 
-            val notificationModelMatches =
-                grokNotificationPostFingerprint.scopedMatchAllOrNull().orEmpty()
-            if (notificationModelMatches.size != 1) {
-                throw PatchException(
-                    "Ibrahim X 12.54.3 Grok notification-post model: expected one match, found " +
-                        notificationModelMatches.size,
-                )
-            }
-            val notificationModelMatch = notificationModelMatches.single()
-            val notificationModelDescriptor = notificationModelMatch.originalClassDef.type
+            val notificationModelDescriptor = GROK_NOTIFICATION_MODEL_DESCRIPTOR
+            val notificationToString =
+                originalToStringMethod(notificationModelDescriptor, "notification post")
             val notificationGrokField =
-                notificationModelMatch.originalMethod.fieldForOutlinedToStringLabel(
-                    ", showsAskGrokInActionBar=",
-                )
+                notificationToString.fieldForOutlinedToStringLabel(", showsAskGrokInActionBar=")
             forceBooleanFields(
                 notificationModelDescriptor,
                 listOf(notificationGrokField),
