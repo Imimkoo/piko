@@ -375,7 +375,7 @@ public final class PostTranslator {
     }
 
     private static boolean menuEnabled() {
-        return SettingsRegistry.getBooleanOrDefault(MENU_SETTING, true);
+        return false;
     }
 
     private static boolean forceButtonEnabled() {
@@ -383,7 +383,7 @@ public final class PostTranslator {
     }
 
     private static boolean inlineEnabled() {
-        return SettingsRegistry.getBooleanOrDefault(INLINE_SETTING, false);
+        return false;
     }
 
     private static String subtitleFor(String providerName, String sourceLanguage, String targetLanguage) {
