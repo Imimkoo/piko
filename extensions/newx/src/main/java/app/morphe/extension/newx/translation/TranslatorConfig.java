@@ -79,7 +79,7 @@ public final class TranslatorConfig {
     }
 
     private final StringSetting providerSetting = new StringSetting(PROVIDER_KEY, GOOGLE_ID);
-    private final StringSetting targetLanguage = new StringSetting(TARGET_LANGUAGE_KEY, "");
+    private final StringSetting targetLanguage = new StringSetting(TARGET_LANGUAGE_KEY, "ar");
     private final StringSetting customProvidersSetting = new StringSetting(CUSTOM_PROVIDERS_KEY, "");
     private final StringSetting customProviderKeysSetting =
             new StringSetting(CUSTOM_PROVIDER_KEYS_KEY, "", false, false);
@@ -223,7 +223,7 @@ public final class TranslatorConfig {
 
     public String resolvedTargetLanguage() {
         String setting = targetLanguage.get();
-        return setting.isEmpty() ? Locale.getDefault().toLanguageTag() : setting;
+        return setting.isEmpty() ? "ar" : setting;
     }
 
     public static List<String[]> targetLanguageChoices() {
