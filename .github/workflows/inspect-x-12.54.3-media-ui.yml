@@ -150,7 +150,24 @@ jobs:
               "com/p104x/article/composer/editor/C55698b6.java",
               "com/p104x/android/postdetail/C53170p0.java",
               "com/p104x/models/articles/C82336a.java",
+              "com/p104x/models/articles/C82344i.java",
+              "com/p104x/navigation/C84432b0.java",
+              "com/p104x/navigation/InterfaceC84423ar.java",
+              "com/p104x/article/C56277x0.java",
+              "com/p104x/article/content/C56036d0.java",
               "com/p104x/postdetail/C99134t.java",
+              "com/p104x/urt/items/post/translate/grok/C109028a.java",
+              "com/p104x/urt/items/post/translate/grok/C109029b.java",
+              "com/p104x/urt/items/post/translate/grok/C109030c.java",
+              "com/p104x/urt/items/post/translate/grok/C109031d.java",
+              "com/p104x/urt/items/post/translate/grok/C109044q.java",
+              "com/p104x/urt/items/post/translate/grok/C109045r.java",
+              "com/p104x/urt/items/post/translate/grok/C109046s.java",
+              "com/p104x/urt/items/post/translate/grok/C109051x.java",
+              "com/p104x/mediarail/C81499g.java",
+              "com/p104x/media/playback/carousel/C80429g.java",
+              "com/p104x/models/lists/C83289a.java",
+              "com/p104x/android/postdetail/C53170p0.java",
               "com/p104x/media/playback/background/C80404l.java",
               "com/p104x/media/playback/background/C80393a.java",
               "com/p104x/media/playback/background/C80399g.java",
@@ -169,6 +186,39 @@ jobs:
                   dest = target_root / relative
                   dest.parent.mkdir(parents=True, exist_ok=True)
                   shutil.copy2(source, dest)
+          # Copy the Grok conversation API and list/video-rail source paths needed
+          # to determine whether Article content can be sent through native Grok translation
+          # and whether fullscreen media retains the originating List timeline.
+          roots = [
+              "ai/p002x/grok/conversation",
+              "ai/p002x/grok",
+              "com/p104x/navigation",
+              "com/p104x/mediarail",
+              "com/p104x/media/playback/carousel",
+              "com/p104x/models/lists",
+          ]
+          root_pattern = re.compile(
+              r"@POST|@GET|@PUT|@HTTP|GrokTranslateRequest|grok/conversation|"
+              r"conversation.*(Request|Input|Message)|"
+              r"(Request|Input|Message).*conversation|"
+              r"article_id|tweet_results|timeline.*list|list.*timeline|"
+              r"next_cursor|previous_cursor|MediaRail|PlaybackCarousel",
+              re.I,
+          )
+          copied = 0
+          for relative_root in roots:
+              for path in (source_root / relative_root).rglob("*.java"):
+                  try:
+                      content = path.read_text(errors="ignore")
+                  except Exception:
+                      continue
+                  if not root_pattern.search(content) and relative_root != "ai/p002x/grok/conversation":
+                      continue
+                  dest = out / "api-and-list-sources" / path.relative_to(source_root)
+                  dest.parent.mkdir(parents=True, exist_ok=True)
+                  shutil.copy2(path, dest)
+                  copied += 1
+          print("Copied Grok API and List/video-rail source files:", copied)
           resources = root / "resources"
           resource_report = []
           if resources.exists():
