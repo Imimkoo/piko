@@ -327,8 +327,8 @@ public final class IbrahimBufferControl {
                     attachCodecListener(player);
                     attachSpeedListener(player);
                 }
-                View bufferAnchor = findBufferAnchor(activity, playerView);
-                if (bufferAnchor != null) attachAtNativeSpeedControl(activity, bufferAnchor);
+                // Buffer settings are opened from the video post menu, not from a fragile
+                // button injected into X's native playback-control row.
                 attachInlineSeekBar(activity, playerView);
             }
             View decor = activity.getWindow() == null ? null : activity.getWindow().getDecorView();
@@ -388,20 +388,9 @@ public final class IbrahimBufferControl {
                 attachCodecListener(player);
                 attachSpeedListener(player);
             }
-            // Prefer the native speed control. If X hides or renames it, fall back to
-            // the audio control in the same bottom transport row.
-            View bufferAnchor = findBufferAnchor(activity, view);
-            if (bufferAnchor != null) attachAtNativeSpeedControl(activity, bufferAnchor);
+            // Keep the timeline seek bar, but do not inject a second control into
+            // X's speed/audio row. Ibrahim Buffer is available from the video's menu.
             attachInlineSeekBar(activity, view);
-        }
-        // X sometimes places its immersive speed row outside PlayerView.
-        if (isSpeedControl(activity, view)) {
-            View owner = findOwningPlayerView(view);
-            if (owner == null) {
-                WeakReference<View> active = activePlayerView;
-                owner = active == null ? null : active.get();
-            }
-            if (owner != null) attachAtNativeSpeedControl(activity, view);
         }
         if (view instanceof ViewGroup) {
             ViewGroup group = (ViewGroup) view;
@@ -931,6 +920,21 @@ public final class IbrahimBufferControl {
         } catch (Throwable ignored) {
             return 1.0f;
         }
+    }
+
+    /** True only while an X video player is currently attached and visible. */
+    public static boolean hasActivePlayer() {
+        WeakReference<View> reference = activePlayerView;
+        View playerView = reference == null ? null : reference.get();
+        if (playerView == null || !playerView.isShown()) return false;
+        return invoke(playerView, "getPlayer") != null;
+    }
+
+    /** Opens Ibrahim's persisted buffer profiles from the Piko settings page or a video menu. */
+    public static void showBufferSettings(Activity activity) {
+        WeakReference<View> reference = activePlayerView;
+        View playerView = reference == null ? null : reference.get();
+        showControls(activity, playerView);
     }
 
     private static void showControls(Activity activity, View playerView) {
