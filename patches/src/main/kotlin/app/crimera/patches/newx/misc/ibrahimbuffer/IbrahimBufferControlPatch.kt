@@ -212,15 +212,23 @@ val ibrahimBufferControlPatch =
             }
             val backgroundAudioCallback = backgroundAudioCallbacks.single()
             val callbackPlayerRegister = backgroundAudioCallback.p0Register + 1
+            val keepAudioRegister =
+                backgroundAudioCallback
+                    .reserveFreeRegisters(
+                        index = 0,
+                        count = 1,
+                        maxRegister = 15,
+                        excludedRegisters = listOf(callbackPlayerRegister),
+                    ).first()
             backgroundAudioCallback.insertHook(
                 index = 0,
                 excludedRegisters =
                     (backgroundAudioCallback.p0Register until
                         (backgroundAudioCallback.p0Register +
-                            backgroundAudioCallback.numberOfParameterRegisters)).toList(),
+                            backgroundAudioCallback.numberOfParameterRegisters)).toList() +
+                        keepAudioRegister,
                 relocateBranchTargets = false,
             ) {
-                val keepAudioRegister = scratchRegister(RegisterLimit.BYTE)
                 move(keepAudioRegister, callbackPlayerRegister, OBJECT_DESCRIPTOR)
                 invokeStatic(methodReference(BACKGROUND_AUDIO_HOOK), keepAudioRegister)
                 moveResult(keepAudioRegister, "Z")
