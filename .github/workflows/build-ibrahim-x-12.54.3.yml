@@ -99,7 +99,8 @@ jobs:
           import html, re
           from pathlib import Path
           source = Path("x-apkmirror-download-page.html").read_text(errors="ignore")
-          candidates = re.findall(r'href=["\\']([^"\\']*download/\\?key=[^"\\']+)["\\']', source, re.I)
+          pattern = r"""href=["']([^"']*download/\\?key=[^"']+)["']"""
+          candidates = re.findall(pattern, source, re.I)
           if not candidates:
               raise SystemExit("APKMirror page did not expose a fresh download key")
           value = html.unescape(candidates[0])
