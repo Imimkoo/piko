@@ -45,7 +45,7 @@ public final class PostTranslator {
     public static final String FORCE_BUTTON_SETTING = "newx.translation.force_button";
     public static final String INLINE_SETTING = "newx.translation.inline";
     private static final String OPTION_NAME = NewXPostOptionActions.TRANSLATE_ACTION;
-    private static final String OPTION_LABEL = "Translate";
+    private static final String OPTION_LABEL = "ترجمة";
     private static final String URT_POST_CLASS = "com.x.models.timelines.items.UrtTimelinePost";
     private static final int MAX_POLL_CHOICES = 4;
     private static final Handler MAIN_HANDLER = new Handler(Looper.getMainLooper());
@@ -90,19 +90,19 @@ public final class PostTranslator {
             Context context = presenterData.getContext();
             Object post = presenterData.getValue();
             if (context == null || post == null) {
-                Utils.showToastShort("Could not find the selected post");
+                Utils.showToastShort("تعذر العثور على المنشور المحدد");
                 return true;
             }
 
             Activity activity = NewXUtils.findUsableActivity(context);
             if (activity == null) {
-                Utils.showToastShort("Could not find the active screen");
+                Utils.showToastShort("تعذر العثور على الشاشة الحالية");
                 return true;
             }
 
             String text = visibleText(readCanonicalPostOrNull(post), readPostTextOrNull(post));
             if (text == null || text.trim().isEmpty()) {
-                Utils.showToastShort("This post has no text to translate");
+                Utils.showToastShort("هذا المنشور لا يحتوي على نص قابل للترجمة");
                 return true;
             }
             String postId = NewXUtils.identifierToString(readPostIdOrNull(post));
@@ -111,7 +111,7 @@ public final class PostTranslator {
             return true;
         } catch (IllegalAccessException | RuntimeException exception) {
             NewXLogger.printException(() -> "Failed to open NewX translation", exception);
-            Utils.showToastShort("Could not translate this post");
+            Utils.showToastShort("تعذرت ترجمة هذا المنشور");
             return true;
         }
     }
@@ -383,13 +383,13 @@ public final class PostTranslator {
     }
 
     private static String subtitleFor(String providerName, String sourceLanguage, String targetLanguage) {
-        if (sourceLanguage == null) return "Translated by " + providerName;
+        if (sourceLanguage == null) return "تمت الترجمة بواسطة " + providerName;
         String source = Locale.forLanguageTag(sourceLanguage).getLanguage();
         String target = Locale.forLanguageTag(targetLanguage).getLanguage();
         if (source.equals(target)) {
-            return "Already in " + displayLanguage(targetLanguage) + " · " + providerName;
+            return "النص بالفعل باللغة " + displayLanguage(targetLanguage) + " · " + providerName;
         }
-        return displayLanguage(sourceLanguage) + " → " + displayLanguage(targetLanguage) + " · " + providerName;
+        return displayLanguage(sourceLanguage) + " ← " + displayLanguage(targetLanguage) + " · " + providerName;
     }
 
     private static String displayLanguage(String languageTag) {
@@ -405,7 +405,7 @@ public final class PostTranslator {
         String target = resolveTargetLanguage();
 
         TrayView sheet = new TrayView(activity);
-        sheet.setTitle("Translation");
+        sheet.setTitle("الترجمة");
         sheet.setSubtitle("Translating…");
 
         // The original text stays visible until the provider answers.
@@ -424,7 +424,7 @@ public final class PostTranslator {
 
         // Only read and written on the UI thread.
         String[] translatedText = new String[1];
-        ButtonView copy = SettingsUi.sheetButton(activity, "Copy translation");
+        ButtonView copy = SettingsUi.sheetButton(activity, "نسخ الترجمة");
         copy.setEnabled(false);
         copy.setOnClickListener(ignored -> {
             String value = translatedText[0];
@@ -432,8 +432,8 @@ public final class PostTranslator {
             ClipboardManager clipboard =
                     (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
             if (clipboard == null) return;
-            clipboard.setPrimaryClip(ClipData.newPlainText("Translation", value));
-            Utils.showToastShort("Copied translation");
+            clipboard.setPrimaryClip(ClipData.newPlainText("الترجمة", value));
+            Utils.showToastShort("تم نسخ الترجمة");
         });
         sheet.addButton(copy);
         sheet.show();
@@ -464,7 +464,7 @@ public final class PostTranslator {
         NewXLogger.printException(() -> "NewX translation request failed", exception);
         NewXUtils.runOnUiThread(() -> {
             if (sheet.isShowing()) {
-                sheet.setSubtitle("Could not translate this post. Check your connection and try again.");
+                sheet.setSubtitle("تعذرت ترجمة المنشور. تحقق من الاتصال بالإنترنت وحاول مرة أخرى.");
             }
         });
     }
