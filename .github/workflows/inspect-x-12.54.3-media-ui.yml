@@ -114,6 +114,23 @@ jobs:
               "androidx/media3/p027ui/PlayerView.java",
               "androidx/media3/p027ui/ViewOnClickListenerC23807k.java",
               "com/p104x/cards/api/C61678k.java",
+              "com/p104x/article/C56238n1.java",
+              "com/p104x/article/C55652b0.java",
+              "com/p104x/article/C56241o0.java",
+              "com/p104x/article/C56247p2.java",
+              "com/p104x/article/C56275w2.java",
+              "com/p104x/article/C56215h2.java",
+              "com/p104x/article/composer/C55947g1.java",
+              "com/p104x/article/composer/C55948g2.java",
+              "com/p104x/article/content/C56179x3.java",
+              "com/p104x/article/content/AbstractC56160u5.java",
+              "com/p104x/article/composer/editor/C55784k2.java",
+              "com/p104x/article/composer/editor/C55740f8.java",
+              "com/p104x/article/composer/editor/AbstractC55768i6.java",
+              "com/p104x/article/composer/editor/C55698b6.java",
+              "com/p104x/android/postdetail/C53170p0.java",
+              "com/p104x/models/articles/C82336a.java",
+              "com/p104x/postdetail/C99134t.java",
           ]
           target_root = out / "targeted-sources"
           for relative in targets:
