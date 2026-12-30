@@ -379,7 +379,8 @@ public final class PostTranslator {
     }
 
     private static boolean forceButtonEnabled() {
-        return SettingsRegistry.getBooleanOrDefault(FORCE_BUTTON_SETTING, false);
+        // Keep X's native Translate/Grok affordance visible on every eligible post.
+        return true;
     }
 
     private static boolean inlineEnabled() {
