@@ -24,6 +24,7 @@ import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.webkit.WebView;
 import android.widget.EditText;
 import android.widget.CheckBox;
 import android.widget.SeekBar;
@@ -360,6 +361,9 @@ public final class IbrahimBufferControl {
 
     private static void scanTree(Activity activity, View view) {
         if (view == null) return;
+        if (view instanceof WebView) {
+            app.morphe.extension.newx.translation.IbrahimArticleTranslator.attach((WebView) view);
+        }
         if (isPlayerView(view)) {
             activePlayerView = new WeakReference<>(view);
             Object player = invoke(view, "getPlayer");
