@@ -1,0 +1,55 @@
+name: Inspect APKPure Arabic language split
+
+on:
+  push:
+    branches:
+      - inspect/apkpure-ar-split
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: inspect/apkpure-ar-split
+          persist-credentials: false
+      - name: Download ARM32 XAPK for matching X build
+        run: |
+          set -euo pipefail
+          mkdir -p output
+          curl -fL --retry 4 --retry-all-errors --max-time 120 \
+            "https://d.apkpure.net/b/XAPK/com.twitter.android?nc=armeabi-v7a&sv=32&versionCode=312543001" \
+            -o output/x-official-12.54.3-arm32.xapk
+          unzip -tq output/x-official-12.54.3-arm32.xapk
+          mkdir output/extracted
+          unzip -q output/x-official-12.54.3-arm32.xapk -d output/extracted
+          find output/extracted -maxdepth 2 -type f -name '*.apk' -printf '%f %s bytes\n' | sort | tee output/splits.txt
+          AR="$(find output/extracted -maxdepth 2 -type f -name 'config.ar.apk' -print -quit)"
+          if [[ -n "$AR" ]]; then
+            echo "ARABIC_SPLIT_FOUND=true" | tee output/status.txt
+            cp "$AR" output/config.ar.apk
+            sha256sum output/config.ar.apk | tee output/arabic-sha256.txt
+          else
+            echo "ARABIC_SPLIT_FOUND=false" | tee output/status.txt
+          fi
+      - name: Verify split manifest and signer when available
+        run: |
+          set -euo pipefail
+          if [[ -f output/config.ar.apk ]]; then
+            SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+            AAPT2="$(command -v aapt2 || find "$SDK_ROOT/build-tools" -type f -name aapt2 -perm -u+x 2>/dev/null | sort -V | tail -n 1)"
+            APKSIGNER="$(command -v apksigner || find "$SDK_ROOT/build-tools" -type f -name apksigner -perm -u+x 2>/dev/null | sort -V | tail -n 1)"
+            "$AAPT2" dump badging output/config.ar.apk | head -n 3 | tee output/arabic-badging.txt
+            "$APKSIGNER" verify --print-certs output/config.ar.apk | tee output/arabic-signer.txt
+            "$APKSIGNER" verify --print-certs output/config.ar.apk | grep -Fq "40:f3:16:6b:b5:67:d3:14:4b:ca:7d:a4:66:bb:94:8b:78:22:70:ea"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: X-12.54.3-APKPure-ARM32-language-inspection
+          path: output
+          if-no-files-found: error
+          retention-days: 7
