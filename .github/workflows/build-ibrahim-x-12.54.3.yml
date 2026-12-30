@@ -124,7 +124,7 @@ jobs:
           import html, re
           from pathlib import Path
           source = Path("x-apkmirror-landing.html").read_text(errors="ignore")
-          pattern = r"""https?://www\\.apkmirror\\.com/wp-content/themes/APKMirror/download\\.php\\?id=[0-9]+&(?:amp;)?key=[a-f0-9]+"""
+          pattern = r"""https?://www\.apkmirror\.com/wp-content/themes/APKMirror/download\.php\?id=[0-9]+&(?:amp;)?key=[a-f0-9]+"""
           values = re.findall(pattern, source, re.I)
           if not values:
               raise SystemExit("APKMirror landing page did not expose the direct CDN download URL")
@@ -157,6 +157,17 @@ jobs:
             "$APKSIGNER" verify --print-certs "$SPLIT" | grep -Fqi "40f3166bb567d3144bca7da466bb948b782270ea"
           done
           echo "Verified exact X 12.54.3 base, Arabic language split, and ARM64 split."
+      - name: Upload APKMirror landing-page evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: APKMirror-download-evidence
+          path: |
+            x-apkmirror-download-page.html
+            x-apkmirror-landing.html
+          if-no-files-found: ignore
+          retention-days: 3
+
       - name: Download verified Morphe Desktop CLI 2.9.0
         run: |
           set -euo pipefail
