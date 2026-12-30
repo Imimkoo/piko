@@ -95,7 +95,7 @@ public final class IbrahimArticleTranslator {
     }
 
     public static void attach(WebView webView) {
-        if (webView == null || android.os.Build.VERSION.SDK_INT < 17) return;
+        if (webView == null || android.os.Build.VERSION.SDK_INT < 17 || !AutoTranslate.enabled()) return;
         synchronized (STATES) {
             if (STATES.containsKey(webView)) return;
             ArticleState state = new ArticleState(webView);
