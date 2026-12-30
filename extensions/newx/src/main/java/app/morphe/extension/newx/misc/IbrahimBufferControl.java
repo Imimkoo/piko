@@ -225,6 +225,27 @@ public final class IbrahimBufferControl {
     }
 
     /**
+     * X's own BackgroundAudio manager disables audio tracks for players that are not
+     * registered as approved background-audio sources. Keep Ibrahim-managed X players
+     * eligible; enterAudioOnlyMode() independently disables their video track on screen-off.
+     */
+    public static boolean shouldKeepBackgroundAudio(Object candidatePlayer) {
+        if (candidatePlayer == null) return false;
+        synchronized (PLAYER_SPEED_LISTENERS) {
+            if (PLAYER_SPEED_LISTENERS.containsKey(candidatePlayer)) return true;
+            for (Object player : PLAYER_SPEED_LISTENERS.keySet()) {
+                if (player == candidatePlayer) return true;
+                if (player != null) {
+                    try {
+                        if (player.equals(candidatePlayer)) return true;
+                    } catch (Throwable ignored) { }
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
      * When the display turns off, disable the video track on active Media3 players.
      * Media3 then keeps requesting the audio adaptation only for streams that expose
      * separate audio/video tracks. The original track selection is restored on screen-on.
