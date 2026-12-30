@@ -131,6 +131,16 @@ jobs:
               "com/p104x/android/postdetail/C53170p0.java",
               "com/p104x/models/articles/C82336a.java",
               "com/p104x/postdetail/C99134t.java",
+              "com/p104x/media/playback/background/C80404l.java",
+              "com/p104x/media/playback/background/C80393a.java",
+              "com/p104x/media/playback/background/C80399g.java",
+              "com/p104x/media/controller/background/C79989a.java",
+              "com/p104x/media/controller/background/C79990b.java",
+              "com/p104x/media/controller/background/C79992d.java",
+              "com/p104x/media/controller/background/C79993e.java",
+              "com/p104x/media/controller/background/C79994f.java",
+              "com/p104x/media/controller/background/C79996h.java",
+              "com/p104x/media/controller/C80012q.java",
           ]
           target_root = out / "targeted-sources"
           for relative in targets:
