@@ -8,7 +8,6 @@ package app.crimera.patches.newx.misc.ibrahimbuffer
 
 import app.crimera.bytecode.insertHook
 import app.crimera.patches.common.requireExactlyOne
-import app.crimera.patches.common.scopedMatchAllOrNull
 import app.crimera.patches.newx.models.fieldForOutlinedToStringField
 import app.crimera.patches.newx.models.toStringModelFingerprint
 import app.crimera.patches.newx.misc.extension.newXExtensionPatch
@@ -52,7 +51,7 @@ val ibrahimGrokEveryPostPatch =
             val modelMatch =
                 requireExactlyOne(
                     "Ibrahim X 12.54.3 Grok post model",
-                    grokPostModelFingerprint.scopedMatchAllOrNull().orEmpty(),
+                    grokPostModelFingerprint.matchAllOrNull().orEmpty(),
                 ) { it.originalClassDef.type }
 
             val showAskGrokField =
