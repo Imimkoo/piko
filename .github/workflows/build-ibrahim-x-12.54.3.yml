@@ -99,7 +99,7 @@ jobs:
           import html, re
           from pathlib import Path
           source = Path("x-apkmirror-download-page.html").read_text(errors="ignore")
-          pattern = r"""href=["']([^"']*download/\\?key=[^"']+)["']"""
+          pattern = r"""href=["']([^"']*download/\?key=[^"']+)["']"""
           candidates = re.findall(pattern, source, re.I)
           if candidates:
               value = html.unescape(candidates[0])
