@@ -14,6 +14,15 @@ import app.crimera.patches.common.requireExactlyOne
 import app.crimera.patches.common.scopedMatchAllOrNull
 import app.crimera.patches.newx.misc.extension.newXExtensionPatch
 import app.crimera.patches.newx.misc.extension.newXInitHook
+import app.crimera.patches.newx.misc.postoptions.BROWSE_OBJECT_ACTION
+import app.crimera.patches.newx.misc.postoptions.newXPostOption
+import app.crimera.patches.newx.settings.Categories
+import app.crimera.patches.newx.settings.Groups
+import app.crimera.patches.newx.settings.newXSettings
+import app.crimera.patches.settings.action
+import app.crimera.patches.settings.group
+import app.crimera.patches.settings.settingStrings
+import app.crimera.patches.settings.toggle
 import app.crimera.patches.newx.utils.unsupportedOnMount
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.methodCall
@@ -48,6 +57,13 @@ private const val BACKGROUND_AUDIO_LISTENER_CLASS = "Lcom/x/media/playback/backg
 private const val BACKGROUND_AUDIO_HOOK =
     "$BUFFER_CONTROL_CLASS->shouldKeepBackgroundAudio(Ljava/lang/Object;)Z"
 
+private const val BUFFER_POST_OPTION_HANDLER_DESCRIPTOR =
+    "Lapp/morphe/extension/newx/misc/IbrahimBufferPostOptionHandler;"
+private const val BUFFER_SETTINGS_ACTION_DESCRIPTOR =
+    "Lapp/morphe/extension/newx/settings/IbrahimBufferSettingsAction;"
+private const val BUFFER_MENU_SETTING_ID =
+    "newx.post_actions_media.ibrahim_buffer.show_in_video_menu"
+
 private val PLAYER_VIEW_BINDING_FINGERPRINT =
     Fingerprint(
         filters = listOf(
@@ -72,13 +88,45 @@ val ibrahimBufferControlPatch =
     patch(
         name = "Ibrahim: Buffer Control",
         description =
-            "Adds a compact buffer-settings icon beside X's native playback-speed control. Normal speed cycling and native long-press behavior are preserved.",
+            "Adds Ibrahim Buffer to the video post menu and Piko Settings, with independent buffer profiles for 1x, 1.5x and 2x playback.",
         default = false,
     ) {
         unsupportedOnMount(default = false)
         compatibleWith(IBRAHIM_X_12543_COMPATIBILITY)
         category("NewX patches")
         dependsOn(newXExtensionPatch)
+
+        newXSettings {
+            category(Categories.POST_ACTIONS_MEDIA) {
+                group(Groups.IBRAHIM_BUFFER) {
+                    toggle(
+                        id = BUFFER_MENU_SETTING_ID,
+                        strings = settingStrings(
+                            "piko_newx_ibrahim_buffer_menu_title",
+                            summary = "piko_newx_ibrahim_buffer_menu_summary",
+                        ),
+                        order = 100,
+                        defaultValue = true,
+                    )
+                    action(
+                        id = "newx.post_actions_media.ibrahim_buffer.open_settings",
+                        strings = settingStrings(
+                            "piko_newx_ibrahim_buffer_open_title",
+                            summary = "piko_newx_ibrahim_buffer_open_summary",
+                        ),
+                        order = 200,
+                        handlerClassDescriptor = BUFFER_SETTINGS_ACTION_DESCRIPTOR,
+                    )
+                }
+            }
+        }
+
+        newXPostOption(
+            handlerDescriptor = BUFFER_POST_OPTION_HANDLER_DESCRIPTOR,
+            actionName = BROWSE_OBJECT_ACTION,
+            iconResourceName = "piko_ic_vector_settings_stroke",
+            order = 270,
+        )
 
         execute {
             val loadControl = mutableClassDefBy(LOAD_CONTROL_CLASS)
