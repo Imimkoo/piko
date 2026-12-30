@@ -132,11 +132,13 @@ val ibrahimGrokEveryPostPatch =
                 }
             }
 
-            val postModelMatch =
-                requireExactlyOne(
-                    "Ibrahim X 12.54.3 Grok post model",
-                    grokPostModelFingerprint.scopedMatchAllOrNull().orEmpty(),
-                ) { it.originalClassDef.type }
+            val postModelMatches = grokPostModelFingerprint.scopedMatchAllOrNull().orEmpty()
+            if (postModelMatches.size != 1) {
+                throw PatchException(
+                    "Ibrahim X 12.54.3 Grok post model: expected one match, found ${postModelMatches.size}",
+                )
+            }
+            val postModelMatch = postModelMatches.single()
             val postModelDescriptor = postModelMatch.originalClassDef.type
             val showAskGrokField =
                 postModelMatch.originalMethod.fieldForOutlinedToStringField("showAskGrokButton")
@@ -148,11 +150,15 @@ val ibrahimGrokEveryPostPatch =
                 "timeline post",
             )
 
-            val notificationModelMatch =
-                requireExactlyOne(
-                    "Ibrahim X 12.54.3 Grok notification-post model",
-                    grokNotificationPostFingerprint.scopedMatchAllOrNull().orEmpty(),
-                ) { it.originalClassDef.type }
+            val notificationModelMatches =
+                grokNotificationPostFingerprint.scopedMatchAllOrNull().orEmpty()
+            if (notificationModelMatches.size != 1) {
+                throw PatchException(
+                    "Ibrahim X 12.54.3 Grok notification-post model: expected one match, found " +
+                        notificationModelMatches.size,
+                )
+            }
+            val notificationModelMatch = notificationModelMatches.single()
             val notificationModelDescriptor = notificationModelMatch.originalClassDef.type
             val notificationGrokField =
                 notificationModelMatch.originalMethod.fieldForOutlinedToStringLabel(
