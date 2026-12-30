@@ -79,13 +79,7 @@ public final class IbrahimBufferControl {
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final Map<View, TextView> PLAYER_BUTTONS =
             Collections.synchronizedMap(new WeakHashMap<>());
-    private static final Map<View, TextView> PLAYER_GROK_BUTTONS =
-            Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<View, View> PLAYER_SPEED_ANCHORS =
-            Collections.synchronizedMap(new WeakHashMap<>());
-    private static final Map<View, Boolean> SPEED_MENU_ATTACHED =
-            Collections.synchronizedMap(new WeakHashMap<>());
-    private static final Map<View, View> SPEED_CONTROL_OWNERS =
             Collections.synchronizedMap(new WeakHashMap<>());
     private static volatile WeakReference<View> activePlayerView = new WeakReference<>(null);
     private static final Map<Object, Object> PLAYER_LISTENERS =
@@ -323,13 +317,10 @@ public final class IbrahimBufferControl {
                     attachCodecListener(player);
                     attachSpeedListener(player);
                 }
-                attachGrokPlayerButton(activity, playerView);
                 View speedControl = findSpeedControl(activity, playerView);
                 if (speedControl != null) {
                     attachSpeedControlMenu(activity, speedControl);
                     attachAtNativeSpeedControl(activity, speedControl);
-                } else {
-                    attachPlayerButton(activity, playerView);
                 }
             }
             View decor = activity.getWindow() == null ? null : activity.getWindow().getDecorView();
@@ -392,15 +383,11 @@ public final class IbrahimBufferControl {
                 attachCodecListener(player);
                 attachSpeedListener(player);
             }
-            // Inline timeline previews and full-screen players get the native X/Grok shortcut.
-            attachGrokPlayerButton(activity, view);
             // Inline timeline previews and full-screen players both get the same buffer chip.
             View speedControl = findSpeedControl(activity, view);
             if (speedControl != null) {
                 attachSpeedControlMenu(activity, speedControl);
                 attachAtNativeSpeedControl(activity, speedControl);
-            } else {
-                attachPlayerButton(activity, view);
             }
         }
         // X sometimes places its immersive speed row outside PlayerView.
@@ -429,27 +416,8 @@ public final class IbrahimBufferControl {
             owner = active == null ? null : active.get();
         }
         if (owner != null) SPEED_CONTROL_OWNERS.put(speedControl, owner);
-        if (SPEED_MENU_ATTACHED.containsKey(speedControl)) return;
-        try {
-            speedControl.setLongClickable(true);
-            speedControl.setOnLongClickListener(view -> {
-                View currentOwner = findOwningPlayerView(view);
-                if (currentOwner == null) currentOwner = SPEED_CONTROL_OWNERS.get(view);
-                if (currentOwner == null) {
-                    WeakReference<View> active = activePlayerView;
-                    currentOwner = active == null ? null : active.get();
-                }
-                Activity host = resolveActivity(currentOwner);
-                if (host == null && activity != null &&
-                        !activity.isFinishing() && !activity.isDestroyed()) host = activity;
-                if (host == null) return false;
-                showControls(host, currentOwner);
-                return true;
-            });
-            SPEED_MENU_ATTACHED.put(speedControl, true);
-        } catch (Throwable error) {
-            Log.w(TAG, "Could not bind the long-press menu to X's speed control", error);
-        }
+        // The dedicated buffer icon opens the settings panel; keep X's native speed
+        // button tap and long-press behavior untouched.
     }
 
     private static View findOwningPlayerView(View view) {
@@ -501,13 +469,14 @@ public final class IbrahimBufferControl {
                     ((ViewGroup) button.getParent()).removeView(button);
                 }
                 LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                        anchor.getLayoutParams().width, anchor.getLayoutParams().height);
+                        Math.max(dp(activity, 40), anchor.getLayoutParams().width),
+                        Math.max(dp(activity, 40), anchor.getLayoutParams().height));
                 params.gravity = Gravity.CENTER_VERTICAL;
                 params.weight = 0f;
-                params.leftMargin = dp(activity, 3);
-                params.rightMargin = dp(activity, 3);
-                button.setMinWidth(Math.max(dp(activity, 36), anchor.getMinimumWidth()));
-                button.setMinHeight(Math.max(dp(activity, 26), anchor.getMinimumHeight()));
+                params.leftMargin = dp(activity, 1);
+                params.rightMargin = dp(activity, 1);
+                button.setMinWidth(dp(activity, 40));
+                button.setMinHeight(dp(activity, 40));
                 row.addView(button, row.indexOfChild(anchor) + 1, params);
                 button.setVisibility(anchor.isShown() ? View.VISIBLE : View.INVISIBLE);
             } else {
@@ -522,14 +491,14 @@ public final class IbrahimBufferControl {
                 anchor.getLocationOnScreen(anchorLocation);
                 host.getLocationOnScreen(hostLocation);
                 FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
-                        Math.max(dp(activity, 36), anchor.getWidth()),
-                        Math.max(dp(activity, 26), anchor.getHeight()),
+                        Math.max(dp(activity, 40), anchor.getWidth()),
+                        Math.max(dp(activity, 40), anchor.getHeight()),
                         Gravity.TOP | Gravity.START);
                 params.leftMargin = Math.max(0,
-                        anchorLocation[0] - hostLocation[0] + anchor.getWidth() + dp(activity, 3));
+                        anchorLocation[0] - hostLocation[0] + anchor.getWidth() + dp(activity, 1));
                 params.topMargin = Math.max(0,
                         anchorLocation[1] - hostLocation[1] +
-                        Math.max(0, (anchor.getHeight() - dp(activity, 26)) / 2));
+                        Math.max(0, (anchor.getHeight() - dp(activity, 40)) / 2));
                 host.addView(button, params);
                 button.setVisibility(anchor.isShown() ? View.VISIBLE : View.INVISIBLE);
                 button.bringToFront();
@@ -549,119 +518,6 @@ public final class IbrahimBufferControl {
         }
         // X may wrap Media3 PlayerView in a subclass or a player container.
         return view instanceof ViewGroup && invoke(view, "getPlayer") != null;
-    }
-
-    private static void attachPlayerButton(Activity activity, View playerView) {
-        try {
-            Object overlayObject = invoke(playerView, "getOverlayFrameLayout");
-            // PlayerView is a FrameLayout in Media3. Adding the chip directly to that
-            // root makes it sit above X's changing controller hierarchy instead of
-            // disappearing when X swaps or hides its native speed-control row.
-            FrameLayout host = playerView instanceof FrameLayout
-                    ? (FrameLayout) playerView
-                    : (overlayObject instanceof FrameLayout ? (FrameLayout) overlayObject : null);
-            if (host == null) {
-                Log.w(TAG, "Player surface has no usable FrameLayout overlay: " +
-                        playerView.getClass().getName());
-                return;
-            }
-
-            TextView button = PLAYER_BUTTONS.get(playerView);
-            if (button == null) {
-                button = createPlayerButton(activity, playerView);
-                PLAYER_BUTTONS.put(playerView, button);
-            }
-
-            if (button.getParent() instanceof ViewGroup && button.getParent() != host) {
-                ((ViewGroup) button.getParent()).removeView(button);
-            }
-            FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
-                    dp(activity, 48), dp(activity, 28), Gravity.BOTTOM | Gravity.END);
-            params.bottomMargin = dp(activity, 52);
-            params.rightMargin = dp(activity, 12);
-            if (button.getParent() != host) {
-                host.addView(button, params);
-            } else {
-                button.setLayoutParams(params);
-            }
-            button.setVisibility(playerView.isShown() ? View.VISIBLE : View.INVISIBLE);
-            button.bringToFront();
-
-            Object player = invoke(playerView, "getPlayer");
-            if (player != null) {
-                attachCodecListener(player);
-                attachSpeedListener(player);
-            }
-            updateButton(button, playerView, player);
-        } catch (Throwable error) {
-            Log.w(TAG, "Could not attach the Ibrahim chip to the video surface", error);
-        }
-    }
-
-    private static boolean attachBesideNativeControl(
-            Activity activity, View playerView, FrameLayout host, TextView button) {
-        View anchor = findSpeedControl(activity, playerView);
-        if (anchor == null) {
-            // The immersive X controller may live outside PlayerView. Preserve the
-            // globally discovered speed anchor instead of moving the chip back into
-            // the overlay on every tree scan.
-            View externalAnchor = PLAYER_SPEED_ANCHORS.get(playerView);
-            if (externalAnchor != null && externalAnchor.isShown() &&
-                    externalAnchor.getParent() instanceof ViewGroup &&
-                    button.getParent() == externalAnchor.getParent()) {
-                button.setVisibility(View.VISIBLE);
-                return true;
-            }
-            PLAYER_SPEED_ANCHORS.remove(playerView);
-            return false;
-        }
-        PLAYER_SPEED_ANCHORS.put(playerView, anchor);
-
-        if (anchor.getParent() instanceof LinearLayout) {
-            LinearLayout parent = (LinearLayout) anchor.getParent();
-            if (button.getParent() == parent) {
-                button.setVisibility(anchor.isShown() ? View.VISIBLE : View.INVISIBLE);
-                return true;
-            }
-            if (button.getParent() instanceof ViewGroup) {
-                ((ViewGroup) button.getParent()).removeView(button);
-            }
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                    anchor.getLayoutParams().width, anchor.getLayoutParams().height);
-            params.gravity = Gravity.CENTER_VERTICAL;
-            params.weight = 0f;
-            params.leftMargin = dp(activity, 3);
-            params.rightMargin = dp(activity, 3);
-            button.setMinWidth(anchor.getMinimumWidth());
-            button.setMinHeight(anchor.getMinimumHeight());
-            int index = parent.indexOfChild(anchor) + 1;
-            parent.addView(button, index, params);
-            button.setVisibility(anchor.isShown() ? View.VISIBLE : View.INVISIBLE);
-            button.bringToFront();
-            return true;
-        }
-
-        // Custom X controllers are sometimes FrameLayouts, not Media3 LinearLayouts.
-        // Anchor the button to the actual speed control coordinates inside PlayerView.
-        if (button.getParent() instanceof ViewGroup) {
-            ((ViewGroup) button.getParent()).removeView(button);
-        }
-        int[] anchorLocation = new int[2];
-        int[] hostLocation = new int[2];
-        anchor.getLocationOnScreen(anchorLocation);
-        host.getLocationOnScreen(hostLocation);
-        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
-                Math.max(dp(activity, 36), anchor.getWidth()),
-                Math.max(dp(activity, 26), anchor.getHeight()),
-                Gravity.TOP | Gravity.START);
-        params.leftMargin = Math.max(0,
-                anchorLocation[0] - hostLocation[0] + anchor.getWidth() + dp(activity, 3));
-        params.topMargin = Math.max(0,
-                anchorLocation[1] - hostLocation[1] + Math.max(0, (anchor.getHeight() - dp(activity, 26)) / 2));
-        host.addView(button, params);
-        button.setVisibility(anchor.isShown() ? View.VISIBLE : View.INVISIBLE);
-        button.bringToFront();
-        return true;
     }
 
     private static View findSpeedControl(Activity activity, View playerView) {
@@ -710,207 +566,32 @@ public final class IbrahimBufferControl {
         }
         if (view instanceof TextView) {
             String value = ((TextView) view).getText().toString().trim().toLowerCase(Locale.ROOT);
-            if (value.matches("([0-9]+([.,][0-9]+)?\\s*[x×])|(speed)|(سرعة)")) return true;
+            if (value.matches("([0-9٠-٩۰-۹]+([.,٫][0-9٠-٩۰-۹]+)?\\s*[x×])|(speed)|(سرعة)")) return true;
         }
         return false;
-    }
-
-    private static void attachGrokPlayerButton(Activity activity, View playerView) {
-        if (activity == null || playerView == null) return;
-        try {
-            FrameLayout host = playerView instanceof FrameLayout
-                    ? (FrameLayout) playerView
-                    : (invoke(playerView, "getOverlayFrameLayout") instanceof FrameLayout
-                        ? (FrameLayout) invoke(playerView, "getOverlayFrameLayout") : null);
-            if (host == null) return;
-
-            TextView button = PLAYER_GROK_BUTTONS.get(playerView);
-            if (button == null) {
-                button = new TextView(activity);
-                button.setGravity(Gravity.CENTER);
-                button.setText("Grok");
-                button.setTextColor(Color.WHITE);
-                button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-                button.setTypeface(android.graphics.Typeface.create(
-                        "sans-serif-medium", android.graphics.Typeface.NORMAL));
-                button.setSingleLine(true);
-                button.setIncludeFontPadding(false);
-                button.setMinWidth(dp(activity, 52));
-                button.setMinHeight(dp(activity, 30));
-                button.setPadding(dp(activity, 8), 0, dp(activity, 8), 0);
-                button.setElevation(dp(activity, 14));
-                button.setClickable(true);
-                button.setFocusable(true);
-                button.setContentDescription("اسأل Grok عن المنشور أو الفيديو الحالي");
-                GradientDrawable background = new GradientDrawable();
-                background.setShape(GradientDrawable.RECTANGLE);
-                background.setCornerRadius(dp(activity, 10));
-                background.setColor(0xE619202B);
-                background.setStroke(dp(activity, 1), 0xAA8D8DFF);
-                button.setBackground(background);
-                PLAYER_GROK_BUTTONS.put(playerView, button);
-            }
-
-            View player = playerView;
-            TextView grokButton = button;
-            grokButton.setOnClickListener(ignored ->
-                    invokeNativeGrokAction(resolveActivity(player), player, grokButton));
-            if (grokButton.getParent() instanceof ViewGroup && grokButton.getParent() != host) {
-                ((ViewGroup) grokButton.getParent()).removeView(grokButton);
-            }
-            FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
-                    dp(activity, 54), dp(activity, 30), Gravity.BOTTOM | Gravity.START);
-            params.bottomMargin = dp(activity, 52);
-            params.leftMargin = dp(activity, 12);
-            if (grokButton.getParent() != host) host.addView(grokButton, params);
-            else grokButton.setLayoutParams(params);
-            grokButton.setVisibility(playerView.isShown() ? View.VISIBLE : View.INVISIBLE);
-            grokButton.bringToFront();
-        } catch (Throwable error) {
-            Log.w(TAG, "Could not attach the native Grok shortcut to PlayerView", error);
-        }
-    }
-
-    /**
-     * The underlying X post model now exposes its native Ask Grok action. Locate that
-     * accessible action in the player/post's nearest view containers and dispatch its
-     * original click listener instead of manufacturing a separate Grok request.
-     */
-    private static void invokeNativeGrokAction(
-            Activity activity, View playerView, View ownButton) {
-        if (activity == null || playerView == null ||
-                activity.isFinishing() || activity.isDestroyed()) return;
-
-        View scope = playerView;
-        for (int depth = 0; depth < 8 && scope != null; depth++) {
-            View candidate = findNativeGrokAction(scope, ownButton, activity);
-            View clickable = findClickableAncestor(candidate, scope);
-            if (clickable != null && clickable.performClick()) return;
-            android.view.ViewParent parent = scope.getParent();
-            scope = parent instanceof View ? (View) parent : null;
-        }
-        Toast.makeText(activity,
-                "زر Grok الأصلي غير متاح لهذا الفيديو حالياً",
-                Toast.LENGTH_SHORT).show();
-    }
-
-    private static View findNativeGrokAction(View root, View ownButton, Activity activity) {
-        ArrayDeque<View> pending = new ArrayDeque<>();
-        pending.add(root);
-        while (!pending.isEmpty()) {
-            View candidate = pending.removeFirst();
-            if (candidate != ownButton && candidate.isShown() &&
-                    hasNativeGrokLabel(candidate, activity)) {
-                return candidate;
-            }
-            if (candidate instanceof ViewGroup) {
-                ViewGroup group = (ViewGroup) candidate;
-                for (int index = 0; index < group.getChildCount(); index++) {
-                    pending.addLast(group.getChildAt(index));
-                }
-            }
-        }
-        return null;
-    }
-
-    private static boolean hasNativeGrokLabel(View view, Activity activity) {
-        try {
-            int id = view.getId();
-            if (id != View.NO_ID) {
-                String entry = activity.getResources().getResourceEntryName(id).toLowerCase(Locale.ROOT);
-                if (entry.contains("ask_grok") || entry.contains("post_option_ask_grok")) return true;
-            }
-        } catch (Throwable ignored) { }
-
-        CharSequence description = view.getContentDescription();
-        if (description != null && isAskGrokLabel(description.toString())) return true;
-        if (view instanceof TextView && isAskGrokLabel(((TextView) view).getText().toString())) return true;
-        return false;
-    }
-
-    private static boolean isAskGrokLabel(String raw) {
-        if (raw == null) return false;
-        String value = raw.toLowerCase(Locale.ROOT);
-        return value.contains("ask grok") ||
-                value.contains("explain this post") ||
-                value.contains("explain with grok") ||
-                value.contains("post_option_ask_grok") ||
-                value.contains("اسأل grok") ||
-                value.contains("اشرح") && value.contains("grok");
-    }
-
-    private static View findClickableAncestor(View view, View boundary) {
-        View current = view;
-        for (int depth = 0; depth < 4 && current != null; depth++) {
-            if (current.isClickable() && current.isEnabled()) return current;
-            if (current == boundary) break;
-            android.view.ViewParent parent = current.getParent();
-            current = parent instanceof View ? (View) parent : null;
-        }
-        return null;
     }
 
     private static TextView createPlayerButton(Activity activity, View playerView) {
         TextView button = new TextView(activity);
         button.setGravity(Gravity.CENTER);
+        button.setText("◷");
         button.setTextColor(Color.WHITE);
-        button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
+        button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 23);
         button.setTypeface(android.graphics.Typeface.create(
-                "sans-serif-medium", android.graphics.Typeface.NORMAL));
+                "sans-serif", android.graphics.Typeface.NORMAL));
         button.setSingleLine(true);
         button.setIncludeFontPadding(false);
-        button.setMinWidth(dp(activity, 48));
-        button.setMinHeight(dp(activity, 28));
-        button.setPadding(dp(activity, 5), 0, dp(activity, 5), 0);
-        button.setElevation(dp(activity, 12));
+        button.setMinWidth(dp(activity, 40));
+        button.setMinHeight(dp(activity, 40));
+        button.setPadding(0, 0, 0, 0);
+        button.setElevation(0f);
         button.setClickable(true);
         button.setFocusable(true);
-        button.setContentDescription("ضبط البفر للفيديو الحالي");
-        GradientDrawable background = new GradientDrawable();
-        background.setShape(GradientDrawable.RECTANGLE);
-        background.setCornerRadius(dp(activity, 9));
-        background.setColor(0xE619202B);
-        background.setStroke(dp(activity, 1), 0xAA67D5C4);
-        button.setBackground(background);
+        button.setBackgroundColor(Color.TRANSPARENT);
+        button.setContentDescription("إعدادات البفر للفيديو الحالي");
         button.setOnClickListener(view -> {
             Activity currentActivity = resolveActivity(playerView);
             if (currentActivity != null) showControls(currentActivity, playerView);
-        });
-
-        final boolean[] longPressTriggered = {false};
-        Runnable longPress = () -> {
-            if (!button.isPressed() || !button.isAttachedToWindow()) return;
-            longPressTriggered[0] = true;
-            button.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
-            Activity currentActivity = resolveActivity(playerView);
-            if (currentActivity != null) showControls(currentActivity, playerView);
-        };
-        button.setOnTouchListener((view, event) -> {
-            switch (event.getActionMasked()) {
-                case MotionEvent.ACTION_DOWN:
-                    longPressTriggered[0] = false;
-                    view.setPressed(true);
-                    MAIN.removeCallbacks(longPress);
-                    MAIN.postDelayed(longPress, 1000L);
-                    return true;
-                case MotionEvent.ACTION_UP:
-                    MAIN.removeCallbacks(longPress);
-                    view.setPressed(false);
-                    if (!longPressTriggered[0]) view.performClick();
-                    return true;
-                case MotionEvent.ACTION_CANCEL:
-                    MAIN.removeCallbacks(longPress);
-                    view.setPressed(false);
-                    return true;
-                case MotionEvent.ACTION_MOVE:
-                    if (event.getX() < 0 || event.getY() < 0 ||
-                            event.getX() > view.getWidth() || event.getY() > view.getHeight()) {
-                        MAIN.removeCallbacks(longPress);
-                    }
-                    return true;
-                default:
-                    return true;
-            }
         });
         return button;
     }
@@ -950,18 +631,13 @@ public final class IbrahimBufferControl {
     }
 
     private static void updateButton(TextView button, View playerView, Object player) {
-        SharedPreferences prefs = preferences();
+        button.setText("◷");
         if (player == null) {
-            boolean boosted = prefs != null && prefs.getBoolean(BOOSTED, false);
-            int forwardSeconds = prefs == null ? 3 :
-                    effectiveSeconds(prefs, FORWARD_MS, DEFAULT_FORWARD_MS, boosted);
-            button.setText(toArabicDigits(String.valueOf(forwardSeconds)) + " ث");
-            button.setContentDescription("حد البفر الأمامي: " +
-                    toArabicDigits(String.valueOf(forwardSeconds)) + " ثانية");
+            button.setContentDescription("فتح إعدادات البفر");
         } else {
             long bufferedMs = readBufferedAheadMs(player);
-            button.setText("بفر " + formatSeconds(bufferedMs) + " ث");
-            button.setContentDescription("البفر المحمّل حاليًا: " + formatSeconds(bufferedMs) + " ثانية");
+            button.setContentDescription("إعدادات البفر. المحمّل حاليًا " +
+                    formatSeconds(bufferedMs) + " ثانية");
         }
         if (playerView != null) {
             button.setVisibility(playerView.isShown() ? View.VISIBLE : View.INVISIBLE);
