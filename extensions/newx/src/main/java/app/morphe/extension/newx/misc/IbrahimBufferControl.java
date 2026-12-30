@@ -4,8 +4,11 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.Application;
 import android.app.LocaleManager;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.ContextWrapper;
+import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
@@ -90,6 +93,10 @@ public final class IbrahimBufferControl {
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<Object, Boolean> PLAYER_IS_PLAYING =
             Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<Object, Boolean> SCREEN_OFF_PLAYERS =
+            Collections.synchronizedMap(new WeakHashMap<>());
+    private static volatile BroadcastReceiver screenStateReceiver;
+    private static volatile boolean screenIsOff;
     private static final Map<Object, String> PLAYER_CODECS =
             Collections.synchronizedMap(new WeakHashMap<>());
 
@@ -156,6 +163,7 @@ public final class IbrahimBufferControl {
 
         Application application = (Application) applicationContext;
         setArabicAsDefault(application);
+        registerScreenStateReceiver(application);
         application.registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
             @Override public void onActivityCreated(Activity activity, Bundle state) { }
             @Override public void onActivityStarted(Activity activity) { }
@@ -186,6 +194,96 @@ public final class IbrahimBufferControl {
         }
     }
 
+    private static synchronized void registerScreenStateReceiver(Application application) {
+        if (screenStateReceiver != null) return;
+        IntentFilter filter = new IntentFilter();
+        filter.addAction(Intent.ACTION_SCREEN_OFF);
+        filter.addAction(Intent.ACTION_SCREEN_ON);
+        BroadcastReceiver receiver = new BroadcastReceiver() {
+            @Override public void onReceive(Context context, Intent intent) {
+                if (intent == null) return;
+                if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) {
+                    enterAudioOnlyMode();
+                } else if (Intent.ACTION_SCREEN_ON.equals(intent.getAction())) {
+                    leaveAudioOnlyMode();
+                }
+            }
+        };
+        try {
+            if (Build.VERSION.SDK_INT >= 33) {
+                application.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED);
+            } else {
+                application.registerReceiver(receiver, filter);
+            }
+            screenStateReceiver = receiver;
+        } catch (Throwable error) {
+            Log.w(TAG, "Could not register screen-state receiver", error);
+        }
+    }
+
+    /**
+     * When the display turns off, disable the video track on active Media3 players.
+     * Media3 then keeps requesting the audio adaptation only for streams that expose
+     * separate audio/video tracks. The original track selection is restored on screen-on.
+     */
+    private static void enterAudioOnlyMode() {
+        screenIsOff = true;
+        synchronized (PLAYER_SPEED_LISTENERS) {
+            for (Object player : PLAYER_SPEED_LISTENERS.keySet()) {
+                if (player == null) continue;
+                boolean active = Boolean.TRUE.equals(PLAYER_IS_PLAYING.get(player));
+                Object ready = invoke(player, "getPlayWhenReady");
+                active = active || Boolean.TRUE.equals(ready);
+                if (!active) continue;
+                SCREEN_OFF_PLAYERS.put(player, true);
+                setVideoTrackDisabled(player, true);
+            }
+        }
+    }
+
+    private static void leaveAudioOnlyMode() {
+        screenIsOff = false;
+        synchronized (SCREEN_OFF_PLAYERS) {
+            for (Object player : new ArrayDeque<>(SCREEN_OFF_PLAYERS.keySet())) {
+                if (player != null) setVideoTrackDisabled(player, false);
+            }
+            SCREEN_OFF_PLAYERS.clear();
+        }
+    }
+
+    private static void setVideoTrackDisabled(Object player, boolean disabled) {
+        try {
+            Object parameters = invoke(player, "getTrackSelectionParameters");
+            if (parameters == null) return;
+            Object builder = invoke(parameters, "buildUpon");
+            if (builder == null) return;
+            Method setDisabled = findMethod(builder.getClass(), "setTrackTypeDisabled", int.class, boolean.class);
+            setDisabled.invoke(builder, 2, disabled); // C.TRACK_TYPE_VIDEO
+            Object updated = invoke(builder, "build");
+            if (updated == null) return;
+            Method setter = findCompatibleMethod(player.getClass(), "setTrackSelectionParameters", updated);
+            if (setter == null) throw new NoSuchMethodException("setTrackSelectionParameters");
+            setter.invoke(player, updated);
+        } catch (Throwable error) {
+            Log.w(TAG, "Could not switch the active video to audio-only mode", error);
+        }
+    }
+
+    private static Method findCompatibleMethod(Class<?> type, String name, Object argument) {
+        for (Class<?> current = type; current != null; current = current.getSuperclass()) {
+            for (Method method : current.getDeclaredMethods()) {
+                if (!name.equals(method.getName()) || method.getParameterCount() != 1) continue;
+                if (argument == null || method.getParameterTypes()[0].isAssignableFrom(argument.getClass())) {
+                    try {
+                        method.setAccessible(true);
+                        return method;
+                    } catch (Throwable ignored) { }
+                }
+            }
+        }
+        return null;
+    }
+
     /** Called immediately after X binds a Media3 PlayerView to its player. */
     public static void attachPlayerView(Object candidate) {
         if (!(candidate instanceof View)) return;
@@ -200,6 +298,13 @@ public final class IbrahimBufferControl {
                 if (player != null) {
                     attachCodecListener(player);
                     attachSpeedListener(player);
+                }
+                View speedControl = findSpeedControl(activity, playerView);
+                if (speedControl != null) {
+                    attachSpeedControlMenu(activity, speedControl);
+                    attachAtNativeSpeedControl(activity, speedControl);
+                } else {
+                    attachPlayerButton(activity, playerView);
                 }
             }
             View decor = activity.getWindow() == null ? null : activity.getWindow().getDecorView();
@@ -259,10 +364,25 @@ public final class IbrahimBufferControl {
                 attachCodecListener(player);
                 attachSpeedListener(player);
             }
+            // Inline timeline previews and full-screen players both get the same chip.
+            View speedControl = findSpeedControl(activity, view);
+            if (speedControl != null) {
+                attachSpeedControlMenu(activity, speedControl);
+                attachAtNativeSpeedControl(activity, speedControl);
+            } else {
+                attachPlayerButton(activity, view);
+            }
         }
-        // Add the long-press action to X's actual speed button. Its normal click
-        // listener remains untouched, so the native 1x -> 1.5x -> 2x cycle is preserved.
-        if (isSpeedControl(activity, view)) attachSpeedControlMenu(activity, view);
+        // X sometimes places its immersive speed row outside PlayerView.
+        if (isSpeedControl(activity, view)) {
+            attachSpeedControlMenu(activity, view);
+            View owner = findOwningPlayerView(view);
+            if (owner == null) {
+                WeakReference<View> active = activePlayerView;
+                owner = active == null ? null : active.get();
+            }
+            if (owner != null) attachAtNativeSpeedControl(activity, view);
+        }
         if (view instanceof ViewGroup) {
             ViewGroup group = (ViewGroup) view;
             for (int index = 0; index < group.getChildCount(); index++) {
@@ -328,6 +448,10 @@ public final class IbrahimBufferControl {
             if (parent == null || !anchor.isShown()) return;
 
             View playerView = findOwningPlayerView(anchor);
+            if (playerView == null) {
+                WeakReference<View> active = activePlayerView;
+                playerView = active == null ? null : active.get();
+            }
             View key = playerView != null ? playerView : anchor;
             TextView button = PLAYER_BUTTONS.get(key);
             if (button == null) {
@@ -576,15 +700,17 @@ public final class IbrahimBufferControl {
         button.setElevation(dp(activity, 12));
         button.setClickable(true);
         button.setFocusable(true);
-        button.setContentDescription(
-                "زر إبراهيم للبفر: ضغطة للتبديل بين ٣/٢ و٤/٣ ثوانٍ، وضغط مطوّل لفتح لوحة التحكم");
+        button.setContentDescription("ضبط البفر للفيديو الحالي");
         GradientDrawable background = new GradientDrawable();
         background.setShape(GradientDrawable.RECTANGLE);
         background.setCornerRadius(dp(activity, 9));
         background.setColor(0xE619202B);
         background.setStroke(dp(activity, 1), 0xAA67D5C4);
         button.setBackground(background);
-        button.setOnClickListener(view -> toggleBoosted(resolveActivity(playerView), playerView));
+        button.setOnClickListener(view -> {
+            Activity currentActivity = resolveActivity(playerView);
+            if (currentActivity != null) showControls(currentActivity, playerView);
+        });
 
         final boolean[] longPressTriggered = {false};
         Runnable longPress = () -> {
@@ -669,7 +795,7 @@ public final class IbrahimBufferControl {
                     toArabicDigits(String.valueOf(forwardSeconds)) + " ثانية");
         } else {
             long bufferedMs = readBufferedAheadMs(player);
-            button.setText(formatSeconds(bufferedMs) + " ث");
+            button.setText("بفر " + formatSeconds(bufferedMs) + " ث");
             button.setContentDescription("البفر المحمّل حاليًا: " + formatSeconds(bufferedMs) + " ثانية");
         }
         if (playerView != null) {
