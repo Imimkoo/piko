@@ -89,20 +89,37 @@ jobs:
       - name: Download exact official X 12.54.3 multilingual APKM
         run: |
           set -euo pipefail
+          PAGE_URL="https://www.apkmirror.com/apk/x-corp/twitter/x-12-54-3-prod-01-release/x-12-54-3-prod-01-android-apk-download/"
           mkdir -p x-apkm-source
           curl -fL --retry 5 --retry-all-errors --max-time 240 \
             -A "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131 Safari/537.36" \
-            -e "https://www.apkmirror.com/" \
-            "https://www.apkmirror.com/wp-content/themes/APKMirror/download.php?id=18193268&key=bb695ee86427a16efafe042ababe34dbf43d9255" \
-            -o x-official-12.54.3.apkm
+            -e "https://www.apkmirror.com/apk/x-corp/twitter/x-12-54-3-prod-01-release/" \
+            "$PAGE_URL" -o x-apkmirror-download-page.html
+          DOWNLOAD_URL="$(python3 - <<'PY'
+          import html, re
+          from pathlib import Path
+          source = Path("x-apkmirror-download-page.html").read_text(errors="ignore")
+          candidates = re.findall(r'href=["\\']([^"\\']*download/\\?key=[^"\\']+)["\\']', source, re.I)
+          if not candidates:
+              raise SystemExit("APKMirror page did not expose a fresh download key")
+          value = html.unescape(candidates[0])
+          if value.startswith("/"):
+              value = "https://www.apkmirror.com" + value
+          if not value.startswith("https://www.apkmirror.com/"):
+              raise SystemExit("Unexpected APKMirror download host: " + value)
+          print(value)
+          PY
+          )"
+          echo "Resolved fresh APKMirror bundle URL."
+          curl -fL --retry 5 --retry-all-errors --max-time 360 \
+            -A "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131 Safari/537.36" \
+            -e "$PAGE_URL" \
+            "$DOWNLOAD_URL" -o x-official-12.54.3.apkm
           test -s x-official-12.54.3.apkm
           unzip -tq x-official-12.54.3.apkm
           unzip -q x-official-12.54.3.apkm -d x-apkm-source
-          find x-apkm-source -type f -name '*.apk' -printf '%p %s bytes\n' | sort | tee x-apkm-source/splits.txt
-          BASE_APK="$(find x-apkm-source -type f -name 'com.twitter.android.apk' -print -quit)"
-          if [[ -z "$BASE_APK" ]]; then
-            BASE_APK="$(find x-apkm-source -type f -name 'base.apk' -print -quit)"
-          fi
+          find x-apkm-source -type f -name '*.apk' -printf '%p %s bytes\\n' | sort | tee x-apkm-source/splits.txt
+          BASE_APK="$(find x-apkm-source -type f -name 'base.apk' -print -quit)"
           ARABIC_APK="$(find x-apkm-source -type f -name 'split_config.ar.apk' -print -quit)"
           ARM64_APK="$(find x-apkm-source -type f -name 'split_config.arm64_v8a.apk' -print -quit)"
           test -n "$BASE_APK" && test -s "$BASE_APK"
@@ -118,7 +135,6 @@ jobs:
             "$APKSIGNER" verify --print-certs "$SPLIT" | grep -Fqi "40f3166bb567d3144bca7da466bb948b782270ea"
           done
           echo "Verified exact X 12.54.3 base, Arabic language split, and ARM64 split."
-
       - name: Download verified Morphe Desktop CLI 2.9.0
         run: |
           set -euo pipefail
