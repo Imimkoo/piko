@@ -6,6 +6,7 @@ import android.app.Application;
 import android.app.LocaleManager;
 import android.content.BroadcastReceiver;
 import android.content.Context;
+import android.content.res.ColorStateList;
 import android.content.ContextWrapper;
 import android.content.Intent;
 import android.content.IntentFilter;
@@ -78,7 +79,11 @@ public final class IbrahimBufferControl {
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final Map<View, TextView> PLAYER_BUTTONS =
             Collections.synchronizedMap(new WeakHashMap<>());
-    private static final Map<View, View> PLAYER_SPEED_ANCHORS =
+    private static final Map<View, View> PLAYER_CONTROL_ANCHORS =
+            Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<View, SeekBar> PLAYER_INLINE_SEEKBARS =
+            Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<View, Boolean> PLAYER_SEEKING =
             Collections.synchronizedMap(new WeakHashMap<>());
     private static volatile WeakReference<View> activePlayerView = new WeakReference<>(null);
     private static final Map<Object, Object> PLAYER_LISTENERS =
@@ -125,6 +130,7 @@ public final class IbrahimBufferControl {
                             attachSpeedListener(player);
                         }
                         updateButton(button, playerView, player);
+                        updateInlineSeekBar(PLAYER_INLINE_SEEKBARS.get(playerView), playerView, player);
                     }
                 }
             } catch (Throwable error) {
@@ -316,10 +322,9 @@ public final class IbrahimBufferControl {
                     attachCodecListener(player);
                     attachSpeedListener(player);
                 }
-                View speedControl = findSpeedControl(activity, playerView);
-                if (speedControl != null) {
-                    attachAtNativeSpeedControl(activity, speedControl);
-                }
+                View bufferAnchor = findBufferAnchor(activity, playerView);
+                if (bufferAnchor != null) attachAtNativeSpeedControl(activity, bufferAnchor);
+                attachInlineSeekBar(activity, playerView);
             }
             View decor = activity.getWindow() == null ? null : activity.getWindow().getDecorView();
             if (decor != null) scanTree(activity, decor);
@@ -381,11 +386,11 @@ public final class IbrahimBufferControl {
                 attachCodecListener(player);
                 attachSpeedListener(player);
             }
-            // Inline timeline previews and full-screen players both get the same buffer chip.
-            View speedControl = findSpeedControl(activity, view);
-            if (speedControl != null) {
-                attachAtNativeSpeedControl(activity, speedControl);
-            }
+            // Prefer the native speed control. If X hides or renames it, fall back to
+            // the audio control in the same bottom transport row.
+            View bufferAnchor = findBufferAnchor(activity, view);
+            if (bufferAnchor != null) attachAtNativeSpeedControl(activity, bufferAnchor);
+            attachInlineSeekBar(activity, view);
         }
         // X sometimes places its immersive speed row outside PlayerView.
         if (isSpeedControl(activity, view)) {
@@ -402,6 +407,69 @@ public final class IbrahimBufferControl {
                 scanTree(activity, group.getChildAt(index));
             }
         }
+    }
+
+    private static View findBufferAnchor(Activity activity, View playerView) {
+        View speed = findSpeedControl(activity, playerView);
+        if (speed != null) return speed;
+
+        String[] fallbackIds = {
+                "av_player_button_audio",
+                "av_player_button_volume",
+                "av_player_button_mute",
+                "exo_audio_track",
+                "exo_settings",
+                "exo_fullscreen",
+                "av_player_button_cast",
+                "av_player_button_pip",
+                "exo_minimal_fullscreen"
+        };
+        for (String idName : fallbackIds) {
+            int id = activity.getResources().getIdentifier(idName, "id", activity.getPackageName());
+            if (id == 0) continue;
+            View candidate = playerView.findViewById(id);
+            if (candidate != null && candidate.isShown()) return candidate;
+        }
+
+        ArrayDeque<View> pending = new ArrayDeque<>();
+        pending.add(playerView);
+        View lastBottomControl = null;
+        int playerHeight = Math.max(1, playerView.getHeight());
+        while (!pending.isEmpty()) {
+            View candidate = pending.removeFirst();
+            if (candidate != playerView && candidate.isShown()) {
+                String idName = "";
+                try {
+                    if (candidate.getId() != View.NO_ID) {
+                        idName = activity.getResources().getResourceEntryName(candidate.getId())
+                                .toLowerCase(Locale.ROOT);
+                    }
+                } catch (Throwable ignored) { }
+                CharSequence description = candidate.getContentDescription();
+                String desc = description == null ? "" : description.toString().toLowerCase(Locale.ROOT);
+                if (containsAny(idName + " " + desc,
+                        "audio", "volume", "mute", "speaker", "sound", "صوت", "مستوى الصوت")) {
+                    return candidate;
+                }
+                if (candidate.isClickable() &&
+                        containsAny(idName + " " + desc, "fullscreen", "full_screen", "pip", "cast", "settings")) {
+                    int[] location = new int[2];
+                    candidate.getLocationOnScreen(location);
+                    if (location[1] > playerHeight * 0.55f) lastBottomControl = candidate;
+                }
+            }
+            if (candidate instanceof ViewGroup) {
+                ViewGroup group = (ViewGroup) candidate;
+                for (int i = 0; i < group.getChildCount(); i++) pending.addLast(group.getChildAt(i));
+            }
+        }
+        return lastBottomControl;
+    }
+
+    private static boolean containsAny(String value, String... terms) {
+        if (value == null || value.isEmpty()) return false;
+        for (String term : terms) if (value.contains(term)) return true;
+        return false;
     }
 
     private static View findOwningPlayerView(View view) {
@@ -440,16 +508,21 @@ public final class IbrahimBufferControl {
                 button = createPlayerButton(activity, key);
                 PLAYER_BUTTONS.put(key, button);
             }
-            PLAYER_SPEED_ANCHORS.put(key, anchor);
+            PLAYER_CONTROL_ANCHORS.put(key, anchor);
 
             if (parent instanceof LinearLayout) {
                 LinearLayout row = (LinearLayout) parent;
+                boolean nativeSpeed = isSpeedControl(activity, anchor);
+                int desiredIndex = row.indexOfChild(anchor) + (nativeSpeed ? 1 : 0);
                 if (button.getParent() == row) {
-                    button.setVisibility(anchor.isShown() ? View.VISIBLE : View.INVISIBLE);
-                    updateButton(button, key, playerView == null ? null : invoke(playerView, "getPlayer"));
-                    return;
-                }
-                if (button.getParent() instanceof ViewGroup) {
+                    int currentIndex = row.indexOfChild(button);
+                    if (currentIndex == desiredIndex || currentIndex == desiredIndex + 1) {
+                        button.setVisibility(anchor.isShown() ? View.VISIBLE : View.INVISIBLE);
+                        updateButton(button, key, playerView == null ? null : invoke(playerView, "getPlayer"));
+                        return;
+                    }
+                    row.removeView(button);
+                } else if (button.getParent() instanceof ViewGroup) {
                     ((ViewGroup) button.getParent()).removeView(button);
                 }
                 LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
@@ -461,7 +534,8 @@ public final class IbrahimBufferControl {
                 params.rightMargin = dp(activity, 1);
                 button.setMinWidth(dp(activity, 40));
                 button.setMinHeight(dp(activity, 40));
-                row.addView(button, row.indexOfChild(anchor) + 1, params);
+                int index = row.indexOfChild(anchor) + (nativeSpeed ? 1 : 0);
+                row.addView(button, Math.max(0, Math.min(index, row.getChildCount())), params);
                 button.setVisibility(anchor.isShown() ? View.VISIBLE : View.INVISIBLE);
             } else {
                 FrameLayout host = parent instanceof FrameLayout
@@ -478,8 +552,10 @@ public final class IbrahimBufferControl {
                         Math.max(dp(activity, 40), anchor.getWidth()),
                         Math.max(dp(activity, 40), anchor.getHeight()),
                         Gravity.TOP | Gravity.START);
-                params.leftMargin = Math.max(0,
-                        anchorLocation[0] - hostLocation[0] + anchor.getWidth() + dp(activity, 1));
+                boolean nativeSpeed = isSpeedControl(activity, anchor);
+                params.leftMargin = Math.max(0, nativeSpeed
+                        ? anchorLocation[0] - hostLocation[0] + anchor.getWidth() + dp(activity, 1)
+                        : anchorLocation[0] - hostLocation[0] - dp(activity, 41));
                 params.topMargin = Math.max(0,
                         anchorLocation[1] - hostLocation[1] +
                         Math.max(0, (anchor.getHeight() - dp(activity, 40)) / 2));
@@ -493,6 +569,109 @@ public final class IbrahimBufferControl {
             updateButton(button, key, player);
         } catch (Throwable error) {
             Log.w(TAG, "Could not attach to X's speed control", error);
+        }
+    }
+
+    private static void attachInlineSeekBar(Activity activity, View playerView) {
+        if (activity == null || playerView == null) return;
+        Object player = invoke(playerView, "getPlayer");
+        FrameLayout host = playerView instanceof FrameLayout
+                ? (FrameLayout) playerView
+                : (invoke(playerView, "getOverlayFrameLayout") instanceof FrameLayout
+                    ? (FrameLayout) invoke(playerView, "getOverlayFrameLayout") : null);
+        if (host == null) return;
+
+        SeekBar bar = PLAYER_INLINE_SEEKBARS.get(playerView);
+        if (!isInlinePlayerView(activity, playerView)) {
+            if (bar != null) bar.setVisibility(View.GONE);
+            return;
+        }
+        if (bar == null) {
+            bar = new SeekBar(activity);
+            bar.setMax(1000);
+            bar.setPadding(dp(activity, 8), 0, dp(activity, 8), 0);
+            bar.setBackgroundColor(Color.TRANSPARENT);
+            bar.setProgressTintList(ColorStateList.valueOf(0xFF1D9BF0));
+            bar.setSecondaryProgressTintList(ColorStateList.valueOf(0x887E8A98));
+            bar.setThumbTintList(ColorStateList.valueOf(Color.WHITE));
+            bar.setContentDescription("تقديم الفيديو في الصفحة الرئيسية");
+            bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+                @Override public void onStartTrackingTouch(SeekBar seekBar) {
+                    PLAYER_SEEKING.put(playerView, true);
+                }
+                @Override public void onStopTrackingTouch(SeekBar seekBar) {
+                    PLAYER_SEEKING.remove(playerView);
+                    Object currentPlayer = invoke(playerView, "getPlayer");
+                    long duration = readPlayerTime(currentPlayer, "getDuration");
+                    if (currentPlayer != null && duration > 0L) {
+                        long target = duration * seekBar.getProgress() / 1000L;
+                        invokeSeekTo(currentPlayer, target);
+                    }
+                }
+                @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) { }
+            });
+            PLAYER_INLINE_SEEKBARS.put(playerView, bar);
+        }
+
+        if (bar.getParent() instanceof ViewGroup && bar.getParent() != host) {
+            ((ViewGroup) bar.getParent()).removeView(bar);
+        }
+        if (bar.getParent() != host) {
+            FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 22), Gravity.BOTTOM);
+            params.leftMargin = dp(activity, 12);
+            params.rightMargin = dp(activity, 12);
+            params.bottomMargin = dp(activity, 3);
+            host.addView(bar, params);
+        }
+        bar.setVisibility(View.VISIBLE);
+        bar.bringToFront();
+        updateInlineSeekBar(bar, playerView, player);
+    }
+
+    private static boolean isInlinePlayerView(Activity activity, View playerView) {
+        if (playerView.getWidth() <= 0 || playerView.getHeight() <= 0) return false;
+        android.util.DisplayMetrics metrics = new android.util.DisplayMetrics();
+        activity.getWindowManager().getDefaultDisplay().getMetrics(metrics);
+        return playerView.getHeight() < metrics.heightPixels * 0.88f;
+    }
+
+    private static void updateInlineSeekBar(SeekBar bar, View playerView, Object player) {
+        if (bar == null || playerView == null) return;
+        if (!isInlinePlayerView(resolveActivity(playerView) == null
+                ? (Activity) playerView.getContext() : resolveActivity(playerView), playerView)) {
+            bar.setVisibility(View.GONE);
+            return;
+        }
+        if (player == null) {
+            bar.setVisibility(View.GONE);
+            return;
+        }
+        long duration = readPlayerTime(player, "getDuration");
+        if (duration <= 0L) {
+            bar.setVisibility(View.GONE);
+            return;
+        }
+        bar.setVisibility(View.VISIBLE);
+        if (Boolean.TRUE.equals(PLAYER_SEEKING.get(playerView))) return;
+        long current = Math.max(0L, Math.min(duration, readPlayerTime(player, "getCurrentPosition")));
+        long buffered = Math.max(current, Math.min(duration, readPlayerTime(player, "getBufferedPosition")));
+        bar.setProgress((int) (current * 1000L / duration));
+        bar.setSecondaryProgress((int) (buffered * 1000L / duration));
+    }
+
+    private static long readPlayerTime(Object player, String method) {
+        Object value = invoke(player, method);
+        return value instanceof Number ? ((Number) value).longValue() : -1L;
+    }
+
+    private static void invokeSeekTo(Object player, long positionMs) {
+        if (player == null) return;
+        try {
+            Method seekTo = findMethod(player.getClass(), "seekTo", long.class);
+            seekTo.invoke(player, Math.max(0L, positionMs));
+        } catch (Throwable error) {
+            Log.w(TAG, "Could not seek from the inline timeline bar", error);
         }
     }
 
