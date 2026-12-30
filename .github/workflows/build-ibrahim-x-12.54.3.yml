@@ -86,24 +86,38 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Download exact official X 12.54.3-prod.01 ARM64 XAPK
+      - name: Download exact official X 12.54.3 multilingual APKM
         run: |
           set -euo pipefail
-          curl -fL --retry 4 --retry-all-errors \
-            "https://d.apkpure.net/b/XAPK/com.twitter.android?nc=arm64-v8a&sv=32&versionCode=312543001" \
-            -o x-official-12.54.3.xapk
-          echo "21911b0a21d22f3d370f5228d2dd655522b8dc9fc25f93744355793234dfe3cf  x-official-12.54.3.xapk" | sha256sum -c -
-          unzip -tq x-official-12.54.3.xapk
-          mkdir -p xapk-source
-          unzip -q x-official-12.54.3.xapk -d xapk-source
-          find xapk-source -maxdepth 2 -type f -name '*.apk' -printf '%p %s bytes\n' | sort
-          BASE_APK="$(find xapk-source -maxdepth 2 -type f -name 'com.twitter.android.apk' -print -quit)"
+          mkdir -p x-apkm-source
+          curl -fL --retry 5 --retry-all-errors --max-time 240 \
+            -A "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131 Safari/537.36" \
+            -e "https://www.apkmirror.com/" \
+            "https://www.apkmirror.com/wp-content/themes/APKMirror/download.php?id=18193268&key=bb695ee86427a16efafe042ababe34dbf43d9255" \
+            -o x-official-12.54.3.apkm
+          test -s x-official-12.54.3.apkm
+          unzip -tq x-official-12.54.3.apkm
+          unzip -q x-official-12.54.3.apkm -d x-apkm-source
+          find x-apkm-source -type f -name '*.apk' -printf '%p %s bytes\n' | sort | tee x-apkm-source/splits.txt
+          BASE_APK="$(find x-apkm-source -type f -name 'com.twitter.android.apk' -print -quit)"
           if [[ -z "$BASE_APK" ]]; then
-            BASE_APK="$(find xapk-source -maxdepth 2 -type f -name 'base.apk' -print -quit)"
+            BASE_APK="$(find x-apkm-source -type f -name 'base.apk' -print -quit)"
           fi
-          test -n "$BASE_APK"
-          test -s "$BASE_APK"
-          echo "Selected base split: $BASE_APK"
+          ARABIC_APK="$(find x-apkm-source -type f -name 'config.ar.apk' -print -quit)"
+          ARM64_APK="$(find x-apkm-source -type f -name 'config.arm64_v8a.apk' -print -quit)"
+          test -n "$BASE_APK" && test -s "$BASE_APK"
+          test -n "$ARABIC_APK" && test -s "$ARABIC_APK"
+          test -n "$ARM64_APK" && test -s "$ARM64_APK"
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          AAPT2="$(command -v aapt2 || find "$SDK_ROOT/build-tools" -type f -name aapt2 -perm -u+x 2>/dev/null | sort -V | tail -n 1)"
+          APKSIGNER="$(command -v apksigner || find "$SDK_ROOT/build-tools" -type f -name apksigner -perm -u+x 2>/dev/null | sort -V | tail -n 1)"
+          test -n "$AAPT2" && test -n "$APKSIGNER"
+          "$AAPT2" dump badging "$BASE_APK" | grep -F "package: name='com.twitter.android' versionCode='312543001'"
+          "$AAPT2" dump badging "$ARABIC_APK" | grep -F "package: name='com.twitter.android' versionCode='312543001'"
+          for SPLIT in "$BASE_APK" "$ARABIC_APK" "$ARM64_APK"; do
+            "$APKSIGNER" verify --print-certs "$SPLIT" | grep -Fqi "40:f3:16:6b:b5:67:d3:14:4b:ca:7d:a4:66:bb:94:8b:78:22:70:ea"
+          done
+          echo "Verified exact X 12.54.3 base, Arabic language split, and ARM64 split."
 
       - name: Download verified Morphe Desktop CLI 2.9.0
         run: |
@@ -127,7 +141,6 @@ jobs:
             --patches "$MPP_PATH" \
             --exclusive \
             --enable "Ibrahim: Buffer Control" \
-            --enable "Ibrahim: Grok on Every Post" \
             --enable "NewX: Clone" \
             -OpackageName=com.twitter.android.ibrahim \
             "-OappName=X" \
@@ -135,7 +148,7 @@ jobs:
             --enable "NewX: Translator" \
             --striplibs arm64-v8a \
             --out "output/ibrahim-x-12.54.3-arm64.apk" \
-            "x-official-12.54.3.xapk" 2>&1 | tee output/morphe-patch.log
+            "x-official-12.54.3.apkm" 2>&1 | tee output/morphe-patch.log
 
           test -s output/ibrahim-x-12.54.3-arm64.apk
           unzip -tq output/ibrahim-x-12.54.3-arm64.apk
@@ -174,7 +187,6 @@ jobs:
               print("APK entries:", len(names))
           PY
           grep -Fq "Applied: Ibrahim: Buffer Control" output/morphe-patch.log
-          grep -Fq "Applied: Ibrahim: Grok on Every Post" output/morphe-patch.log
           grep -Fq "Applied: NewX: Clone" output/morphe-patch.log
           grep -Fq "Applied: NewX: Show sensitive media" output/morphe-patch.log
           grep -Fq "Applied: NewX: Translator" output/morphe-patch.log
