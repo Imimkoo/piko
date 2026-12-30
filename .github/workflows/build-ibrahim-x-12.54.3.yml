@@ -124,11 +124,26 @@ jobs:
           import html, re
           from pathlib import Path
           source = Path("x-apkmirror-landing.html").read_text(errors="ignore")
-          pattern = r"""https?://www\.apkmirror\.com/wp-content/themes/APKMirror/download\.php\?id=[0-9]+&(?:amp;)?key=[a-f0-9]+"""
-          values = re.findall(pattern, source, re.I)
-          if not values:
-              raise SystemExit("APKMirror landing page did not expose the direct CDN download URL")
-          value = html.unescape(values[0]).replace("&amp;", "&")
+          # The landing page's direct download link is relative, not absolute.
+          match = re.search(
+              r"""<a[^>]*id=["']download-link["'][^>]*href=["']([^"']+)["']""",
+              source,
+              re.I,
+          )
+          if not match:
+              # Accept the same direct PHP endpoint if the attribute order differs.
+              match = re.search(
+                  r"""href=["']([^"']*/wp-content/themes/APKMirror/download\.php\?id=[0-9]+&(?:amp;)?key=[a-f0-9]+)["']""",
+                  source,
+                  re.I,
+              )
+          if not match:
+              raise SystemExit("APKMirror landing page did not expose the direct download-link anchor")
+          value = html.unescape(match.group(1)).replace("&amp;", "&")
+          if value.startswith("/"):
+              value = "https://www.apkmirror.com" + value
+          if not value.startswith("https://www.apkmirror.com/wp-content/themes/APKMirror/download.php?id="):
+              raise SystemExit("Unexpected APKMirror direct download URL: " + value)
           print(value)
           PY
           )"
