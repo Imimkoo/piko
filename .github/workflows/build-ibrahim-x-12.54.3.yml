@@ -103,8 +103,8 @@ jobs:
           if [[ -z "$BASE_APK" ]]; then
             BASE_APK="$(find x-apkm-source -type f -name 'base.apk' -print -quit)"
           fi
-          ARABIC_APK="$(find x-apkm-source -type f -name 'config.ar.apk' -print -quit)"
-          ARM64_APK="$(find x-apkm-source -type f -name 'config.arm64_v8a.apk' -print -quit)"
+          ARABIC_APK="$(find x-apkm-source -type f -name 'split_config.ar.apk' -print -quit)"
+          ARM64_APK="$(find x-apkm-source -type f -name 'split_config.arm64_v8a.apk' -print -quit)"
           test -n "$BASE_APK" && test -s "$BASE_APK"
           test -n "$ARABIC_APK" && test -s "$ARABIC_APK"
           test -n "$ARM64_APK" && test -s "$ARM64_APK"
@@ -182,6 +182,8 @@ jobs:
                   if marker not in dex:
                       raise SystemExit("Missing DEX integration marker: " + marker.decode())
               assert any("lib/arm64-v8a/" in name for name in names), "ARM64 native libraries are missing"
+              assert not any("lib/armeabi-v7a/" in name for name in names), "Unexpected ARM32 native libraries in the phone build"
+              assert not any("lib/x86" in name for name in names), "Unexpected x86 native libraries in the phone build"
               print("DEX files:", len(dexes))
               print("ARM64 native libraries:", sum("lib/arm64-v8a/" in n for n in names))
               print("APK entries:", len(names))
