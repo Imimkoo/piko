@@ -103,6 +103,25 @@ jobs:
               dest = relevant / path.relative_to(source_root)
               dest.parent.mkdir(parents=True, exist_ok=True)
               shutil.copy2(path, dest)
+          # Explicit high-value app sources that may sort beyond the first 180 matches.
+          targets = [
+              "com/p104x/urt/items/post/C109105z6.java",
+              "com/p104x/urt/items/post/C108485q.java",
+              "com/p104x/urt/items/post/C108461a0.java",
+              "com/p104x/urt/items/post/C108707l6.java",
+              "com/p104x/urt/items/notification/C108461a0.java",
+              "com/p104x/urt/items/notification/C108485q.java",
+              "androidx/media3/p027ui/PlayerView.java",
+              "androidx/media3/p027ui/ViewOnClickListenerC23807k.java",
+              "com/p104x/cards/api/C61678k.java",
+          ]
+          target_root = out / "targeted-sources"
+          for relative in targets:
+              source = source_root / relative
+              if source.exists():
+                  dest = target_root / relative
+                  dest.parent.mkdir(parents=True, exist_ok=True)
+                  shutil.copy2(source, dest)
           resources = root / "resources"
           resource_report = []
           if resources.exists():
