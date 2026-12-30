@@ -110,9 +110,8 @@ public final class AutoTranslate {
     }
 
     static boolean enabled() {
-        // Do not replace X's native Grok translation with Piko's Google/custom provider.
-        // Native X auto-translation is enabled by the translation patch's feature-flag bridge.
-        return false;
+        // The automatic path calls X's own Grok request handler; it never invokes a third-party provider.
+        return SettingsRegistry.getBooleanOrDefault(SETTING, true);
     }
 
     private static final class Binding implements Runnable, Function1<Object, Object> {
