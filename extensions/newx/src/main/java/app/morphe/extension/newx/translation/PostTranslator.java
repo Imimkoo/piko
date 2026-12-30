@@ -183,9 +183,13 @@ public final class PostTranslator {
         return original || inlineEnabled() || AutoTranslate.enabled();
     }
 
-    /** Hides settings that only control NewX's remote Grok post translation while inline translation is active. */
+    /**
+     * Keep X's own Grok automatic-translation feature enabled.
+     * Inline translation is intentionally not substituted here: the default path must remain
+     * the native Grok request so the provider is X/Grok, not the optional Google fallback.
+     */
     public static boolean useOriginalSettings(boolean original) {
-        return original && !inlineEnabled() && !AutoTranslate.enabled();
+        return true;
     }
 
     /** Resolves ordered poll labels from NewX's stable card-binding map through patch-time accessors. */
