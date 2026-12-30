@@ -78,6 +78,8 @@ public final class IbrahimBufferControl {
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final Map<View, TextView> PLAYER_BUTTONS =
             Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<View, TextView> PLAYER_GROK_BUTTONS =
+            Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<View, View> PLAYER_SPEED_ANCHORS =
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<View, Boolean> SPEED_MENU_ATTACHED =
@@ -299,6 +301,7 @@ public final class IbrahimBufferControl {
                     attachCodecListener(player);
                     attachSpeedListener(player);
                 }
+                attachGrokPlayerButton(activity, playerView);
                 View speedControl = findSpeedControl(activity, playerView);
                 if (speedControl != null) {
                     attachSpeedControlMenu(activity, speedControl);
@@ -364,7 +367,9 @@ public final class IbrahimBufferControl {
                 attachCodecListener(player);
                 attachSpeedListener(player);
             }
-            // Inline timeline previews and full-screen players both get the same chip.
+            // Inline timeline previews and full-screen players get the native X/Grok shortcut.
+            attachGrokPlayerButton(activity, view);
+            // Inline timeline previews and full-screen players both get the same buffer chip.
             View speedControl = findSpeedControl(activity, view);
             if (speedControl != null) {
                 attachSpeedControlMenu(activity, speedControl);
@@ -683,6 +688,140 @@ public final class IbrahimBufferControl {
             if (value.matches("([0-9]+([.,][0-9]+)?\\s*[x×])|(speed)|(سرعة)")) return true;
         }
         return false;
+    }
+
+    private static void attachGrokPlayerButton(Activity activity, View playerView) {
+        if (activity == null || playerView == null) return;
+        try {
+            FrameLayout host = playerView instanceof FrameLayout
+                    ? (FrameLayout) playerView
+                    : (invoke(playerView, "getOverlayFrameLayout") instanceof FrameLayout
+                        ? (FrameLayout) invoke(playerView, "getOverlayFrameLayout") : null);
+            if (host == null) return;
+
+            TextView button = PLAYER_GROK_BUTTONS.get(playerView);
+            if (button == null) {
+                button = new TextView(activity);
+                button.setGravity(Gravity.CENTER);
+                button.setText("Grok");
+                button.setTextColor(Color.WHITE);
+                button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+                button.setTypeface(android.graphics.Typeface.create(
+                        "sans-serif-medium", android.graphics.Typeface.NORMAL));
+                button.setSingleLine(true);
+                button.setIncludeFontPadding(false);
+                button.setMinWidth(dp(activity, 52));
+                button.setMinHeight(dp(activity, 30));
+                button.setPadding(dp(activity, 8), 0, dp(activity, 8), 0);
+                button.setElevation(dp(activity, 14));
+                button.setClickable(true);
+                button.setFocusable(true);
+                button.setContentDescription("اسأل Grok عن المنشور أو الفيديو الحالي");
+                GradientDrawable background = new GradientDrawable();
+                background.setShape(GradientDrawable.RECTANGLE);
+                background.setCornerRadius(dp(activity, 10));
+                background.setColor(0xE619202B);
+                background.setStroke(dp(activity, 1), 0xAA8D8DFF);
+                button.setBackground(background);
+                View player = playerView;
+                button.setOnClickListener(ignored ->
+                        invokeNativeGrokAction(resolveActivity(player), player, button));
+                PLAYER_GROK_BUTTONS.put(playerView, button);
+            }
+
+            if (button.getParent() instanceof ViewGroup && button.getParent() != host) {
+                ((ViewGroup) button.getParent()).removeView(button);
+            }
+            FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
+                    dp(activity, 54), dp(activity, 30), Gravity.BOTTOM | Gravity.START);
+            params.bottomMargin = dp(activity, 52);
+            params.leftMargin = dp(activity, 12);
+            if (button.getParent() != host) host.addView(button, params);
+            else button.setLayoutParams(params);
+            button.setVisibility(playerView.isShown() ? View.VISIBLE : View.INVISIBLE);
+            button.bringToFront();
+        } catch (Throwable error) {
+            Log.w(TAG, "Could not attach the native Grok shortcut to PlayerView", error);
+        }
+    }
+
+    /**
+     * The underlying X post model now exposes its native Ask Grok action. Locate that
+     * accessible action in the player/post's nearest view containers and dispatch its
+     * original click listener instead of manufacturing a separate Grok request.
+     */
+    private static void invokeNativeGrokAction(
+            Activity activity, View playerView, View ownButton) {
+        if (activity == null || playerView == null ||
+                activity.isFinishing() || activity.isDestroyed()) return;
+
+        View scope = playerView;
+        for (int depth = 0; depth < 8 && scope != null; depth++) {
+            View candidate = findNativeGrokAction(scope, ownButton, activity);
+            View clickable = findClickableAncestor(candidate, scope);
+            if (clickable != null && clickable.performClick()) return;
+            android.view.ViewParent parent = scope.getParent();
+            scope = parent instanceof View ? (View) parent : null;
+        }
+        Toast.makeText(activity,
+                "زر Grok الأصلي غير متاح لهذا الفيديو حالياً",
+                Toast.LENGTH_SHORT).show();
+    }
+
+    private static View findNativeGrokAction(View root, View ownButton, Activity activity) {
+        ArrayDeque<View> pending = new ArrayDeque<>();
+        pending.add(root);
+        while (!pending.isEmpty()) {
+            View candidate = pending.removeFirst();
+            if (candidate != ownButton && candidate.isShown() &&
+                    hasNativeGrokLabel(candidate, activity)) {
+                return candidate;
+            }
+            if (candidate instanceof ViewGroup) {
+                ViewGroup group = (ViewGroup) candidate;
+                for (int index = 0; index < group.getChildCount(); index++) {
+                    pending.addLast(group.getChildAt(index));
+                }
+            }
+        }
+        return null;
+    }
+
+    private static boolean hasNativeGrokLabel(View view, Activity activity) {
+        try {
+            int id = view.getId();
+            if (id != View.NO_ID) {
+                String entry = activity.getResources().getResourceEntryName(id).toLowerCase(Locale.ROOT);
+                if (entry.contains("ask_grok") || entry.contains("post_option_ask_grok")) return true;
+            }
+        } catch (Throwable ignored) { }
+
+        CharSequence description = view.getContentDescription();
+        if (description != null && isAskGrokLabel(description.toString())) return true;
+        if (view instanceof TextView && isAskGrokLabel(((TextView) view).getText().toString())) return true;
+        return false;
+    }
+
+    private static boolean isAskGrokLabel(String raw) {
+        if (raw == null) return false;
+        String value = raw.toLowerCase(Locale.ROOT);
+        return value.contains("ask grok") ||
+                value.contains("explain this post") ||
+                value.contains("explain with grok") ||
+                value.contains("post_option_ask_grok") ||
+                value.contains("اسأل grok") ||
+                value.contains("اشرح") && value.contains("grok");
+    }
+
+    private static View findClickableAncestor(View view, View boundary) {
+        View current = view;
+        for (int depth = 0; depth < 4 && current != null; depth++) {
+            if (current.isClickable() && current.isEnabled()) return current;
+            if (current == boundary) break;
+            android.view.ViewParent parent = current.getParent();
+            current = parent instanceof View ? (View) parent : null;
+        }
+        return null;
     }
 
     private static TextView createPlayerButton(Activity activity, View playerView) {
