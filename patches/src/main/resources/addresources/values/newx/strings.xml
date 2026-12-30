@@ -590,4 +590,11 @@
     <string name="piko_newx_bookmark_folders_sort_oldest">Oldest first</string>
     <string name="piko_newx_bookmark_folders_move_up">Move up</string>
     <string name="piko_newx_bookmark_folders_move_down">Move down</string>
+
+    <string name="piko_newx_group_ibrahim_buffer_title">Ibrahim Buffer</string>
+    <string name="piko_newx_group_ibrahim_buffer_summary">Control video buffering with independent profiles for 1x, 1.5x and 2x playback</string>
+    <string name="piko_newx_ibrahim_buffer_menu_title">Show buffer control in video menu</string>
+    <string name="piko_newx_ibrahim_buffer_menu_summary">Adds Ibrahim Buffer to the three-dot menu while a video player is active</string>
+    <string name="piko_newx_ibrahim_buffer_open_title">Open Ibrahim Buffer settings</string>
+    <string name="piko_newx_ibrahim_buffer_open_summary">Open saved buffer limits and the prefetch setting</string>
 </resources>
