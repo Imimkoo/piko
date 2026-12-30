@@ -49,7 +49,7 @@ public final class IbrahimArticleTranslator {
             "  const latin=/[A-Za-z]/g;",
             "  const ignored='nav,header,footer,button,a,[role=button],[role=navigation],input,textarea,script,style,[contenteditable=true],.ibrahim-article-translation';",
             "  function apply(id,value){",
-            "    const holder=document.querySelector('[data-ibrahim-translation-id="'+String(id).replace(/[^a-zA-Z0-9_-]/g,'')+'"]');",
+            "    const holder=document.querySelector('[data-ibrahim-translation-id=\\\"'+String(id).replace(/[^a-zA-Z0-9_-]/g,'')+'\\\"]');",
             "    if(!holder||!value) return;",
             "    holder.textContent=value;",
             "    holder.dataset.translationReady='1';",
@@ -156,7 +156,7 @@ public final class IbrahimArticleTranslator {
         }
     }
 
-    private static final class ArticleBridge {
+    public static final class ArticleBridge {
         private final ArticleState state;
 
         ArticleBridge(ArticleState state) {
@@ -187,6 +187,7 @@ public final class IbrahimArticleTranslator {
                     TranslationResult result = provider.translateText(text, null, targetLanguage);
                     if (result != null && !TextUtils.isEmpty(result.text)) {
                         translated = result.text.trim();
+                        if (CACHE.size() > 256) CACHE.clear();
                         CACHE.put(cacheKey, translated);
                     }
                 } catch (Throwable error) {
