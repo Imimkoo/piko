@@ -43,6 +43,9 @@ private const val CONTINUE_HOOK =
 private const val PLAYER_VIEW_CLASS = "Landroidx/media3/ui/PlayerView;"
 private const val ATTACH_PLAYER_HOOK =
     "$BUFFER_CONTROL_CLASS->attachPlayerView(Ljava/lang/Object;)V"
+private const val BACKGROUND_AUDIO_LISTENER_CLASS = "Lcom/x/media/playback/background/l;"
+private const val BACKGROUND_AUDIO_HOOK =
+    "$BUFFER_CONTROL_CLASS->shouldKeepBackgroundAudio(Ljava/lang/Object;)Z"
 
 private val PLAYER_VIEW_BINDING_FINGERPRINT =
     Fingerprint(
@@ -185,6 +188,44 @@ val ibrahimBufferControlPatch =
             }
             if (hookedPlayerViewCalls == 0) {
                 throw PatchException("Media3 PlayerView.setPlayer call-site scan returned no instructions")
+            }
+
+            // X has a native background-audio gate that disables the audio track for
+            // players it does not recognize as an approved background-audio player.
+            // The screen-off handler disables the video track for Ibrahim-managed
+            // players, so allow those players to retain their audio track.
+            val backgroundAudioClass = mutableClassDefBy(BACKGROUND_AUDIO_LISTENER_CLASS)
+            val backgroundAudioCallbacks =
+                backgroundAudioClass.methods.filter { method ->
+                    method.name != "<init>" &&
+                        method.returnType == "V" &&
+                        method.parameterTypes.size == 2 &&
+                        method.parameterTypes.all { it.startsWith("L") }
+                }
+            if (backgroundAudioCallbacks.size != 1) {
+                throw PatchException(
+                    "Ibrahim background audio: expected one X Media3 listener callback, found " +
+                        backgroundAudioCallbacks.joinToString { method ->
+                            "${method.name}(${method.parameterTypes.joinToString()})"
+                        },
+                )
+            }
+            val backgroundAudioCallback = backgroundAudioCallbacks.single()
+            val callbackPlayerRegister = backgroundAudioCallback.p0Register + 1
+            backgroundAudioCallback.insertHook(
+                index = 0,
+                excludedRegisters =
+                    (backgroundAudioCallback.p0Register until
+                        (backgroundAudioCallback.p0Register +
+                            backgroundAudioCallback.numberOfParameterRegisters)).toList(),
+                relocateBranchTargets = false,
+            ) {
+                val keepAudioRegister = scratchRegister(RegisterLimit.BYTE)
+                move(keepAudioRegister, callbackPlayerRegister, OBJECT_DESCRIPTOR)
+                invokeStatic(methodReference(BACKGROUND_AUDIO_HOOK), keepAudioRegister)
+                moveResult(keepAudioRegister, "Z")
+                ifEqz(keepAudioRegister, Target.Original)
+                returnVoid()
             }
         }
     }
