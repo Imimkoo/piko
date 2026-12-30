@@ -50,8 +50,8 @@ import java.util.WeakHashMap;
 /**
  * Ibrahim X's player-integrated buffer control.
  *
- * Long-pressing X's native playback-speed control opens per-speed buffer profiles.
- * The native tap-to-cycle behavior remains intact. Profile changes are persisted and
+ * A compact buffer-settings icon is inserted beside X's native playback-speed control.
+ * X's native speed tap and long-press behavior remain intact. Profile changes are persisted and
  * pushed to each active player's Media3 LoadControl immediately on its playback thread.
  */
 public final class IbrahimBufferControl {
