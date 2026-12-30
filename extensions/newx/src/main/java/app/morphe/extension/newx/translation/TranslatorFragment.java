@@ -58,17 +58,17 @@ public final class TranslatorFragment extends CustomScreenFragment {
         scroll.addView(content, new FrameLayout.LayoutParams(-1, -2));
         root.addView(scroll, matchParent());
 
-        content.addView(sectionHeader(context, "Translator"), new LinearLayout.LayoutParams(-1, -2));
+        content.addView(sectionHeader(context, "المترجم"), new LinearLayout.LayoutParams(-1, -2));
         providerRows = new LinearLayout(context);
         providerRows.setOrientation(LinearLayout.VERTICAL);
         content.addView(providerRows, new LinearLayout.LayoutParams(-1, -2));
 
-        ButtonView addButton = SettingsUi.dialogButton(context, "Add custom translator");
+        ButtonView addButton = SettingsUi.dialogButton(context, "إضافة مترجم مخصص");
         addButton.setOnClickListener(ignored -> showProviderTray(null));
         content.addView(addButton, new LinearLayout.LayoutParams(-1, Theme.dpToPx(context, 48f)));
 
         content.addView(SettingsUi.divider(context));
-        content.addView(sectionHeader(context, "Translate to"), new LinearLayout.LayoutParams(-1, -2));
+        content.addView(sectionHeader(context, "الترجمة إلى"), new LinearLayout.LayoutParams(-1, -2));
         content.addView(languageRow(context), new LinearLayout.LayoutParams(-1, -2));
 
         refresh();
@@ -80,7 +80,7 @@ public final class TranslatorFragment extends CustomScreenFragment {
         super.onResume();
         Activity activity = getActivity();
         if (activity instanceof NewXSettingsActivity settingsActivity) {
-            settingsActivity.setPageTitle("Translator");
+            settingsActivity.setPageTitle("المترجم");
         }
         refresh();
     }
@@ -140,7 +140,7 @@ public final class TranslatorFragment extends CustomScreenFragment {
         options.setOrientation(LinearLayout.VERTICAL);
 
         TrayView tray = new TrayView(context)
-                .setTitle("Translate to")
+               .setTitle("الترجمة إلى")
                 .setScrollableBodyView(options);
         for (String[] choice : TranslatorConfig.targetLanguageChoices()) {
             ChoiceRow row = SettingsUi.choiceRow(context, choice[1], choice[0].equals(current), false);
@@ -159,10 +159,10 @@ public final class TranslatorFragment extends CustomScreenFragment {
         Context context = requireContext();
         ProviderForm form = new ProviderForm(context, editing);
         TrayView tray = new TrayView(context)
-                .setTitle(editing == null ? "Add translator" : "Edit translator")
+               .setTitle(editing == null ? "إضافة مترجم" : "تعديل المترجم")
                 .setScrollableBodyView(form.body);
 
-        ButtonView save = SettingsUi.sheetButton(context, "Save");
+        ButtonView save = SettingsUi.sheetButton(context, "حفظ");
         save.setOnClickListener(ignored -> {
             TranslatorConfig.CustomProvider draft = form.draft();
             try {
@@ -183,14 +183,14 @@ public final class TranslatorFragment extends CustomScreenFragment {
         });
         tray.addButton(save);
 
-        ButtonView test = new ButtonView(context, ButtonView.ButtonStyle.TONAL, "Test");
+        ButtonView test = new ButtonView(context, ButtonView.ButtonStyle.TONAL, "اختبار");
         test.setPill(true);
         test.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         test.setOnClickListener(ignored -> runTest(form.draft()));
         tray.addButton(test);
 
         if (editing != null) {
-            ButtonView delete = SettingsUi.dialogButton(context, "Delete");
+            ButtonView delete = SettingsUi.dialogButton(context, "حذف");
             delete.setTextColor(Color.rgb(244, 33, 46));
             delete.setOnClickListener(ignored -> {
                 config.removeCustom(editing.id);
@@ -208,9 +208,9 @@ public final class TranslatorFragment extends CustomScreenFragment {
             try {
                 TranslationResult result = TranslatorConfig.providerFor(draft)
                         .translateText("Hola mundo", null, "en");
-                Utils.runOnMainThread(() -> Utils.showToastShort("Test OK: " + result.text));
+                Utils.runOnMainThread(() -> Utils.showToastShort("نجح الاختبار: " + result.text));
             } catch (Exception exception) {
-                Utils.runOnMainThread(() -> Utils.showToastShort("Test failed: " + errorMessage(exception)));
+                Utils.runOnMainThread(() -> Utils.showToastShort("فشل الاختبار: " + errorMessage(exception)));
             }
         });
     }
@@ -246,8 +246,8 @@ public final class TranslatorFragment extends CustomScreenFragment {
     @Nullable
     private static String summaryFor(String id, @Nullable TranslatorConfig.CustomProvider custom) {
         if (custom != null) return customSummary(custom);
-        if (TranslatorConfig.GOOGLE_ID.equals(id)) return "Free · translates post text";
-        if (TranslatorConfig.FXTWITTER_ID.equals(id)) return "Free · translates the whole post by ID";
+        if (TranslatorConfig.GOOGLE_ID.equals(id)) return "مجاني · يترجم نص المنشور";
+        if (TranslatorConfig.FXTWITTER_ID.equals(id)) return "مجاني · يترجم المنشور كاملًا باستخدام المعرّف";
         return null;
     }
 
@@ -279,7 +279,7 @@ public final class TranslatorFragment extends CustomScreenFragment {
 
     private Context requireContext() {
         Context context = getActivity();
-        if (context == null) throw new IllegalStateException("Translator activity is missing");
+        if (context == null) throw new IllegalStateException("شاشة إعدادات الترجمة غير متاحة");
         return context;
     }
 
@@ -292,10 +292,10 @@ public final class TranslatorFragment extends CustomScreenFragment {
         private static final String OPENAI_URL = "https://api.openai.com/v1";
         private static final String LIBRETRANSLATE_URL = "https://libretranslate.com";
         private static final String OPENAI_HINT =
-                "Any OpenAI-compatible API, e.g. https://api.deepseek.com, "
+                "أي واجهة متوافقة مع OpenAI، مثل https://api.deepseek.com، "
                         + "https://openrouter.ai/api/v1, http://localhost:11434/v1";
         private static final String DEEPL_HINT =
-                "Free keys end in :fx and use the free endpoint automatically.";
+                "مفاتيح الخطة المجانية تنتهي بـ :fx ويُستخدم عنوانها تلقائيًا.";
 
         final LinearLayout body;
         @Nullable private final String id;
@@ -328,13 +328,13 @@ public final class TranslatorFragment extends CustomScreenFragment {
                 body.addView(row, new LinearLayout.LayoutParams(-1, -2));
             }
 
-            name = SettingsUi.textInput(context, "Name", InputType.TYPE_CLASS_TEXT);
+            name = SettingsUi.textInput(context, "الاسم", InputType.TYPE_CLASS_TEXT);
             name.setText(editing == null ? "" : editing.name);
             body.addView(name, fieldParams(context));
 
             url = SettingsUi.textInput(
                     context,
-                    "URL",
+                    "الرابط (URL)",
                     InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI
             );
             url.setText(editing == null ? "" : editing.url);
@@ -343,13 +343,13 @@ public final class TranslatorFragment extends CustomScreenFragment {
             urlHint = SettingsUi.summaryText(context);
             body.addView(urlHint, fieldParams(context));
 
-            model = SettingsUi.textInput(context, "Model", InputType.TYPE_CLASS_TEXT);
+            model = SettingsUi.textInput(context, "النموذج", InputType.TYPE_CLASS_TEXT);
             model.setText(editing == null ? "" : editing.model);
             body.addView(model, fieldParams(context));
 
             apiKey = SettingsUi.textInput(
                     context,
-                    "API key",
+                    "مفتاح API",
                     InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD
             );
             apiKey.setText(editing == null ? "" : editing.apiKey);
@@ -396,8 +396,8 @@ public final class TranslatorFragment extends CustomScreenFragment {
 
             model.setVisibility(type == TranslatorConfig.CustomType.OPENAI ? View.VISIBLE : View.GONE);
             apiKey.setHint(type == TranslatorConfig.CustomType.LIBRETRANSLATE
-                    ? "API key (optional)"
-                    : "API key");
+                    ? "مفتاح API (اختياري)"
+                    : "مفتاح API");
         }
 
         @Nullable
