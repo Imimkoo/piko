@@ -6,4 +6,6 @@
     <string name="piko_newx_ibrahim_buffer_menu_summary">إضافة إعدادات بفر إبراهيم إلى قائمة الثلاث نقاط أثناء تشغيل الفيديو</string>
     <string name="piko_newx_ibrahim_buffer_open_title">فتح إعدادات بفر إبراهيم</string>
     <string name="piko_newx_ibrahim_buffer_open_summary">تعديل حدود البفر وحفظ إعدادات التحميل المسبق</string>
+    <string name="piko_newx_translation_automatic_title">ترجمة المنشورات تلقائيًا</string>
+    <string name="piko_newx_translation_automatic_summary">يترجم المنشورات والاقتباسات تلقائيًا باستخدام ترجمة Grok الأصلية من X، بما فيها المنشورات الإنجليزية.</string>
 </resources>
