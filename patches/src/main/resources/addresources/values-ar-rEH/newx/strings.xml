@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="piko_newx_group_ibrahim_buffer_title">بفر إبراهيم</string>
+    <string name="piko_newx_group_ibrahim_buffer_summary">التحكم في تحميل الفيديو بإعدادات مستقلة لسرعات 1 و1.5 و2</string>
+    <string name="piko_newx_ibrahim_buffer_menu_title">إظهار تحكم البفر في قائمة الفيديو</string>
+    <string name="piko_newx_ibrahim_buffer_menu_summary">إضافة إعدادات بفر إبراهيم إلى قائمة الثلاث نقاط أثناء تشغيل الفيديو</string>
+    <string name="piko_newx_ibrahim_buffer_open_title">فتح إعدادات بفر إبراهيم</string>
+    <string name="piko_newx_ibrahim_buffer_open_summary">تعديل حدود البفر وحفظ إعدادات التحميل المسبق</string>
+</resources>
