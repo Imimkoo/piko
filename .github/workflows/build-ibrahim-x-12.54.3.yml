@@ -146,6 +146,10 @@ jobs:
             "-OappName=X" \
             --enable "NewX: Show sensitive media" \
             --enable "NewX: Translator" \
+            --enable "NewX: Remove ads" \
+            --enable "NewX: Unlock downloads" \
+            --enable "NewX: Inline download button" \
+            --enable "NewX: Redirect downloads to chosen folder" \
             --striplibs arm64-v8a \
             --out "output/ibrahim-x-12.54.3-arm64.apk" \
             "x-official-12.54.3.apkm" 2>&1 | tee output/morphe-patch.log
@@ -192,6 +196,10 @@ jobs:
           grep -Fq "Applied: NewX: Clone" output/morphe-patch.log
           grep -Fq "Applied: NewX: Show sensitive media" output/morphe-patch.log
           grep -Fq "Applied: NewX: Translator" output/morphe-patch.log
+          grep -Fq "Applied: NewX: Remove ads" output/morphe-patch.log
+          grep -Fq "Applied: NewX: Unlock downloads" output/morphe-patch.log
+          grep -Fq "Applied: NewX: Inline download button" output/morphe-patch.log
+          grep -Fq "Applied: NewX: Redirect downloads to chosen folder" output/morphe-patch.log
           if grep -Fq "Applied: NewX: Disable video player scrolling" output/morphe-patch.log; then
             echo "Unexpected video-scroll disabling patch was applied"
             exit 1
