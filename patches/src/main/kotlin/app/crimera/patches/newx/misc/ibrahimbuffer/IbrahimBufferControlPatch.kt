@@ -13,6 +13,7 @@ import app.crimera.bytecode.methodReference
 import app.crimera.patches.common.requireExactlyOne
 import app.crimera.patches.common.scopedMatchAllOrNull
 import app.crimera.patches.newx.misc.extension.newXExtensionPatch
+import app.crimera.patches.newx.misc.extension.newXInitHook
 import app.crimera.patches.newx.utils.unsupportedOnMount
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.methodCall
@@ -188,6 +189,26 @@ val ibrahimBufferControlPatch =
             }
             if (hookedPlayerViewCalls == 0) {
                 throw PatchException("Media3 PlayerView.setPlayer call-site scan returned no instructions")
+            }
+
+            // Start the Activity/WebView scanner after the shared extension has published
+            // Utils.getContext(). This enables article auto-translation before any video opens.
+            val applicationOnCreate = newXInitHook.fingerprint.method
+            val returnIndices =
+                applicationOnCreate.instructions.indices
+                    .filter {
+                        applicationOnCreate.instructions[it].opcode ==
+                            com.android.tools.smali.dexlib2.Opcode.RETURN_VOID
+                    }
+                    .sortedDescending()
+            if (returnIndices.isEmpty()) {
+                throw PatchException("Ibrahim Buffer Control: X Application.onCreate has no return-void")
+            }
+            returnIndices.forEach { index ->
+                applicationOnCreate.addInstructions(
+                    index,
+                    "invoke-static {}, $BUFFER_CONTROL_CLASS->install()V",
+                )
             }
 
             // X has a native background-audio gate that disables the audio track for
