@@ -27,9 +27,9 @@ import com.android.tools.smali.dexlib2.iface.reference.FieldReference
 
 private const val BOOLEAN_DESCRIPTOR = "Z"
 private const val STRING_DESCRIPTOR = "Ljava/lang/String;"
-private const val GROK_POST_MODEL_DESCRIPTOR = "Lcom/p104x/urt/items/post/C109105z6;"
+private const val GROK_POST_MODEL_DESCRIPTOR = "Lcom/x/urt/items/post/z6;"
 private const val GROK_NOTIFICATION_MODEL_DESCRIPTOR =
-    "Lcom/p104x/urt/items/notification/C108461a0;"
+    "Lcom/x/urt/items/notification/a0;"
 
 private fun originalToStringMethod(descriptor: String, label: String) =
     classDefBy(descriptor).methods.singleOrNull { method ->
