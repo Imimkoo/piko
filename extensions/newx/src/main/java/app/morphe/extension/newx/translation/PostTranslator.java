@@ -123,8 +123,15 @@ public final class PostTranslator {
     }
 
     static void translateAutomatic(Object presenter, Object callback) {
-        if (!AutoTranslate.enabled()) return;
-        translateAccepted(presenter, callback, callback);
+        if (!AutoTranslate.enabled() || presenter == null || callback == null) return;
+        // Reuse X's own request handler so the automatic result is produced by Grok,
+        // with the same native request, loading/error and translated-post model as a manual tap.
+        requestNativeGrok(presenter, callback);
+    }
+
+    /** Replaced by the patch with a call to X's original Grok request handler. */
+    public static boolean requestNativeGrok(Object presenter, Object callback) {
+        throw new IllegalStateException("Unpatched native Grok request bridge");
     }
 
     private static boolean translateAccepted(Object presenter, Object callback, Object requestOwner) {
