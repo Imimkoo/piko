@@ -1,0 +1,39 @@
+name: Inspect APKCombo XAPK source
+
+on:
+  push:
+    branches:
+      - inspect/apkcombo-xapk
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: inspect/apkcombo-xapk
+          persist-credentials: false
+      - name: Fetch APKCombo download metadata
+        run: |
+          set -euo pipefail
+          mkdir -p output
+          for url in \
+            "https://apkcombo.com/x/com.twitter.android/" \
+            "https://apkcombo.com/x/com.twitter.android/download/apk"; do
+            name="$(echo "$url" | sed 's#https://##;s#/#_#g')"
+            curl -fL --retry 3 --max-time 50 \
+              -A "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131 Safari/537.36" \
+              "$url" -o "output/$name.html"
+          done
+          grep -Eoi '.{0,180}(download|xapk|fbd96575|\.apkm|\.xapk).{0,300}' output/*.html > output/download-links.txt || true
+          sha256sum output/*.html
+      - uses: actions/upload-artifact@v4
+        with:
+          name: APKCombo-X-source-html
+          path: output
+          if-no-files-found: error
+          retention-days: 7
