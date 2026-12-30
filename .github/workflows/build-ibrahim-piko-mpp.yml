@@ -3,7 +3,7 @@ name: Build Ibrahim X Piko MPP
 on:
   push:
     branches:
-      - ibrahim/x-12.54.3-buffer-toggle
+      - ibrahim/x-12.54.3-buffer-menu-next
   workflow_dispatch:
 
 permissions:
@@ -18,7 +18,7 @@ jobs:
       - name: Checkout Ibrahim X source on Piko 3.14
         uses: actions/checkout@v7
         with:
-          ref: ibrahim/x-12.54.3-buffer-toggle
+          ref: ibrahim/x-12.54.3-buffer-menu-next
 
       - name: Setup Java 17
         uses: actions/setup-java@v6
