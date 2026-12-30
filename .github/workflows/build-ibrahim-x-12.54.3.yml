@@ -115,7 +115,7 @@ jobs:
           "$AAPT2" dump badging "$BASE_APK" | grep -F "package: name='com.twitter.android' versionCode='312543001'"
           "$AAPT2" dump badging "$ARABIC_APK" | grep -F "package: name='com.twitter.android' versionCode='312543001'"
           for SPLIT in "$BASE_APK" "$ARABIC_APK" "$ARM64_APK"; do
-            "$APKSIGNER" verify --print-certs "$SPLIT" | grep -Fqi "40:f3:16:6b:b5:67:d3:14:4b:ca:7d:a4:66:bb:94:8b:78:22:70:ea"
+            "$APKSIGNER" verify --print-certs "$SPLIT" | grep -Fqi "40f3166bb567d3144bca7da466bb948b782270ea"
           done
           echo "Verified exact X 12.54.3 base, Arabic language split, and ARM64 split."
 
