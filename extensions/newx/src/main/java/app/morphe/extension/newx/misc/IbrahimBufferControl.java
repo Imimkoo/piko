@@ -130,7 +130,13 @@ public final class IbrahimBufferControl {
                             attachSpeedListener(player);
                         }
                         updateButton(button, playerView, player);
-                        updateInlineSeekBar(PLAYER_INLINE_SEEKBARS.get(playerView), playerView, player);
+                    }
+                }
+                synchronized (PLAYER_INLINE_SEEKBARS) {
+                    for (Map.Entry<View, SeekBar> entry : PLAYER_INLINE_SEEKBARS.entrySet()) {
+                        View playerView = entry.getKey();
+                        if (playerView == null || !playerView.isAttachedToWindow()) continue;
+                        updateInlineSeekBar(entry.getValue(), playerView, invoke(playerView, "getPlayer"));
                     }
                 }
             } catch (Throwable error) {
@@ -435,6 +441,8 @@ public final class IbrahimBufferControl {
         pending.add(playerView);
         View lastBottomControl = null;
         int playerHeight = Math.max(1, playerView.getHeight());
+        int[] playerLocation = new int[2];
+        playerView.getLocationOnScreen(playerLocation);
         while (!pending.isEmpty()) {
             View candidate = pending.removeFirst();
             if (candidate != playerView && candidate.isShown()) {
@@ -455,7 +463,9 @@ public final class IbrahimBufferControl {
                         containsAny(idName + " " + desc, "fullscreen", "full_screen", "pip", "cast", "settings")) {
                     int[] location = new int[2];
                     candidate.getLocationOnScreen(location);
-                    if (location[1] > playerHeight * 0.55f) lastBottomControl = candidate;
+                    if (location[1] - playerLocation[1] > playerHeight * 0.55f) {
+                        lastBottomControl = candidate;
+                    }
                 }
             }
             if (candidate instanceof ViewGroup) {
@@ -516,7 +526,7 @@ public final class IbrahimBufferControl {
                 int desiredIndex = row.indexOfChild(anchor) + (nativeSpeed ? 1 : 0);
                 if (button.getParent() == row) {
                     int currentIndex = row.indexOfChild(button);
-                    if (currentIndex == desiredIndex || currentIndex == desiredIndex + 1) {
+                    if (currentIndex == desiredIndex) {
                         button.setVisibility(anchor.isShown() ? View.VISIBLE : View.INVISIBLE);
                         updateButton(button, key, playerView == null ? null : invoke(playerView, "getPlayer"));
                         return;
@@ -638,11 +648,7 @@ public final class IbrahimBufferControl {
 
     private static void updateInlineSeekBar(SeekBar bar, View playerView, Object player) {
         if (bar == null || playerView == null) return;
-        if (!isInlinePlayerView(resolveActivity(playerView) == null
-                ? (Activity) playerView.getContext() : resolveActivity(playerView), playerView)) {
-            bar.setVisibility(View.GONE);
-            return;
-        }
+        if (bar.getVisibility() != View.VISIBLE) return;
         if (player == null) {
             bar.setVisibility(View.GONE);
             return;
