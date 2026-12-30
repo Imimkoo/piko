@@ -270,7 +270,7 @@ val newXTranslatorPatch =
                         id = "newx.translation.automatic",
                         strings = settingStrings("piko_newx_translation_automatic_title", summary = "piko_newx_translation_automatic_summary"),
                         order = 350,
-                        defaultValue = false,
+                        defaultValue = true,
                     )
                     customScreen(
                         id = "newx.translation.translator",
@@ -297,6 +297,7 @@ val newXTranslatorPatch =
             patchTranslationBridges(path, automaticPath)
             patchAutomaticTranslation(path, automaticPath)
             patchInlineRequest(path)
+            patchNativeAutomaticRequest(path)
             patchVisibility(path)
         }
     }
@@ -836,6 +837,30 @@ private fun patchInlineRequest(path: ResolvedTranslationPath) {
         returnObject(handled)
     }
 }
+
+private fun patchNativeAutomaticRequest(path: ResolvedTranslationPath) {
+    // AutoTranslate's callback implements Function1 and accepts native Grok translation
+    // states. Invoke the same X presenter method used by the manual Translate button.
+    requirePublicClass(path.presenterDescriptor)
+    exposeMethod(path.fetchMethod.toReference())
+
+    val extension = mutableClassDefBy(POST_TRANSLATOR_DESCRIPTOR)
+    val bridge = extension.requireBridge(
+        "requestNativeGrok",
+        OBJECT_DESCRIPTOR.repeat(2),
+        "Z",
+    ).withLocals(extension, 1)
+    bridge.patchBridge {
+        val presenter = bridge.p0Register
+        val callback = presenter + 1
+        checkCast(presenter, path.presenterDescriptor)
+        checkCast(callback, FUNCTION1_DESCRIPTOR)
+        invokeVirtual(path.fetchMethod.toReference(), presenter, callback)
+        constInt(0, 1)
+        returnValue(0)
+    }
+}
+
 
 private fun patchTranslationBridges(path: ResolvedTranslationPath, automatic: ResolvedAutomaticTranslationPath) {
     val extensionClass = mutableClassDefBy(POST_TRANSLATOR_DESCRIPTOR)
