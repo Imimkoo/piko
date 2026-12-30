@@ -8,7 +8,9 @@ package app.crimera.patches.newx.misc.ibrahimbuffer
 
 import app.crimera.bytecode.insertHook
 import app.crimera.patches.common.requireExactlyOne
+import app.crimera.patches.common.scopedMatchAllOrNull
 import app.crimera.patches.newx.models.fieldForOutlinedToStringField
+import app.crimera.patches.newx.models.fieldForOutlinedToStringLabel
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.StringComparisonType
 import app.morphe.patcher.string
@@ -24,10 +26,8 @@ import app.morphe.patcher.util.p0Register
 import app.morphe.patcher.util.removeFlags
 import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
-import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.reference.FieldReference
 
-private const val GROK_POST_MODEL = "C109105z6"
 private const val BOOLEAN_DESCRIPTOR = "Z"
 private const val STRING_DESCRIPTOR = "Ljava/lang/String;"
 
@@ -163,4 +163,5 @@ val ibrahimGrokEveryPostPatch =
                 listOf(notificationGrokField),
                 "notification post",
             )
-        }    }
+        }
+    }
