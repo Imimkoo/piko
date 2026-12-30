@@ -21,7 +21,6 @@ import android.text.InputType;
 import android.util.Log;
 import android.util.TypedValue;
 import android.view.Gravity;
-import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.WebView;
@@ -319,7 +318,6 @@ public final class IbrahimBufferControl {
                 }
                 View speedControl = findSpeedControl(activity, playerView);
                 if (speedControl != null) {
-                    attachSpeedControlMenu(activity, speedControl);
                     attachAtNativeSpeedControl(activity, speedControl);
                 }
             }
@@ -386,13 +384,11 @@ public final class IbrahimBufferControl {
             // Inline timeline previews and full-screen players both get the same buffer chip.
             View speedControl = findSpeedControl(activity, view);
             if (speedControl != null) {
-                attachSpeedControlMenu(activity, speedControl);
                 attachAtNativeSpeedControl(activity, speedControl);
             }
         }
         // X sometimes places its immersive speed row outside PlayerView.
         if (isSpeedControl(activity, view)) {
-            attachSpeedControlMenu(activity, view);
             View owner = findOwningPlayerView(view);
             if (owner == null) {
                 WeakReference<View> active = activePlayerView;
@@ -406,18 +402,6 @@ public final class IbrahimBufferControl {
                 scanTree(activity, group.getChildAt(index));
             }
         }
-    }
-
-    private static void attachSpeedControlMenu(Activity activity, View speedControl) {
-        if (speedControl == null) return;
-        View owner = findOwningPlayerView(speedControl);
-        if (owner == null) {
-            WeakReference<View> active = activePlayerView;
-            owner = active == null ? null : active.get();
-        }
-        if (owner != null) SPEED_CONTROL_OWNERS.put(speedControl, owner);
-        // The dedicated buffer icon opens the settings panel; keep X's native speed
-        // button tap and long-press behavior untouched.
     }
 
     private static View findOwningPlayerView(View view) {
