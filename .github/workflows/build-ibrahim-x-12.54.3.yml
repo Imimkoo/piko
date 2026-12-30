@@ -116,10 +116,27 @@ jobs:
           PY
           )"
           echo "Resolved fresh APKMirror bundle URL."
-          curl -fL --retry 5 --retry-all-errors --max-time 360 \
+          curl -fL --retry 5 --retry-all-errors --max-time 180 \
             -A "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131 Safari/537.36" \
             -e "$PAGE_URL" \
-            "$DOWNLOAD_URL" -o x-official-12.54.3.apkm
+            "$DOWNLOAD_URL" -o x-apkmirror-landing.html
+          DIRECT_URL="$(python3 - <<'PY'
+          import html, re
+          from pathlib import Path
+          source = Path("x-apkmirror-landing.html").read_text(errors="ignore")
+          pattern = r"""https?://www\\.apkmirror\\.com/wp-content/themes/APKMirror/download\\.php\\?id=[0-9]+&(?:amp;)?key=[a-f0-9]+"""
+          values = re.findall(pattern, source, re.I)
+          if not values:
+              raise SystemExit("APKMirror landing page did not expose the direct CDN download URL")
+          value = html.unescape(values[0]).replace("&amp;", "&")
+          print(value)
+          PY
+          )"
+          echo "Resolved the direct APKMirror CDN download endpoint."
+          curl -fL --retry 5 --retry-all-errors --max-time 420 \
+            -A "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131 Safari/537.36" \
+            -e "$DOWNLOAD_URL" \
+            "$DIRECT_URL" -o x-official-12.54.3.apkm
           test -s x-official-12.54.3.apkm
           unzip -tq x-official-12.54.3.apkm
           unzip -q x-official-12.54.3.apkm -d x-apkm-source
