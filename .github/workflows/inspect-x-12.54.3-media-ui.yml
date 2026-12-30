@@ -68,7 +68,10 @@ jobs:
               r"exo_playback_speed|PlayerView|media3|immersive.?video|"
               r"grok.{0,30}(button|media|video)|ask.?grok|"
               r"ai.?button|background.?audio|setTrackSelectionParameters|"
-              r"TRACK_TYPE_VIDEO|ACTION_SCREEN_OFF|localeConfig|AppLocales",
+              r"TRACK_TYPE_VIDEO|ACTION_SCREEN_OFF|localeConfig|AppLocales|"
+              r"GrokTranslateRequest|GrokPostState|GrokTranslatePostState|"
+              r"GrokTranslateResponse|GrokTranslate|translatePost|"
+              r"POST_AUTO_TRANSLATION_FEATURE_FLAG|grok_translations_post",
               re.I
           )
           source_root = root / "sources"
@@ -94,6 +97,23 @@ jobs:
                   for line_no in range(a,b):
                       report.append(f"{line_no+1}: {lines[line_no]}")
               selected.append(path)
+          # Copy every source class that contains the native Grok post translation request,
+          # response, presenter, or state markers.
+          grok_pattern = re.compile(
+              r"GrokTranslateRequest|GrokPostState|GrokTranslatePostState|"
+              r"GrokTranslateResponse|GrokTranslate|translatePost|"
+              r"POST_AUTO_TRANSLATION_FEATURE_FLAG|grok_translations_post",
+              re.I,
+          )
+          for path in source_root.rglob("*.java"):
+              try:
+                  content = path.read_text(errors="ignore")
+              except Exception:
+                  continue
+              if grok_pattern.search(content):
+                  dest = out / "grok-translation-sources" / path.relative_to(source_root)
+                  dest.parent.mkdir(parents=True, exist_ok=True)
+                  shutil.copy2(path, dest)
           (out / "source-hits.txt").write_text("\n".join(report))
           (out / "matched-class-list.txt").write_text(
               "\n".join(str(p.relative_to(source_root)) for p in selected)
