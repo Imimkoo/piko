@@ -258,19 +258,19 @@ val newXTranslatorPatch =
                         id = "newx.translation.force_button",
                         strings = settingStrings("piko_newx_translation_force_button_title", summary = "piko_newx_translation_force_button_summary"),
                         order = 200,
-                        defaultValue = false,
+                        defaultValue = true,
                     )
                     toggle(
                         id = "newx.translation.inline",
                         strings = settingStrings("piko_newx_translation_inline_title", summary = "piko_newx_translation_inline_summary"),
                         order = 300,
-                        defaultValue = false,
+                        defaultValue = true,
                     )
                     toggle(
                         id = "newx.translation.automatic",
                         strings = settingStrings("piko_newx_translation_automatic_title", summary = "piko_newx_translation_automatic_summary"),
                         order = 350,
-                        defaultValue = false,
+                        defaultValue = true,
                     )
                     customScreen(
                         id = "newx.translation.translator",
