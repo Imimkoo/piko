@@ -127,6 +127,7 @@ jobs:
             --patches "$MPP_PATH" \
             --exclusive \
             --enable "Ibrahim: Buffer Control" \
+            --enable "Ibrahim: Grok on Every Post" \
             --enable "NewX: Clone" \
             -OpackageName=com.twitter.android.ibrahim \
             "-OappName=X" \
@@ -173,6 +174,7 @@ jobs:
               print("APK entries:", len(names))
           PY
           grep -Fq "Applied: Ibrahim: Buffer Control" output/morphe-patch.log
+          grep -Fq "Applied: Ibrahim: Grok on Every Post" output/morphe-patch.log
           grep -Fq "Applied: NewX: Clone" output/morphe-patch.log
           grep -Fq "Applied: NewX: Show sensitive media" output/morphe-patch.log
           grep -Fq "Applied: NewX: Translator" output/morphe-patch.log
