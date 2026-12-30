@@ -107,6 +107,15 @@ internal object Groups {
             order = 100,
         )
 
+    val IBRAHIM_BUFFER =
+        SettingsGroupMetadata(
+            id = "newx.post_actions_media.ibrahim_buffer",
+            titleResourceName = "piko_newx_group_ibrahim_buffer_title",
+            summaryResourceName = "piko_newx_group_ibrahim_buffer_summary",
+            iconResourceName = "piko_ic_vector_settings_stroke",
+            order = 225,
+        )
+
     val INLINE_DOWNLOAD =
         SettingsGroupMetadata(
             id = "newx.post_actions_media.inline_download",
