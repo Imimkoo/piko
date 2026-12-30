@@ -110,7 +110,7 @@ public final class AutoTranslate {
     }
 
     static boolean enabled() {
-        return SettingsRegistry.getBooleanOrDefault(SETTING, false);
+        return SettingsRegistry.getBooleanOrDefault(SETTING, true);
     }
 
     private static final class Binding implements Runnable, Function1<Object, Object> {
