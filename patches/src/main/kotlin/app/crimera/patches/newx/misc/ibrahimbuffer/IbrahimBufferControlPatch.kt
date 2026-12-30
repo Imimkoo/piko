@@ -72,7 +72,7 @@ val ibrahimBufferControlPatch =
     patch(
         name = "Ibrahim: Buffer Control",
         description =
-            "Adds per-speed 1x, 1.5x and 2x buffer profiles to X's native playback-speed control. Long-press opens live 1–10 second controls; normal speed cycling is preserved.",
+            "Adds a compact buffer-settings icon beside X's native playback-speed control. Normal speed cycling and native long-press behavior are preserved.",
         default = false,
     ) {
         unsupportedOnMount(default = false)
