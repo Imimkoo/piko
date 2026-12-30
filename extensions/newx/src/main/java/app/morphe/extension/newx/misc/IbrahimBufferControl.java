@@ -723,23 +723,24 @@ public final class IbrahimBufferControl {
                 background.setColor(0xE619202B);
                 background.setStroke(dp(activity, 1), 0xAA8D8DFF);
                 button.setBackground(background);
-                View player = playerView;
-                button.setOnClickListener(ignored ->
-                        invokeNativeGrokAction(resolveActivity(player), player, button));
                 PLAYER_GROK_BUTTONS.put(playerView, button);
             }
 
-            if (button.getParent() instanceof ViewGroup && button.getParent() != host) {
-                ((ViewGroup) button.getParent()).removeView(button);
+            View player = playerView;
+            TextView grokButton = button;
+            grokButton.setOnClickListener(ignored ->
+                    invokeNativeGrokAction(resolveActivity(player), player, grokButton));
+            if (grokButton.getParent() instanceof ViewGroup && grokButton.getParent() != host) {
+                ((ViewGroup) grokButton.getParent()).removeView(grokButton);
             }
             FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
                     dp(activity, 54), dp(activity, 30), Gravity.BOTTOM | Gravity.START);
             params.bottomMargin = dp(activity, 52);
             params.leftMargin = dp(activity, 12);
-            if (button.getParent() != host) host.addView(button, params);
-            else button.setLayoutParams(params);
-            button.setVisibility(playerView.isShown() ? View.VISIBLE : View.INVISIBLE);
-            button.bringToFront();
+            if (grokButton.getParent() != host) host.addView(grokButton, params);
+            else grokButton.setLayoutParams(params);
+            grokButton.setVisibility(playerView.isShown() ? View.VISIBLE : View.INVISIBLE);
+            grokButton.bringToFront();
         } catch (Throwable error) {
             Log.w(TAG, "Could not attach the native Grok shortcut to PlayerView", error);
         }
