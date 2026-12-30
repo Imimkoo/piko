@@ -236,6 +236,9 @@ jobs:
           sha256sum output/ibrahim-x-12.54.3-arm64.apk
 
       - name: Verify APK payload and buffer integration
+        env:
+          IBRAHIM_SIGNING_STORE_PASSWORD: ${{ secrets.IBRAHIM_SIGNING_STORE_PASSWORD }}
+          IBRAHIM_SIGNING_KEY_ALIAS: ${{ secrets.IBRAHIM_SIGNING_KEY_ALIAS }}
         run: |
           set -euo pipefail
           APK="output/ibrahim-x-12.54.3-arm64.apk"
