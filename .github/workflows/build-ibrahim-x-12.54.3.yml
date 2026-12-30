@@ -3,7 +3,7 @@ name: Build X with Ibrahim Buffer Control
 on:
   push:
     branches:
-      - ibrahim/x-12.54.3-buffer-toggle
+      - ibrahim/x-12.54.3-buffer-menu-next
   workflow_dispatch:
 
 permissions:
@@ -18,7 +18,7 @@ jobs:
       - name: Checkout Ibrahim X on Piko 3.14
         uses: actions/checkout@v7
         with:
-          ref: ibrahim/x-12.54.3-buffer-toggle
+          ref: ibrahim/x-12.54.3-buffer-menu-next
           persist-credentials: false
 
       - name: Setup Java 17 for Piko
@@ -144,25 +144,91 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - name: Patch X with Ibrahim buffer control
+      - name: Prepare persistent Ibrahim signing keystore
+        env:
+          IBRAHIM_SIGNING_KEYSTORE_B64: ${{ secrets.IBRAHIM_SIGNING_KEYSTORE_B64 }}
+          IBRAHIM_SIGNING_STORE_PASSWORD: ${{ secrets.IBRAHIM_SIGNING_STORE_PASSWORD }}
+          IBRAHIM_SIGNING_KEY_ALIAS: ${{ secrets.IBRAHIM_SIGNING_KEY_ALIAS }}
+          IBRAHIM_SIGNING_KEY_PASSWORD: ${{ secrets.IBRAHIM_SIGNING_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for NAME in IBRAHIM_SIGNING_KEYSTORE_B64 IBRAHIM_SIGNING_STORE_PASSWORD IBRAHIM_SIGNING_KEY_ALIAS IBRAHIM_SIGNING_KEY_PASSWORD; do
+            if [[ -z "${!NAME:-}" ]]; then
+              echo "::error::Missing GitHub Actions secret: $NAME. Refusing to create an APK with a temporary signing key."
+              exit 1
+            fi
+          done
+          printf '%s' "$IBRAHIM_SIGNING_KEYSTORE_B64" | base64 --decode > ibrahim-release.p12
+          chmod 600 ibrahim-release.p12
+          keytool -list -v -storetype PKCS12 -keystore ibrahim-release.p12 \
+            -storepass "$IBRAHIM_SIGNING_STORE_PASSWORD" \
+            -alias "$IBRAHIM_SIGNING_KEY_ALIAS" >/dev/null
+          echo "Persistent Ibrahim release keystore validated."
+
+      - name: Patch X with Ibrahim buffer menu and all compatible Piko features
+        env:
+          IBRAHIM_SIGNING_KEYSTORE_B64: ${{ secrets.IBRAHIM_SIGNING_KEYSTORE_B64 }}
+          IBRAHIM_SIGNING_STORE_PASSWORD: ${{ secrets.IBRAHIM_SIGNING_STORE_PASSWORD }}
+          IBRAHIM_SIGNING_KEY_ALIAS: ${{ secrets.IBRAHIM_SIGNING_KEY_ALIAS }}
+          IBRAHIM_SIGNING_KEY_PASSWORD: ${{ secrets.IBRAHIM_SIGNING_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           mkdir -p output
-          java -jar morphe-desktop.jar patch \
-            --patches "$MPP_PATH" \
-            --exclusive \
-            --enable "Ibrahim: Buffer Control" \
-            --enable "NewX: Clone" \
-            -OpackageName=com.twitter.android.ibrahim \
-            "-OappName=X" \
-            --enable "NewX: Show sensitive media" \
-            --enable "NewX: Translator" \
-            --enable "NewX: Remove ads" \
-            --enable "NewX: Unlock downloads" \
-            --enable "NewX: Inline download button" \
-            --enable "NewX: Redirect downloads to chosen folder" \
-            --striplibs arm64-v8a \
-            --out "output/ibrahim-x-12.54.3-arm64.apk" \
+
+          # Use the complete Piko patch catalog, but keep the diagnostic object browser
+          # out because Ibrahim Buffer uses its menu carrier; preserve normal vertical
+          # video navigation by leaving the "Disable video player scrolling" patch off.
+          mapfile -t ENABLED_NEWX_PATCHES < <(python - <<'PY'
+          import json
+          path = "patches-list.json"
+          with open(path, encoding="utf-8") as handle:
+              catalog = json.load(handle)
+          excluded = {
+              "NewX: Browse tweet object",
+              "NewX: Disable video player scrolling",
+              "NewX: Clone",
+          }
+          selected = []
+          for patch in catalog.get("patches", []):
+              name = patch.get("name", "")
+              if not name.startswith("NewX: ") or name in excluded:
+                  continue
+              compatible = any(
+                  target.get("version") == "12.54.3-prod.01"
+                  for package in patch.get("compatiblePackages", [])
+                  if package.get("packageName") == "com.twitter.android"
+                  for target in package.get("targets", [])
+              )
+              if compatible:
+                  selected.append(name)
+          if len(selected) < 45:
+              raise SystemExit(f"Expected at least 45 compatible NewX patches, found {len(selected)}")
+          print("\n".join(sorted(set(selected))))
+          PY
+          )
+          printf '%s\n' "${ENABLED_NEWX_PATCHES[@]}" | tee output/enabled-piko-patches.txt
+          echo "Selected ${#ENABLED_NEWX_PATCHES[@]} compatible Piko NewX patches."
+
+          PATCH_ARGS=(
+            --patches "$MPP_PATH"
+            --exclusive
+            --enable "Ibrahim: Buffer Control"
+            --enable "NewX: Clone"
+            -OpackageName=com.twitter.android.ibrahim
+            "-OappName=X"
+            --striplibs arm64-v8a
+            --keystore ibrahim-release.p12
+            --keystore-password "$IBRAHIM_SIGNING_STORE_PASSWORD"
+            --keystore-entry-alias "$IBRAHIM_SIGNING_KEY_ALIAS"
+            --keystore-entry-password "$IBRAHIM_SIGNING_KEY_PASSWORD"
+            --signer "Ibrahim X"
+            --out "output/ibrahim-x-12.54.3-arm64.apk"
+          )
+          for patch_name in "${ENABLED_NEWX_PATCHES[@]}"; do
+            PATCH_ARGS+=(--enable "$patch_name")
+          done
+
+          java -jar morphe-desktop.jar patch "${PATCH_ARGS[@]}" \
             "x-official-12.54.3.apkm" 2>&1 | tee output/morphe-patch.log
 
           test -s output/ibrahim-x-12.54.3-arm64.apk
@@ -176,6 +242,12 @@ jobs:
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           AAPT2="$(command -v aapt2 || find "$SDK_ROOT/build-tools" -type f -name aapt2 -perm -u+x 2>/dev/null | sort -V | tail -n 1)"
           test -n "$AAPT2"
+          APKSIGNER="$(command -v apksigner || find "$SDK_ROOT/build-tools" -type f -name apksigner -perm -u+x 2>/dev/null | sort -V | tail -n 1)"
+          test -n "$APKSIGNER"
+          EXPECTED_CERT_SHA256="$(keytool -list -v -storetype PKCS12 -keystore ibrahim-release.p12 -storepass "$IBRAHIM_SIGNING_STORE_PASSWORD" -alias "$IBRAHIM_SIGNING_KEY_ALIAS" | awk '/SHA256:/{print $2; exit}' | tr -d ':' | tr 'A-F' 'a-f')"
+          ACTUAL_CERT_SHA256="$("$APKSIGNER" verify --print-certs "$APK" | awk -F': ' '/Signer #1 certificate SHA-256 digest/{print $2; exit}' | tr -d ':' | tr 'A-F' 'a-f')"
+          test -n "$EXPECTED_CERT_SHA256" && test "$ACTUAL_CERT_SHA256" = "$EXPECTED_CERT_SHA256"
+          echo "Verified persistent Ibrahim signer SHA-256: $ACTUAL_CERT_SHA256"
           APP_ID="$("$AAPT2" dump packagename "$APK")"
           test "$APP_ID" = "com.twitter.android.ibrahim"
           echo "Verified application ID: $APP_ID"
@@ -205,17 +277,17 @@ jobs:
           PY
           grep -Fq "Applied: Ibrahim: Buffer Control" output/morphe-patch.log
           grep -Fq "Applied: NewX: Clone" output/morphe-patch.log
-          grep -Fq "Applied: NewX: Show sensitive media" output/morphe-patch.log
-          grep -Fq "Applied: NewX: Translator" output/morphe-patch.log
-          grep -Fq "Applied: NewX: Remove ads" output/morphe-patch.log
-          grep -Fq "Applied: NewX: Unlock downloads" output/morphe-patch.log
-          grep -Fq "Applied: NewX: Inline download button" output/morphe-patch.log
-          grep -Fq "Applied: NewX: Redirect downloads to chosen folder" output/morphe-patch.log
+          while IFS= read -r patch_name; do
+            grep -Fq "Applied: $patch_name" output/morphe-patch.log || {
+              echo "Expected compatible Piko patch was not applied: $patch_name"
+              exit 1
+            }
+          done < output/enabled-piko-patches.txt
           if grep -Fq "Applied: NewX: Disable video player scrolling" output/morphe-patch.log; then
             echo "Unexpected video-scroll disabling patch was applied"
             exit 1
           fi
-          grep -E "Applied: Ibrahim: Buffer Control|Applied: NewX: Clone|Applied: NewX: Show sensitive media|Successfully" output/morphe-patch.log | tail -80
+          grep -E "Applied: Ibrahim: Buffer Control|Applied: NewX: Clone|Applied: NewX: Remove ads|Applied: NewX: Translator" output/morphe-patch.log | tail -80
 
       - name: Upload installable Ibrahim X APK and build evidence
         uses: actions/upload-artifact@v4
@@ -224,6 +296,7 @@ jobs:
           path: |
             output/ibrahim-x-12.54.3-arm64.apk
             output/morphe-patch.log
+            output/enabled-piko-patches.txt
             ${{ env.MPP_PATH }}
           if-no-files-found: error
           retention-days: 30
