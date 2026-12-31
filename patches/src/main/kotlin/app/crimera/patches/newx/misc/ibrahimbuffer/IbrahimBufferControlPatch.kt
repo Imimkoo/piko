@@ -64,11 +64,8 @@ private const val IMMERSIVE_VIDEO_MENU_CLASS = "Lcom/x/video/tab/id;"
 private const val IMMERSIVE_VIDEO_MENU_OPTION_DESCRIPTOR =
     "Lapp/morphe/extension/newx/misc/IbrahimVideoMenuOption;"
 private const val LIST_DESCRIPTOR = "Ljava/util/List;"
-private const val NATIVE_BACKGROUND_COMPOSABLE_CLASS = "Lcom/x/android/firebase/q;"
 private const val NATIVE_BACKGROUND_CONTROLLER_CLASS = "Lcom/x/media/controller/background/e;"
 private const val NATIVE_BACKGROUND_SETTINGS_CLASS = "Lcom/x/media/playback/background/a;"
-private const val NATIVE_PIP_CONTROLLER_CLASS = "Lcom/x/media/playback/pip/p;"
-private const val NATIVE_PIP_FLOW_DESCRIPTOR = "Lkotlinx/coroutines/flow/k;"
 
 private val PLAYER_VIEW_BINDING_FINGERPRINT =
     Fingerprint(
@@ -333,78 +330,6 @@ val ibrahimBufferControlPatch =
                     listRegister,
                 )
                 moveResult(listRegister, LIST_DESCRIPTOR)
-            }
-
-            // Capture the exact native X background controller and PiP state flow from
-            // the existing Compose host. Reuse these inputs rather than creating an
-            // independent MediaSessionService or bypassing X's player lifecycle.
-            val nativeBackgroundComposable = mutableClassDefBy(NATIVE_BACKGROUND_COMPOSABLE_CLASS)
-            val backgroundComposeMethod =
-                requireExactlyOne(
-                    "X native background playback Compose host",
-                    nativeBackgroundComposable.methods.filter { method ->
-                        method.name == "s0" &&
-                            method.returnType == "Landroidx/compose/runtime/q1;" &&
-                            method.parameterTypes.map(CharSequence::toString) ==
-                                listOf(
-                                    "Lcom/x/media/playback/background/g;",
-                                    "Landroidx/compose/runtime/Composer;",
-                                )
-                    },
-                )
-            val nativeControllerRegisters =
-                backgroundComposeMethod.instructions.mapNotNull { instruction ->
-                    if (instruction.opcode != Opcode.CHECK_CAST) return@mapNotNull null
-                    val reference = instruction.getReference<com.android.tools.smali.dexlib2.iface.reference.TypeReference>()
-                        ?: return@mapNotNull null
-                    if (reference.type == "Lcom/x/media/playback/background/e;") {
-                        (instruction as? OneRegisterInstruction)?.registerA
-                    } else {
-                        null
-                    }
-                }
-            val nativeControllerRegister =
-                requireExactlyOne("X native background controller local", nativeControllerRegisters)
-
-            val pipFlowCallIndices =
-                backgroundComposeMethod.instructions.mapIndexedNotNull { index, instruction ->
-                    if (instruction.opcode != Opcode.INVOKE_INTERFACE &&
-                        instruction.opcode != Opcode.INVOKE_INTERFACE_RANGE
-                    ) return@mapIndexedNotNull null
-                    val reference = instruction.getReference<MethodReference>() ?: return@mapIndexedNotNull null
-                    index.takeIf {
-                        reference.definingClass == NATIVE_PIP_CONTROLLER_CLASS &&
-                            reference.name == "d" &&
-                            reference.returnType == NATIVE_PIP_FLOW_DESCRIPTOR &&
-                            reference.parameterTypes.isEmpty()
-                    }
-                }
-            val pipFlowCall =
-                requireExactlyOne("X native PiP active-state flow", pipFlowCallIndices)
-            val pipFlowResult =
-                backgroundComposeMethod.instructions.getOrNull(pipFlowCall + 1) as? OneRegisterInstruction
-                    ?: throw PatchException("X PiP state flow has no move-result object")
-            if (pipFlowResult.opcode != Opcode.MOVE_RESULT_OBJECT) {
-                throw PatchException("X PiP active-state flow result is not an object")
-            }
-            val pipFlowRegister = pipFlowResult.registerA
-            backgroundComposeMethod.insertHook(
-                index = pipFlowCall + 2,
-                excludedRegisters =
-                    (backgroundComposeMethod.p0Register until
-                        (backgroundComposeMethod.p0Register +
-                            backgroundComposeMethod.numberOfParameterRegisters)).toList() +
-                        backgroundComposeMethod.p0Register + nativeControllerRegister + pipFlowRegister,
-                relocateBranchTargets = false,
-            ) {
-                invokeStatic(
-                    methodReference(
-                        "$BUFFER_CONTROL_CLASS->captureBackgroundPlaybackContext(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)V",
-                    ),
-                    backgroundComposeMethod.p0Register,
-                    nativeControllerRegister,
-                    pipFlowRegister,
-                )
             }
 
             // X's rollout thresholds default to zero when the background-audio feature
