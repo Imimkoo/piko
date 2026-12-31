@@ -1,4 +1,4 @@
-name: Build Ibrahim X 12.54.4 — background and buffer compatibility probe
+name: Build Ibrahim X 12.54.4 — full Ibrahim feature pack
 
 on:
   push:
