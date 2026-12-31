@@ -193,6 +193,7 @@ jobs:
           excluded = {
               "NewX: Browse tweet object",
               "NewX: Disable video player scrolling",
+              "NewX: Restore Twitter branding",
               "NewX: Clone",
           }
           selected = []
@@ -263,6 +264,13 @@ jobs:
           APP_ID="$("$AAPT2" dump packagename "$APK")"
           test "$APP_ID" = "com.twitter.android.ibrahim"
           echo "Verified application ID: $APP_ID"
+          "$AAPT2" dump badging "$APK" | grep -F "application-label:'X'"
+          echo "Verified X branding (Twitter branding patch is excluded)."
+          "$AAPT2" dump resources "$APK" > output/resources-dump.txt
+          grep -Fq "تشغيل الفيديو التالي تلقائيًا" output/resources-dump.txt
+          grep -Fq "إضافة إلى المشاهدة دون اتصال" output/resources-dump.txt
+          grep -Fq "تشغيل الصوت في الخلفية" output/resources-dump.txt
+          echo "Verified Arabic immersive-video menu strings and Ibrahim audio action."
 
           python - <<'PY'
           import zipfile
@@ -289,6 +297,11 @@ jobs:
           PY
           grep -Fq "Applied: Ibrahim: Buffer Control" output/morphe-patch.log
           grep -Fq "Applied: NewX: Clone" output/morphe-patch.log
+          if grep -Fq "Applied: NewX: Restore Twitter branding" output/morphe-patch.log; then
+            echo "Unexpected Twitter branding patch was applied"
+            exit 1
+          fi
+          grep -Fq "Applied: Ibrahim: Buffer Control" output/morphe-patch.log
           while IFS= read -r patch_name; do
             grep -Fq "Applied: $patch_name" output/morphe-patch.log || {
               echo "Expected compatible Piko patch was not applied: $patch_name"
