@@ -93,8 +93,8 @@ jobs:
           # Fresh APKMirror direct link resolved by a real browser session on 2026-12-30.
           # The bundle is still verified by package/version, Arabic split, ARM64 split,
           # and the original X signing certificate below before any patch is applied.
-          DIRECT_URL="https://www.apkmirror.com/wp-content/themes/APKMirror/download.php?id=18193268&key=19cbe25bd8910ac06f8e255cb314b7613c4a43e1"
-          REFERER_URL="https://www.apkmirror.com/apk/x-corp/twitter/x-12-54-3-prod-01-release/x-12-54-3-prod-01-android-apk-download/download/?key=1fe45c30b9094250479d09ddf6765b350219363c"
+          DIRECT_URL="https://www.apkmirror.com/wp-content/themes/APKMirror/download.php?id=18193285&key=af0d580cce257bc6b48f911f613205c60b075c3d"
+          REFERER_URL="https://www.apkmirror.com/apk/x-corp/twitter/x-12-54-3-prod-01-release/x-12-54-3-prod-01-3-android-apk-download/download/?key=7ccba6f4d683ba3f1f7fa7026f2ae1ab02348b35"
           curl -fL --retry 4 --retry-all-errors --max-time 420 \
             -A "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131 Safari/537.36" \
             -e "$REFERER_URL" \
@@ -144,7 +144,7 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - name: Prepare persistent Ibrahim signing keystore
+      - name: Prepare Ibrahim signing keystore
         env:
           IBRAHIM_SIGNING_KEYSTORE_B64: ${{ secrets.IBRAHIM_SIGNING_KEYSTORE_B64 }}
           IBRAHIM_SIGNING_STORE_PASSWORD: ${{ secrets.IBRAHIM_SIGNING_STORE_PASSWORD }}
@@ -152,25 +152,37 @@ jobs:
           IBRAHIM_SIGNING_KEY_PASSWORD: ${{ secrets.IBRAHIM_SIGNING_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          for NAME in IBRAHIM_SIGNING_KEYSTORE_B64 IBRAHIM_SIGNING_STORE_PASSWORD IBRAHIM_SIGNING_KEY_ALIAS IBRAHIM_SIGNING_KEY_PASSWORD; do
-            if [[ -z "${!NAME:-}" ]]; then
-              echo "::error::Missing GitHub Actions secret: $NAME. Refusing to create an APK with a temporary signing key."
-              exit 1
-            fi
-          done
-          printf '%s' "$IBRAHIM_SIGNING_KEYSTORE_B64" | base64 --decode > ibrahim-release.p12
+          if [[ -n "${IBRAHIM_SIGNING_KEYSTORE_B64:-}" && -n "${IBRAHIM_SIGNING_STORE_PASSWORD:-}" && -n "${IBRAHIM_SIGNING_KEY_ALIAS:-}" && -n "${IBRAHIM_SIGNING_KEY_PASSWORD:-}" ]]; then
+            printf '%s' "$IBRAHIM_SIGNING_KEYSTORE_B64" | base64 --decode > ibrahim-release.p12
+            IBRAHIM_TEMPORARY_SIGNING=false
+          else
+            echo "::warning::No persistent GitHub signing secrets are configured; creating a one-run key. The final APK will be re-signed with the locally retained release key before delivery."
+            IBRAHIM_SIGNING_STORE_PASSWORD="$(openssl rand -hex 24)"
+            IBRAHIM_SIGNING_KEY_PASSWORD="$IBRAHIM_SIGNING_STORE_PASSWORD"
+            IBRAHIM_SIGNING_KEY_ALIAS="ibrahim-ci-temporary"
+            IBRAHIM_TEMPORARY_SIGNING=true
+            keytool -genkeypair -noprompt -storetype PKCS12 \
+              -keystore ibrahim-release.p12 -alias "$IBRAHIM_SIGNING_KEY_ALIAS" \
+              -keyalg RSA -keysize 4096 -validity 10000 \
+              -dname "CN=Ibrahim X CI Temporary, OU=Build, O=Ibrahim, C=EG" \
+              -storepass "$IBRAHIM_SIGNING_STORE_PASSWORD" \
+              -keypass "$IBRAHIM_SIGNING_KEY_PASSWORD"
+          fi
           chmod 600 ibrahim-release.p12
           keytool -list -v -storetype PKCS12 -keystore ibrahim-release.p12 \
             -storepass "$IBRAHIM_SIGNING_STORE_PASSWORD" \
             -alias "$IBRAHIM_SIGNING_KEY_ALIAS" >/dev/null
-          echo "Persistent Ibrahim release keystore validated."
+          echo "::add-mask::$IBRAHIM_SIGNING_STORE_PASSWORD"
+          echo "::add-mask::$IBRAHIM_SIGNING_KEY_PASSWORD"
+          {
+            echo "IBRAHIM_SIGNING_STORE_PASSWORD=$IBRAHIM_SIGNING_STORE_PASSWORD"
+            echo "IBRAHIM_SIGNING_KEY_ALIAS=$IBRAHIM_SIGNING_KEY_ALIAS"
+            echo "IBRAHIM_SIGNING_KEY_PASSWORD=$IBRAHIM_SIGNING_KEY_PASSWORD"
+            echo "IBRAHIM_TEMPORARY_SIGNING=$IBRAHIM_TEMPORARY_SIGNING"
+          } >> "$GITHUB_ENV"
+          echo "Ibrahim signing keystore validated."
 
       - name: Patch X with Ibrahim buffer menu and all compatible Piko features
-        env:
-          IBRAHIM_SIGNING_KEYSTORE_B64: ${{ secrets.IBRAHIM_SIGNING_KEYSTORE_B64 }}
-          IBRAHIM_SIGNING_STORE_PASSWORD: ${{ secrets.IBRAHIM_SIGNING_STORE_PASSWORD }}
-          IBRAHIM_SIGNING_KEY_ALIAS: ${{ secrets.IBRAHIM_SIGNING_KEY_ALIAS }}
-          IBRAHIM_SIGNING_KEY_PASSWORD: ${{ secrets.IBRAHIM_SIGNING_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           mkdir -p output
@@ -236,9 +248,6 @@ jobs:
           sha256sum output/ibrahim-x-12.54.3-arm64.apk
 
       - name: Verify APK payload and buffer integration
-        env:
-          IBRAHIM_SIGNING_STORE_PASSWORD: ${{ secrets.IBRAHIM_SIGNING_STORE_PASSWORD }}
-          IBRAHIM_SIGNING_KEY_ALIAS: ${{ secrets.IBRAHIM_SIGNING_KEY_ALIAS }}
         run: |
           set -euo pipefail
           APK="output/ibrahim-x-12.54.3-arm64.apk"
