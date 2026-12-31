@@ -16,6 +16,7 @@ import app.crimera.patches.newx.misc.extension.newXExtensionPatch
 import app.crimera.patches.newx.settings.Categories
 import app.crimera.patches.newx.settings.newXToggle
 import app.crimera.patches.newx.utils.unsupportedOnMount
+import app.crimera.patches.newx.utils.Constants.COMPATIBILITY_NEW_X
 import app.crimera.patches.settings.SettingReadRegisterConstraint
 import app.crimera.patches.settings.injectRead
 import app.crimera.patches.settings.settingStrings
@@ -64,6 +65,7 @@ val newXFullWidthVideoPatch =
         description = "Lets inline videos expand to the screen width while preserving their source aspect ratio.",
     ) {
         unsupportedOnMount()
+        compatibleWith(COMPATIBILITY_NEW_X)
         dependsOn(newXExtensionPatch)
         category("NewX patches")
 
