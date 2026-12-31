@@ -567,4 +567,19 @@
     <string name="piko_newx_bookmark_folders_move_down">تحريك لأسفل</string>
     <string name="piko_newx_full_width_video_title">حجم الفيديو داخل المنشورات</string>
     <string name="piko_newx_full_width_video_summary">يوسّع الفيديو داخل المنشور لعرض الشاشة مع الحفاظ على نسبة أبعاده الأصلية.</string>
+    <string name="piko_newx_group_video_playback_title">تشغيل الفيديو</string>
+    <string name="piko_newx_group_video_playback_summary">أدوات التحكم في الفيديو وإعدادات التخزين المؤقت</string>
+    <string name="piko_newx_inline_seek_bar_title">إظهار شريط تقديم الفيديو داخل المنشور</string>
+    <string name="piko_newx_inline_seek_bar_summary">إظهار الوقت والتقدم المحمّل وشريط تقديم قابل للسحب في الخلاصة وصفحات المنشورات</string>
+    <string name="piko_newx_buffering_enabled_title">تفعيل التخزين المؤقت الذكي</string>
+    <string name="piko_newx_buffering_enabled_summary">تطبيق إعداد تخزين مؤقت مستقل حسب سرعة تشغيل الفيديو الحالية</string>
+    <string name="piko_newx_buffering_1x_title">إعداد التخزين المؤقت عند 1×</string>
+    <string name="piko_newx_buffering_1x_summary">اختر مقدار التحميل المسبق عند السرعة العادية</string>
+    <string name="piko_newx_buffering_1_5x_title">إعداد التخزين المؤقت عند 1.5×</string>
+    <string name="piko_newx_buffering_1_5x_summary">اختر مقدار التحميل المسبق عند سرعة 1.5×</string>
+    <string name="piko_newx_buffering_2x_title">إعداد التخزين المؤقت عند 2×</string>
+    <string name="piko_newx_buffering_2x_summary">اختر مقدار التحميل المسبق عند سرعة 2× وما فوق</string>
+    <string name="piko_newx_buffering_balanced">متوازن</string>
+    <string name="piko_newx_buffering_high">مرتفع</string>
+    <string name="piko_newx_buffering_maximum">أقصى</string>
 </resources>
