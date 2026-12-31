@@ -3,6 +3,9 @@ package app.morphe.extension.newx.misc;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.Application;
+import android.app.PendingIntent;
+import android.app.PictureInPictureParams;
+import android.app.RemoteAction;
 import android.app.LocaleManager;
 import android.content.BroadcastReceiver;
 import android.content.Context;
@@ -13,6 +16,7 @@ import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.Icon;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -20,6 +24,7 @@ import android.os.Looper;
 import android.os.LocaleList;
 import android.text.InputType;
 import android.util.Log;
+import android.util.Rational;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -97,6 +102,12 @@ public final class IbrahimBufferControl {
             Collections.synchronizedMap(new WeakHashMap<>());
     private static volatile BroadcastReceiver screenStateReceiver;
     private static volatile boolean screenIsOff;
+    private static volatile boolean appInBackground;
+    private static volatile boolean backgroundAudioRequested;
+    private static volatile boolean inPictureInPicture;
+    private static volatile int startedActivityCount;
+    private static final String ACTION_BACKGROUND_AUDIO =
+            "app.morphe.extension.newx.action.IbrahimBackgroundAudio";
     private static final Map<Object, String> PLAYER_CODECS =
             Collections.synchronizedMap(new WeakHashMap<>());
 
@@ -173,20 +184,40 @@ public final class IbrahimBufferControl {
         registerScreenStateReceiver(application);
         application.registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
             @Override public void onActivityCreated(Activity activity, Bundle state) { }
-            @Override public void onActivityStarted(Activity activity) { }
+            @Override public void onActivityStarted(Activity activity) {
+                startedActivityCount++;
+                appInBackground = false;
+                inPictureInPicture = activity.isInPictureInPictureMode();
+                backgroundAudioRequested = false;
+                applyAudioOnlyMode();
+            }
             @Override public void onActivityResumed(Activity activity) {
                 resumedActivity = activity;
+                appInBackground = false;
+                inPictureInPicture = activity.isInPictureInPictureMode();
+                if (!inPictureInPicture) backgroundAudioRequested = false;
+                applyAudioOnlyMode();
                 MAIN.removeCallbacks(SCAN);
                 lastTreeScan = 0L;
                 MAIN.post(SCAN);
             }
             @Override public void onActivityPaused(Activity activity) {
+                inPictureInPicture = activity.isInPictureInPictureMode();
                 if (resumedActivity == activity) {
                     resumedActivity = null;
                     MAIN.removeCallbacks(SCAN);
                 }
             }
-            @Override public void onActivityStopped(Activity activity) { }
+            @Override public void onActivityStopped(Activity activity) {
+                if (startedActivityCount > 0) startedActivityCount--;
+                inPictureInPicture = activity.isInPictureInPictureMode();
+                if (inPictureInPicture) {
+                    appInBackground = false;
+                } else if (startedActivityCount == 0) {
+                    appInBackground = true;
+                }
+                applyAudioOnlyMode();
+            }
             @Override public void onActivitySaveInstanceState(Activity activity, Bundle state) { }
             @Override public void onActivityDestroyed(Activity activity) {
                 if (resumedActivity == activity) resumedActivity = null;
@@ -206,13 +237,18 @@ public final class IbrahimBufferControl {
         IntentFilter filter = new IntentFilter();
         filter.addAction(Intent.ACTION_SCREEN_OFF);
         filter.addAction(Intent.ACTION_SCREEN_ON);
+        filter.addAction(ACTION_BACKGROUND_AUDIO);
         BroadcastReceiver receiver = new BroadcastReceiver() {
             @Override public void onReceive(Context context, Intent intent) {
                 if (intent == null) return;
                 if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) {
-                    enterAudioOnlyMode();
+                    screenIsOff = true;
+                    applyAudioOnlyMode();
                 } else if (Intent.ACTION_SCREEN_ON.equals(intent.getAction())) {
-                    leaveAudioOnlyMode();
+                    screenIsOff = false;
+                    applyAudioOnlyMode();
+                } else if (ACTION_BACKGROUND_AUDIO.equals(intent.getAction())) {
+                    activateBackgroundAudio();
                 }
             }
         };
@@ -254,28 +290,107 @@ public final class IbrahimBufferControl {
      * Media3 then keeps requesting the audio adaptation only for streams that expose
      * separate audio/video tracks. The original track selection is restored on screen-on.
      */
-    private static void enterAudioOnlyMode() {
-        screenIsOff = true;
-        synchronized (PLAYER_SPEED_LISTENERS) {
-            for (Object player : PLAYER_SPEED_LISTENERS.keySet()) {
-                if (player == null) continue;
+    /**
+     * Video-only tracks are disabled whenever the display is locked, the user selected
+     * background audio, or X left the foreground without entering PiP. A PiP session
+     * keeps video enabled until the user taps its music-note action.
+     */
+    private static void applyAudioOnlyMode() {
+        final boolean audioOnly =
+                screenIsOff || backgroundAudioRequested || (appInBackground && !inPictureInPicture);
+        if (audioOnly) {
+            final ArrayDeque<Object> players = new ArrayDeque<>();
+            synchronized (PLAYER_SPEED_LISTENERS) {
+                for (Object player : PLAYER_SPEED_LISTENERS.keySet()) {
+                    if (player != null) players.add(player);
+                }
+            }
+            for (Object player : players) {
                 boolean active = Boolean.TRUE.equals(PLAYER_IS_PLAYING.get(player));
                 Object ready = invoke(player, "getPlayWhenReady");
                 active = active || Boolean.TRUE.equals(ready);
                 if (!active) continue;
-                SCREEN_OFF_PLAYERS.put(player, true);
+                synchronized (SCREEN_OFF_PLAYERS) {
+                    SCREEN_OFF_PLAYERS.put(player, true);
+                }
                 setVideoTrackDisabled(player, true);
             }
+            return;
+        }
+
+        final ArrayDeque<Object> restore;
+        synchronized (SCREEN_OFF_PLAYERS) {
+            restore = new ArrayDeque<>(SCREEN_OFF_PLAYERS.keySet());
+            SCREEN_OFF_PLAYERS.clear();
+        }
+        for (Object player : restore) {
+            if (player != null) setVideoTrackDisabled(player, false);
         }
     }
 
-    private static void leaveAudioOnlyMode() {
-        screenIsOff = false;
-        synchronized (SCREEN_OFF_PLAYERS) {
-            for (Object player : new ArrayDeque<>(SCREEN_OFF_PLAYERS.keySet())) {
-                if (player != null) setVideoTrackDisabled(player, false);
+    /** Called by the music-note action in X's immersive menu or PiP actions. */
+    public static void activateBackgroundAudio() {
+        backgroundAudioRequested = true;
+        inPictureInPicture = false;
+        applyAudioOnlyMode();
+
+        Activity activity = resumedActivity;
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
+        try {
+            if (Build.VERSION.SDK_INT >= 31) {
+                activity.setPictureInPictureParams(
+                        new PictureInPictureParams.Builder().setAutoEnterEnabled(false).build());
             }
-            SCREEN_OFF_PLAYERS.clear();
+            Toast.makeText(activity, "تم تشغيل الصوت في الخلفية", Toast.LENGTH_SHORT).show();
+            MAIN.postDelayed(() -> {
+                if (!activity.isFinishing() && !activity.isDestroyed()) {
+                    activity.moveTaskToBack(true);
+                }
+            }, 180L);
+        } catch (Throwable error) {
+            Log.w(TAG, "Could not move X into background-audio mode", error);
+        }
+    }
+
+    private static void updatePictureInPictureParams(Activity activity, View playerView) {
+        if (Build.VERSION.SDK_INT < 26 || activity == null || playerView == null) return;
+        try {
+            int width = Math.max(1, playerView.getWidth());
+            int height = Math.max(1, playerView.getHeight());
+            if (width <= 1 || height <= 1) {
+                width = 16;
+                height = 9;
+            }
+            double ratio = (double) width / (double) height;
+            if (ratio < 0.5d || ratio > 2.39d) {
+                width = 16;
+                height = 9;
+            }
+
+            PictureInPictureParams.Builder builder =
+                    new PictureInPictureParams.Builder().setAspectRatio(new Rational(width, height));
+            if (Build.VERSION.SDK_INT >= 31) {
+                builder.setAutoEnterEnabled(!backgroundAudioRequested && !appInBackground);
+            }
+
+            Context context = activity.getApplicationContext();
+            int iconId = context.getResources().getIdentifier(
+                    "ic_vector_audio", "drawable", context.getPackageName());
+            if (iconId != 0) {
+                Intent intent = new Intent(ACTION_BACKGROUND_AUDIO).setPackage(context.getPackageName());
+                int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+                if (Build.VERSION.SDK_INT >= 23) flags |= PendingIntent.FLAG_IMMUTABLE;
+                PendingIntent pending = PendingIntent.getBroadcast(context, 18321, intent, flags);
+                RemoteAction audioAction = new RemoteAction(
+                        Icon.createWithResource(context, iconId),
+                        "تشغيل الصوت فقط",
+                        "متابعة صوت الفيديو دون عرض الصورة",
+                        pending);
+                builder.setActions(Collections.singletonList(audioAction));
+            }
+            activity.setPictureInPictureParams(builder.build());
+        } catch (Throwable error) {
+            Log.w(TAG, "Could not update X picture-in-picture actions", error);
         }
     }
 
@@ -322,6 +437,8 @@ public final class IbrahimBufferControl {
         try {
             if (isPlayerView(playerView)) {
                 activePlayerView = new WeakReference<>(playerView);
+                updatePictureInPictureParams(activity, playerView);
+                playerView.post(() -> updatePictureInPictureParams(activity, playerView));
                 Object player = invoke(playerView, "getPlayer");
                 if (player != null) {
                     attachCodecListener(player);
@@ -383,6 +500,7 @@ public final class IbrahimBufferControl {
         if (view == null) return;
         if (isPlayerView(view)) {
             activePlayerView = new WeakReference<>(view);
+            updatePictureInPictureParams(activity, view);
             Object player = invoke(view, "getPlayer");
             if (player != null) {
                 attachCodecListener(player);
