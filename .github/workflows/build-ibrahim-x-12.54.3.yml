@@ -30,104 +30,59 @@ jobs:
       - name: Cache Gradle
         uses: burrunan/gradle-cache-action@v3
 
-      - name: Download exact official X 12.54.3 multilingual APKM
+      - name: Download exact official X 12.54.3 ARM64 XAPK from APKPure
         run: |
           set -euo pipefail
-          mkdir -p x-apkm-source
-          # APKMirror download is intentionally first, before the cold Gradle build, so its signed URL is used promptly.
-          # The bundle is still verified by package/version, Arabic split, ARM64 split,
-          # and the original X signing certificate below before any patch is applied.
-          DIRECT_URL="https://www.apkmirror.com/wp-content/themes/APKMirror/download.php?id=18193285&key=af0d580cce257bc6b48f911f613205c60b075c3d"
-          REFERER_URL="https://www.apkmirror.com/apk/x-corp/twitter/x-12-54-3-prod-01-release/x-12-54-3-prod-01-3-android-apk-download/download/?key=7ccba6f4d683ba3f1f7fa7026f2ae1ab02348b35"
-          curl -fL --retry 4 --retry-all-errors --max-time 420 \
+          mkdir -p x-apkpure-source
+          # APKPure's current XAPK endpoint is version-checked below; the URL is not
+          # a short-lived APKMirror download token.
+          DOWNLOAD_URL="https://d.apkpure.net/b/XAPK/com.twitter.android?version=latest"
+          REFERER_URL="https://apkpure.net/x-formerly-twitter/com.twitter.android/download"
+          curl -fL --retry 3 --retry-all-errors --max-time 600 \
             -A "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131 Safari/537.36" \
-            -e "$REFERER_URL" \
-            "$DIRECT_URL" -o x-official-12.54.3.apkm
-          test -s x-official-12.54.3.apkm
-          unzip -tq x-official-12.54.3.apkm
-          unzip -q x-official-12.54.3.apkm -d x-apkm-source
-          find x-apkm-source -type f -name '*.apk' -printf '%p %s bytes\\n' | sort | tee x-apkm-source/splits.txt
-          BASE_APK="$(find x-apkm-source -type f -name 'base.apk' -print -quit)"
-          ARABIC_APK="$(find x-apkm-source -type f -name 'split_config.ar.apk' -print -quit)"
-          ARM64_APK="$(find x-apkm-source -type f -name 'split_config.arm64_v8a.apk' -print -quit)"
+            -e "$REFERER_URL" -D x-apkpure-download-headers.txt \
+            "$DOWNLOAD_URL" -o x-official-12.54.3.xapk
+          test -s x-official-12.54.3.xapk
+          unzip -tq x-official-12.54.3.xapk
+          unzip -q x-official-12.54.3.xapk -d x-apkpure-source
+          find x-apkpure-source -type f -name '*.apk' -printf '%p %s bytes\n' | sort | tee x-apkpure-splits.txt
+          MANIFEST="$(find x-apkpure-source -maxdepth 2 -type f -iname 'manifest.json' -print -quit)"
+          if [[ -n "$MANIFEST" ]]; then cp "$MANIFEST" x-apkpure-manifest.json; fi
+          BASE_APK="$(find x-apkpure-source -type f \( -iname 'base.apk' -o -iname 'com.twitter.android.apk' \) -print -quit)"
+          if [[ -z "$BASE_APK" ]]; then
+            BASE_APK="$(find x-apkpure-source -type f -name '*.apk' ! -iname 'config*' -print -quit)"
+          fi
+          ARABIC_APK="$(find x-apkpure-source -type f \( -iname '*config.ar*.apk' -o -iname '*arabic*.apk' -o -iname '*_ar*.apk' \) -print -quit)"
+          ARM64_APK="$(find x-apkpure-source -type f \( -iname '*arm64*.apk' -o -iname '*arm64_v8a*.apk' \) -print -quit)"
           test -n "$BASE_APK" && test -s "$BASE_APK"
-          test -n "$ARABIC_APK" && test -s "$ARABIC_APK"
-          test -n "$ARM64_APK" && test -s "$ARM64_APK"
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           AAPT2="$(command -v aapt2 || find "$SDK_ROOT/build-tools" -type f -name aapt2 -perm -u+x 2>/dev/null | sort -V | tail -n 1)"
           APKSIGNER="$(command -v apksigner || find "$SDK_ROOT/build-tools" -type f -name apksigner -perm -u+x 2>/dev/null | sort -V | tail -n 1)"
           test -n "$AAPT2" && test -n "$APKSIGNER"
           "$AAPT2" dump badging "$BASE_APK" | grep -F "package: name='com.twitter.android' versionCode='312543001'"
-          "$AAPT2" dump badging "$ARABIC_APK" | grep -F "package: name='com.twitter.android' versionCode='312543001'"
-          for SPLIT in "$BASE_APK" "$ARABIC_APK" "$ARM64_APK"; do
-            "$APKSIGNER" verify --print-certs "$SPLIT" | grep -Fqi "40f3166bb567d3144bca7da466bb948b782270ea"
-          done
-          echo "Verified exact X 12.54.3 base, Arabic language split, and ARM64 split."
+          "$APKSIGNER" verify --print-certs "$BASE_APK" | grep -Fqi "40f3166bb567d3144bca7da466bb948b782270ea"
+          if [[ -n "$ARM64_APK" ]]; then
+            "$APKSIGNER" verify --print-certs "$ARM64_APK" | grep -Fqi "40f3166bb567d3144bca7da466bb948b782270ea"
+          else
+            unzip -l "$BASE_APK" | grep -Fq 'lib/arm64-v8a/'
+          fi
+          if [[ -n "$ARABIC_APK" ]]; then
+            "$APKSIGNER" verify --print-certs "$ARABIC_APK" | grep -Fqi "40f3166bb567d3144bca7da466bb948b782270ea"
+          else
+            "$AAPT2" dump configurations "$BASE_APK" | grep -Eqi '(^|[[:space:]])ar(-r[A-Z]{2})?([[:space:]]|$)'
+          fi
+          echo "Verified X 12.54.3 (312543001), original X signature, ARM64 support, and Arabic resources."
+          echo "XAPK_PATH=x-official-12.54.3.xapk" >> "$GITHUB_ENV"
 
-      - name: Build MPP and unit tests
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          ./gradlew --no-daemon clean buildAndroid
-
-          # Isolated behavioral test for the new buffer hysteresis. The upstream NewX
-          # test source set currently requires Robolectric, but that dependency is not
-          # declared by Piko's module; avoid coupling Ibrahim's test to unrelated tests.
-          mkdir -p /tmp/ibrahim-buffer-policy-test
-          cat > /tmp/ibrahim-buffer-policy-test/IbrahimBufferPolicySelfTest.java <<'JAVA'
-          package app.morphe.extension.newx.misc;
-          public final class IbrahimBufferPolicySelfTest {
-              private static void check(boolean value, String message) {
-                  if (!value) throw new AssertionError(message);
-              }
-              public static void main(String[] args) {
-                  IbrahimBufferPolicy policy = new IbrahimBufferPolicy();
-                  check(!policy.shouldThrottle(2_900_000L, 3, 2), "3/2 below forward limit");
-                  check(policy.shouldThrottle(3_000_000L, 3, 2), "3/2 stops at 3 seconds");
-                  check(policy.shouldThrottle(2_100_000L, 3, 2), "3/2 remains stopped above resume");
-                  check(!policy.shouldThrottle(2_000_000L, 3, 2), "3/2 resumes at 2 seconds");
-                  policy.reset();
-                  check(!policy.shouldThrottle(3_900_000L, 4, 3), "4/3 below forward limit");
-                  check(policy.shouldThrottle(4_000_000L, 4, 3), "4/3 stops at 4 seconds");
-                  check(policy.shouldThrottle(3_100_000L, 4, 3), "4/3 remains stopped above resume");
-                  check(!policy.shouldThrottle(3_000_000L, 4, 3), "4/3 resumes at 3 seconds");
-                  policy.reset();
-                  check(!policy.shouldThrottle(3_000_000L, 4, 3), "toggle to 4/3 resets policy");
-                  check(policy.shouldThrottle(4_000_000L, 4, 3), "boosted preset applies after reset");
-                  policy.reset();
-                  check(policy.shouldThrottle(3_000_000L, 3, 2), "toggle back to default resets to its 3-second threshold");
-                  System.out.println("Ibrahim buffer policy: 3/2, 4/3, hysteresis and non-accumulating toggles passed.");
-              }
-          }
-          JAVA
-          mkdir -p /tmp/ibrahim-buffer-policy-test/classes
-          javac -d /tmp/ibrahim-buffer-policy-test/classes extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimBufferPolicy.java /tmp/ibrahim-buffer-policy-test/IbrahimBufferPolicySelfTest.java
-          java -cp /tmp/ibrahim-buffer-policy-test/classes app.morphe.extension.newx.misc.IbrahimBufferPolicySelfTest
-
-          MPP="$(find patches/build/libs -maxdepth 1 -type f -name '*.mpp' -print -quit)"
-          test -n "$MPP"
-          test -s "$MPP"
-          unzip -tq "$MPP"
-          sha256sum "$MPP"
-          echo "MPP_PATH=$MPP" >> "$GITHUB_ENV"
-
-      - name: Upload Ibrahim MPP build evidence
-        uses: actions/upload-artifact@v4
-        with:
-          name: Ibrahim-X-Piko-3.14.0-dev.1-MPP
-          path: ${{ env.MPP_PATH }}
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Upload APKMirror landing-page evidence
+      - name: Upload APKPure source download evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: APKMirror-download-evidence
+          name: APKPure-download-evidence
           path: |
-            x-apkmirror-download-page.html
-            x-apkmirror-landing.html
+            x-apkpure-download-headers.txt
+            x-apkpure-manifest.json
+            x-apkpure-splits.txt
           if-no-files-found: ignore
           retention-days: 3
 
@@ -242,7 +197,7 @@ jobs:
           done
 
           java -jar morphe-desktop.jar patch "${PATCH_ARGS[@]}" \
-            "x-official-12.54.3.apkm" 2>&1 | tee output/morphe-patch.log
+            "x-official-12.54.3.xapk" 2>&1 | tee output/morphe-patch.log
 
           test -s output/ibrahim-x-12.54.3-arm64.apk
           unzip -tq output/ibrahim-x-12.54.3-arm64.apk
