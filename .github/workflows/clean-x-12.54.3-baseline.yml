@@ -43,18 +43,19 @@ jobs:
       - name: Download and validate original X 12.54.3 APKM
         run: python scripts/fetch_x_12_54_3_apkm.py
 
-      - name: Download JADX decompiler
-        run: |
-          curl -fL --retry 3 --retry-delay 2 \
-            https://github.com/skylot/jadx/releases/download/v1.5.7/jadx-1.5.7.zip \
-            -o /tmp/jadx.zip
-          unzip -q /tmp/jadx.zip -d /tmp/jadx
+      - name: Set up Android SDK tools
+        uses: android-actions/setup-android@v3
 
-      - name: Inspect X inline player, seeking and buffer classes
+      - name: Install Android build tools
+        run: sdkmanager "build-tools;35.0.0"
+
+      - name: Inspect X DEX player, seeking and buffer call sites
         run: |
-          python scripts/analyze_x_player_classes.py \
+          DEXDUMP="$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -name dexdump -type f | sort -V | tail -n 1)"
+          test -n "$DEXDUMP"
+          python scripts/analyze_x_player_dex.py \
             --apkm build/input/X-12.54.3-prod.01-original.apkm \
-            --jadx /tmp/jadx/bin/jadx
+            --dexdump "$DEXDUMP"
 
       - name: Upload clean source, player analysis and baseline patch bundle
         uses: actions/upload-artifact@v7
@@ -66,6 +67,6 @@ jobs:
             build/x-player-analysis/analysis-summary.txt
             build/x-player-analysis/candidate-index.tsv
             build/x-player-analysis/candidates/**
-            build/x-player-analysis/jadx.log
+            build/x-player-analysis/classes*.dexdump.txt
           if-no-files-found: error
           retention-days: 7
