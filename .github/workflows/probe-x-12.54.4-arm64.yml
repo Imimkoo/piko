@@ -1,6 +1,7 @@
 name: Probe X 12.54.4 ARM64 bundle
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - ibrahim/x-12.54.3-buffer-menu-next
@@ -47,7 +48,7 @@ jobs:
               BASE="$apk"
               break
             fi
-          done < <(find extracted -type f -name '*.apk' | sort)
+          done
           test -n "$BASE"
           "$APKSIGNER" verify --print-certs "$BASE" | tee base-certificate.txt
           "$APKSIGNER" verify --print-certs "$BASE" | grep -Fqi "40f3166bb567d3144bca7da466bb948b782270ea"
