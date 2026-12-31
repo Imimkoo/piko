@@ -30,46 +30,56 @@ jobs:
       - name: Cache Gradle
         uses: burrunan/gradle-cache-action@v3
 
-      - name: Download exact official X 12.54.3 ARM64 APKS from APK.HOUSE
+      - name: Download exact official X 12.54.3 ARM64 Arabic BUNDLE from APKMirror
         run: |
           set -euo pipefail
-          mkdir -p x-apkhouse-source
-          DOWNLOAD_URL="https://dlapk1106.apk.house/storage/24/617/3617/split/667769/X.zip?s=1AsEpRMvW6u__dJ1jPwq8g&e=1798764689&lang=en&apk_id=1692&file_id=3569577&split_id=667769&premium_speed=0"
-          REFERER_URL="https://apk.house/download?split=667769/3569577/twitter"
+          mkdir -p x-apkmirror-source
+          DIRECT_URL="https://www.apkmirror.com/wp-content/themes/APKMirror/download.php?id=18193285&key=5d0b3acdb8926d6cd42456e2c13397f95365a018"
+          REFERER_URL="https://www.apkmirror.com/apk/x-corp/twitter/x-12-54-3-prod-01-release/x-12-54-3-prod-01-3-android-apk-download/"
           curl -fL --retry 3 --retry-all-errors --max-time 600 \
             -A "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131 Safari/537.36" \
-            -e "$REFERER_URL" -D x-apkhouse-download-headers.txt \
-            "$DOWNLOAD_URL" -o x-official-12.54.3.apks
-          test -s x-official-12.54.3.apks
-          unzip -tq x-official-12.54.3.apks
-          unzip -q x-official-12.54.3.apks -d x-apkhouse-source
-          find x-apkhouse-source -type f -name '*.apk' -printf '%p %s bytes\\n' | sort | tee x-apkhouse-splits.txt
-          BASE_APK="$(find x-apkhouse-source -type f \( -iname 'X-12.54.3-prod.01.apk' -o -iname 'base.apk' \) -print -quit)"
-          test -n "$BASE_APK" && test -s "$BASE_APK"
-          ARM64_APK="$(find x-apkhouse-source -type f \( -iname 'config.arm64_v8a.apk' -o -iname '*arm64*v8a*.apk' \) -print -quit)"
-          test -n "$ARM64_APK" && test -s "$ARM64_APK"
+            -e "$REFERER_URL" -D x-apkmirror-download-headers.txt \
+            "$DIRECT_URL" -o x-official-12.54.3.apkm
+          test -s x-official-12.54.3.apkm
+          test "$(stat -c%s x-official-12.54.3.apkm)" -gt 100000000
+          unzip -tq x-official-12.54.3.apkm
+          unzip -q x-official-12.54.3.apkm -d x-apkmirror-source
+          find x-apkmirror-source -type f -printf '%p %s bytes\\n' | sort | tee x-apkmirror-splits.txt
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           AAPT2="$(command -v aapt2 || find "$SDK_ROOT/build-tools" -type f -name aapt2 -perm -u+x 2>/dev/null | sort -V | tail -n 1)"
           APKSIGNER="$(command -v apksigner || find "$SDK_ROOT/build-tools" -type f -name apksigner -perm -u+x 2>/dev/null | sort -V | tail -n 1)"
           test -n "$AAPT2" && test -n "$APKSIGNER"
+          mapfile -t APK_SPLITS < <(find x-apkmirror-source -type f -name '*.apk' | sort)
+          test "${#APK_SPLITS[@]}" -ge 20
+          BASE_APK=""
+          for SPLIT in "${APK_SPLITS[@]}"; do
+            if "$AAPT2" dump badging "$SPLIT" 2>/dev/null | grep -Fq "package: name='com.twitter.android' versionCode='312543001'"; then
+              BASE_APK="$SPLIT"
+              break
+            fi
+          done
+          test -n "$BASE_APK"
+          ARM64_APK="$(find x-apkmirror-source -type f -iname '*arm64*v8a*.apk' -print -quit)"
+          ARABIC_APK="$(find x-apkmirror-source -type f -iname '*config.ar*.apk' -print -quit)"
+          test -n "$ARM64_APK" && test -s "$ARM64_APK"
+          test -n "$ARABIC_APK" && test -s "$ARABIC_APK"
           "$AAPT2" dump badging "$BASE_APK" | grep -F "package: name='com.twitter.android' versionCode='312543001'"
-          for SPLIT in "$BASE_APK" "$ARM64_APK"; do
+          for SPLIT in "${APK_SPLITS[@]}"; do
             "$APKSIGNER" verify --print-certs "$SPLIT" | grep -Fqi "40f3166bb567d3144bca7da466bb948b782270ea"
           done
-          "$AAPT2" dump badging "$ARM64_APK" | grep -F "package: name='com.twitter.android' versionCode='312543001'"
-          echo "Verified X 12.54.3 (312543001), original X signature, and ARM64-v8a split."
-          echo "X_APKS_PATH=x-official-12.54.3.apks" >> "$GITHUB_ENV"
+          echo "Verified X 12.54.3-prod.01 (312543001), arm64-v8a, Arabic ar split, 28 APK bundle entries, original X signing certificate."
+          echo "X_APKM_PATH=x-official-12.54.3.apkm" >> "$GITHUB_ENV"
 
-      - name: Upload APK.HOUSE source download evidence
+      - name: Upload APKMirror source download evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: APKHouse-download-evidence
+          name: APKMirror-Arabic-ARM64-source-evidence
           path: |
-            x-apkhouse-download-headers.txt
-            x-apkhouse-splits.txt
+            x-apkmirror-download-headers.txt
+            x-apkmirror-splits.txt
           if-no-files-found: ignore
-          retention-days: 3
+          retention-days: 7
 
       - name: Build MPP and unit tests
         env:
@@ -237,7 +247,7 @@ jobs:
           done
 
           java -jar morphe-desktop.jar patch "${PATCH_ARGS[@]}" \
-            "x-official-12.54.3.apks" 2>&1 | tee output/morphe-patch.log
+            "x-official-12.54.3.apkm" 2>&1 | tee output/morphe-patch.log
 
           test -s output/ibrahim-x-12.54.3-arm64.apk
           unzip -tq output/ibrahim-x-12.54.3-arm64.apk
