@@ -1,0 +1,56 @@
+name: Analyze clean X 12.54.3 inline player
+
+on:
+  push:
+    branches:
+      - ibrahim/x-12.54.3-modern-player-clean
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    name: Download X 12.54.3 and inspect player DEX
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout clean branch
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Install downloader dependency
+        run: python -m pip install --disable-pip-version-check requests
+
+      - name: Download and validate original X 12.54.3 APKM
+        run: python scripts/fetch_x_12_54_3_apkm.py
+
+      - name: Set up Android SDK tools
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android build tools
+        run: sdkmanager "build-tools;35.0.0"
+
+      - name: Inspect X DEX player, seeking and buffer call sites
+        run: |
+          DEXDUMP="$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -name dexdump -type f | sort -V | tail -n 1)"
+          test -n "$DEXDUMP"
+          python scripts/analyze_x_player_dex.py \
+            --apkm build/input/X-12.54.3-prod.01-original.apkm \
+            --dexdump "$DEXDUMP"
+
+      - name: Upload original X bundle and DEX player analysis
+        uses: actions/upload-artifact@v7
+        with:
+          name: x-12.54.3-original-and-player-dex-analysis
+          path: |
+            build/input/X-12.54.3-prod.01-original.apkm
+            build/x-player-analysis/analysis-summary.txt
+            build/x-player-analysis/candidate-index.tsv
+            build/x-player-analysis/candidates/**
+            build/x-player-analysis/classes*.dexdump.txt
+          if-no-files-found: error
+          retention-days: 7
