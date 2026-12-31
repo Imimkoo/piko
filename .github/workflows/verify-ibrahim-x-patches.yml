@@ -1,0 +1,40 @@
+name: Verify Ibrahim X patch bundle
+
+on:
+  push:
+    branches:
+      - ibrahim/x-12.54.3-modern-player-clean
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  build:
+    name: Compile clean Piko patch set
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout clean branch
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Build patches and extensions
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: ./gradlew clean buildAndroid
+
+      - name: Upload compiled MPP
+        uses: actions/upload-artifact@v7
+        with:
+          name: ibrahim-x-patches-test-bundle
+          path: patches/build/libs/*.mpp
+          if-no-files-found: error
+          retention-days: 7
