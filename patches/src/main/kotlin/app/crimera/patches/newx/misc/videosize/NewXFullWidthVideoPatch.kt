@@ -34,6 +34,9 @@ private const val MODIFIER = "Landroidx/compose/ui/Modifier;"
 private const val ASPECT_RATIO_METHOD =
     "Landroidx/compose/foundation/layout/s3;->e($MODIFIER" +
         "F)$MODIFIER"
+private const val VIDEO_OUTPUT_MODIFIER =
+    "Lcom/x/media/playback/videooutput/y;->h($MODIFIER" +
+        "Lkotlin/jvm/functions/Function0;)$MODIFIER"
 private const val VIDEO_CONFIG_DESCRIPTOR = "Lcom/x/media/playback/y0;"
 private const val ASPECT_RATIO_HELPER =
     "Lapp/morphe/extension/newx/videosize/NewXVideoDisplay;->originalAspectRatio(Ljava/lang/Object;)F"
@@ -94,12 +97,25 @@ private fun patchInlinePlayer(
     setting: app.crimera.patches.settings.ToggleSettingDefinition,
 ) {
     val code = method.instructions
-    val aspectCall = requireExactlyOne(
-        "NewX inline video aspect-ratio modifier",
+    val videoOutputCall = requireExactlyOne(
+        "NewX inline video output modifier attachment",
         code.mapIndexedNotNull { index, instruction ->
             val reference = instruction.getReference<MethodReference>() ?: return@mapIndexedNotNull null
             index.takeIf {
                 instruction.opcode in setOf(Opcode.INVOKE_STATIC, Opcode.INVOKE_STATIC_RANGE) &&
+                    reference.toString() == VIDEO_OUTPUT_MODIFIER
+            }
+        },
+    )
+    // The composable contains another aspectRatio() for an unrelated child. Only the aspect ratio
+    // immediately before the actual video-output modifier belongs to the inline video frame.
+    val aspectCall = requireExactlyOne(
+        "NewX inline video frame aspect-ratio modifier",
+        code.mapIndexedNotNull { index, instruction ->
+            val reference = instruction.getReference<MethodReference>() ?: return@mapIndexedNotNull null
+            index.takeIf {
+                it < videoOutputCall &&
+                    instruction.opcode in setOf(Opcode.INVOKE_STATIC, Opcode.INVOKE_STATIC_RANGE) &&
                     reference.toString() == ASPECT_RATIO_METHOD
             }
         },
