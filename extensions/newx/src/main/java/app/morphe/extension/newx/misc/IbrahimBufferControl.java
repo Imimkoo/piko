@@ -392,8 +392,14 @@ public final class IbrahimBufferControl {
      * keeps video enabled until the user taps its music-note action.
      */
     /** Capture the controller and PiP state supplied by X's own immersive Compose host. */
-    public static void captureBackgroundPlaybackContext(Object nativeController, Object nativePipState) {
-        IbrahimNativeBackgroundPlayback.capture(nativeController, nativePipState);
+    public static void captureBackgroundPlaybackContext(
+            Object nativeRequest, Object nativeController, Object nativePipState) {
+        IbrahimNativeBackgroundPlayback.capture(nativeRequest, nativeController, nativePipState);
+    }
+
+    /** X's native threshold is one second only when Ibrahim's selected mode allows background audio. */
+    public static int getNativeBackgroundMinDurationSeconds() {
+        return isBackgroundPlaybackAllowed() ? 1 : 0;
     }
 
     /** Returns the ExoPlayer currently attached to X's active PlayerView. */
