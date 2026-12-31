@@ -9,7 +9,6 @@ from __future__ import annotations
 import hashlib
 import re
 import sys
-import time
 import zipfile
 from pathlib import Path
 from urllib.parse import urljoin
@@ -23,9 +22,13 @@ UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0 Safari/537
 
 
 def find_download_page(html: str, base: str) -> str:
-    matches = re.findall(r'href=["\\']([^"\\']*?/download/\\?key=[^"\\']+)["\\']', html, flags=re.I)
+    matches = re.findall(r"""href=["']([^"']*?/download/\?key=[^"']+)["']""", html, flags=re.I)
     if not matches:
-        matches = re.findall(r'(https://www\\.apkmirror\\.com/[^"\\'<> ]+/download/\\?key=[^"\\'<> ]+)', html, flags=re.I)
+        matches = re.findall(
+            r"""(https://www\.apkmirror\.com/[^"'<>\s]+/download/\?key=[^"'<>\s]+)""",
+            html,
+            flags=re.I,
+        )
     if not matches:
         raise RuntimeError("APKMirror did not expose its ordinary download interstitial link.")
     return urljoin(base, matches[0].replace("&amp;", "&"))
@@ -33,7 +36,7 @@ def find_download_page(html: str, base: str) -> str:
 
 def find_file_url(html: str) -> str:
     match = re.search(
-        r'(https://www\\.apkmirror\\.com/wp-content/themes/APKMirror/download\\.php\\?id=\\d+&amp;key=[a-f0-9]+|https://www\\.apkmirror\\.com/wp-content/themes/APKMirror/download\\.php\\?id=\\d+&key=[a-f0-9]+)',
+        r"""(https://www\.apkmirror\.com/wp-content/themes/APKMirror/download\.php\?id=\d+&(?:amp;)?key=[a-f0-9]+)""",
         html,
         flags=re.I,
     )
@@ -71,6 +74,8 @@ def main() -> int:
 
     if total < 100_000_000:
         raise RuntimeError(f"Downloaded file is unexpectedly small: {total} bytes.")
+    if total != EXPECTED_SIZE:
+        raise RuntimeError(f"Bundle size mismatch: expected {EXPECTED_SIZE}, got {total}.")
     if not zipfile.is_zipfile(OUT):
         raise RuntimeError("Downloaded file is not a valid APKM/ZIP archive.")
 
@@ -78,8 +83,7 @@ def main() -> int:
         bad = archive.testzip()
         if bad:
             raise RuntimeError(f"Corrupt archive member: {bad}")
-        entries = archive.namelist()
-        apks = [name for name in entries if name.lower().endswith(".apk")]
+        apks = [name for name in archive.namelist() if name.lower().endswith(".apk")]
         if len(apks) < 20:
             raise RuntimeError(f"Expected a split bundle, found only {len(apks)} APK entries.")
         if not any("base" in name.lower() for name in apks):
@@ -87,7 +91,6 @@ def main() -> int:
 
     print(f"FILE={OUT}")
     print(f"BYTES={total}")
-    print(f"EXPECTED_BYTES={EXPECTED_SIZE}")
     print(f"SHA256={digest.hexdigest()}")
     print(f"APK_ENTRIES={len(apks)}")
     print("ARCHIVE_VALID=true")
