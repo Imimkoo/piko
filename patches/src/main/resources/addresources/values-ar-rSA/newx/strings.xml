@@ -567,6 +567,11 @@
     <string name="piko_newx_bookmark_folders_move_down">تحريك لأسفل</string>
     <string name="piko_newx_translation_automatic_title">ترجمة المنشورات تلقائيًا</string>
     <string name="piko_newx_translation_automatic_summary">يترجم المنشورات والاقتباسات تلقائيًا باستخدام ترجمة Grok الأصلية من X، بما فيها المنشورات الإنجليزية.</string>
+    <string name="piko_newx_ibrahim_background_mode_title">التشغيل في الخلفية</string>
+    <string name="piko_newx_ibrahim_background_mode_summary">حدد متى يستمر صوت الفيديو بعد مغادرة X.</string>
+    <string name="piko_newx_ibrahim_background_mode_always">دائمًا</string>
+    <string name="piko_newx_ibrahim_background_mode_headphones">سماعات الرأس أو مكبرات الصوت الخارجية فقط</string>
+    <string name="piko_newx_ibrahim_background_mode_off">إيقاف</string>
     <string name="piko_newx_ibrahim_background_audio_title">تشغيل الصوت في الخلفية</string>
     <string name="piko_newx_ibrahim_background_audio_summary">تشغيل صوت الفيديو فقط عند مغادرة X أو قفل الشاشة، واستعادة الصورة عند العودة للتطبيق.</string>
     <string name="immersive_auto_advance_option">تشغيل الفيديو التالي تلقائيًا</string>
