@@ -34,7 +34,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p x-apkhouse-source
-          DOWNLOAD_URL="https://apk.house/go/?file_id=3569577&split_id=667769&b=aHR0cHM6LY9kbGFwazExMDYuYXBrLmhvdXNlL3N0b3JhZ2UvMjQvNjE3LzM2MTcvc3BsaXQvNjY3NzY5L1guemlwP3M9WnRtNTNSd0ExZ0NHN2hrTVFyUFJZQSZlPTE3OTg3NjQ0ODkmbGFuZz1lbiZhcGtfaWQ9MTY5MiZmaWxlX2lkPTM1Njk1Nzcmc3BsaXRfaWQ9NjY3NzY5JnByZW1pdW1fc3BlZWQ9MA=="
+          DOWNLOAD_URL="https://dlapk1106.apk.house/storage/24/617/3617/split/667769/X.zip?s=1AsEpRMvW6u__dJ1jPwq8g&e=1798764689&lang=en&apk_id=1692&file_id=3569577&split_id=667769&premium_speed=0"
           REFERER_URL="https://apk.house/download?split=667769/3569577/twitter"
           curl -fL --retry 3 --retry-all-errors --max-time 600 \
             -A "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131 Safari/537.36" \
