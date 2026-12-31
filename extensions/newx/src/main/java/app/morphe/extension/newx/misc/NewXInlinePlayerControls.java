@@ -199,14 +199,12 @@ public final class NewXInlinePlayerControls {
                 long startUs = start * 1000L;
                 long rebufferUs = rebuffer * 1000L;
 
+                // d/f are remote min/max; h/i are remote start/rebuffer thresholds.
+                // Keep e/g/j/k untouched: Media3 reserves those for local playback.
                 setLongField(loadControl, "d", minUs);
-                setLongField(loadControl, "e", minUs);
                 setLongField(loadControl, "f", maxUs);
-                setLongField(loadControl, "g", maxUs);
                 setLongField(loadControl, "h", startUs);
-                setLongField(loadControl, "i", startUs);
-                setLongField(loadControl, "j", rebufferUs);
-                setLongField(loadControl, "k", rebufferUs);
+                setLongField(loadControl, "i", rebufferUs);
                 if (original != null) original.modified = true;
                 APPLIED_PROFILES.put(player, profile);
             } catch (ReflectiveOperationException | RuntimeException ignored) {
@@ -226,7 +224,7 @@ public final class NewXInlinePlayerControls {
         }
 
         static BufferState capture(Object loadControl) throws ReflectiveOperationException {
-            String[] names = {"d", "e", "f", "g", "h", "i", "j", "k"};
+            String[] names = {"d", "f", "h", "i"};
             long[] values = new long[names.length];
             for (int i = 0; i < names.length; i++) {
                 Field field = findField(loadControl.getClass(), names[i]);
