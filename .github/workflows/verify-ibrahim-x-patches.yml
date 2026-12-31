@@ -50,6 +50,12 @@ jobs:
       - name: Download and validate original X 12.54.3 APKM
         run: python scripts/fetch_x_12_54_3_apkm.py
 
+      - name: Set up Java 21 for Morphe Desktop
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
       - name: Download official Morphe Desktop CLI
         shell: bash
         run: |
