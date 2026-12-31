@@ -592,4 +592,19 @@
     <string name="piko_newx_bookmark_folders_move_down">Move down</string>
     <string name="piko_newx_full_width_video_title">Video size in posts</string>
     <string name="piko_newx_full_width_video_summary">Expand inline videos to the screen width while preserving the video's original aspect ratio.</string>
+    <string name="piko_newx_group_video_playback_title">Video playback</string>
+    <string name="piko_newx_group_video_playback_summary">Inline video controls and buffer settings</string>
+    <string name="piko_newx_inline_seek_bar_title">Show inline seek bar</string>
+    <string name="piko_newx_inline_seek_bar_summary">Show time, loaded progress and a draggable seek control on videos in the feed and post pages</string>
+    <string name="piko_newx_buffering_enabled_title">Enable smart buffering</string>
+    <string name="piko_newx_buffering_enabled_summary">Apply a separate live buffer profile based on the current playback speed</string>
+    <string name="piko_newx_buffering_1x_title">Buffer profile at 1×</string>
+    <string name="piko_newx_buffering_1x_summary">Choose how much video to preload at normal speed</string>
+    <string name="piko_newx_buffering_1_5x_title">Buffer profile at 1.5×</string>
+    <string name="piko_newx_buffering_1_5x_summary">Choose how much video to preload at 1.5× speed</string>
+    <string name="piko_newx_buffering_2x_title">Buffer profile at 2×</string>
+    <string name="piko_newx_buffering_2x_summary">Choose how much video to preload at 2× speed and above</string>
+    <string name="piko_newx_buffering_balanced">Balanced</string>
+    <string name="piko_newx_buffering_high">High</string>
+    <string name="piko_newx_buffering_maximum">Maximum</string>
 </resources>
