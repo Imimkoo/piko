@@ -100,12 +100,15 @@ public final class NewXInlinePlayerControls {
     }
 
     private static float readSpeed(Object player) {
+        // R8-renamed Media3 Player API: Player.i() is getPlaybackParameters() in this X build.
         Object parameters = invoke(player, "getPlaybackParameters");
+        if (parameters == null) parameters = invoke(player, "i");
         if (parameters == null) return 1f;
         Object speed = invoke(parameters, "getSpeed");
         if (speed instanceof Number) return ((Number) speed).floatValue();
         try {
-            Field field = findField(parameters.getClass(), "speed");
+            Field field = findField(parameters.getClass(), "a");
+            if (field == null) field = findField(parameters.getClass(), "speed");
             if (field != null) {
                 field.setAccessible(true);
                 Object value = field.get(parameters);
