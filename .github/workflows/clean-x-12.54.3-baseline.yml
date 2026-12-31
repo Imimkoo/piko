@@ -1,4 +1,4 @@
-name: Clean X 12.54.3 source acquisition and Piko baseline
+name: Acquire and analyze clean X 12.54.3 player
 
 on:
   push:
@@ -12,17 +12,11 @@ permissions:
 
 jobs:
   acquire-and-build:
-    name: Acquire clean X bundle and build official Piko baseline
+    name: Acquire original X bundle and inspect inline player
     runs-on: ubuntu-latest
     steps:
       - name: Checkout clean branch
         uses: actions/checkout@v7
-
-      - name: Set up Java 17
-        uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: '17'
 
       - name: Set up Python
         uses: actions/setup-python@v6
@@ -31,14 +25,6 @@ jobs:
 
       - name: Install downloader dependency
         run: python -m pip install --disable-pip-version-check requests
-
-      - name: Cache Gradle
-        uses: burrunan/gradle-cache-action@v3
-
-      - name: Build clean Piko patches and extensions
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: ./gradlew clean buildAndroid
 
       - name: Download and validate original X 12.54.3 APKM
         run: python scripts/fetch_x_12_54_3_apkm.py
@@ -57,13 +43,12 @@ jobs:
             --apkm build/input/X-12.54.3-prod.01-original.apkm \
             --dexdump "$DEXDUMP"
 
-      - name: Upload clean source, player analysis and baseline patch bundle
+      - name: Upload original X bundle and DEX player analysis
         uses: actions/upload-artifact@v7
         with:
-          name: x-12.54.3-clean-source-player-analysis-and-piko-baseline
+          name: x-12.54.3-original-and-player-dex-analysis
           path: |
             build/input/X-12.54.3-prod.01-original.apkm
-            patches/build/libs/*.mpp
             build/x-player-analysis/analysis-summary.txt
             build/x-player-analysis/candidate-index.tsv
             build/x-player-analysis/candidates/**
