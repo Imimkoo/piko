@@ -3,11 +3,13 @@ name: Build Ibrahim X 12.54.4 — background and buffer compatibility probe
 on:
   push:
     branches:
-      - ibrahim/x-12.54.4-youtube-background
+      - ibrahim/x-12.54.4-full-ibrahim-suite
     paths:
       - .github/workflows/build-ibrahim-x-12.54.4.yml
       - patches/src/main/kotlin/app/crimera/patches/newx/misc/ibrahimbuffer/**
       - extensions/newx/src/main/java/app/morphe/extension/newx/misc/Ibrahim**
+      - extensions/newx/src/main/java/app/morphe/extension/newx/settings/IbrahimWatchHistorySettingsAction.java
+      - patches/src/main/kotlin/app/crimera/patches/newx/**
   workflow_dispatch:
 
 permissions:
@@ -26,7 +28,7 @@ jobs:
       - name: Checkout Ibrahim X 12.54.4 source
         uses: actions/checkout@v7
         with:
-          ref: ibrahim/x-12.54.4-youtube-background
+          ref: ibrahim/x-12.54.4-full-ibrahim-suite
           persist-credentials: false
 
       - name: Setup Java 17 for Piko
@@ -171,7 +173,7 @@ jobs:
             echo "IBRAHIM_SIGNING_KEY_PASSWORD=$IBRAHIM_SIGNING_KEY_PASSWORD"
           } >> "$GITHUB_ENV"
 
-      - name: Patch X 12.54.4 with Ibrahim Buffer Control only
+      - name: Patch X 12.54.4 with Ibrahim full feature set
         run: |
           set -euo pipefail
           mkdir -p output
@@ -180,6 +182,11 @@ jobs:
             --exclusive
             --enable "Ibrahim: Buffer Control"
             --enable "NewX: Clone"
+            --enable "NewX: Remove ads"
+            --enable "NewX: Show sensitive media"
+            --enable "NewX: Inline download button"
+            --enable "NewX: Unlock downloads"
+            --enable "NewX: Translator"
             -OpackageName=com.twitter.android.ibrahim
             "-OappName=X"
             --keystore ibrahim-release.p12
@@ -224,6 +231,10 @@ jobs:
           "$AAPT2" dump resources "$APK" > output/resources-dump.txt
           grep -Fq "piko_newx_ibrahim_buffer_menu_action_title" output/resources-dump.txt
           grep -Fq "piko_newx_ibrahim_background_audio_title" output/resources-dump.txt
+          grep -Fq "piko_newx_ibrahim_watch_history_title" output/resources-dump.txt
+          grep -Fq "piko_newx_show_sensitive_media_title" output/resources-dump.txt
+          grep -Fq "piko_newx_translation_automatic_title" output/resources-dump.txt
+          grep -Fq "piko_newx_inline_download_button_title" output/resources-dump.txt
           "$AAPT2" dump configurations "$APK" > output/configurations.txt
           grep -Eqi '(^|[^[:alnum:]_])ar(-r[A-Z]{2})?([^[:alnum:]_]|$)' output/configurations.txt
           "$AAPT2" dump xmltree --file AndroidManifest.xml "$APK" > output/manifest-dump.txt
@@ -242,12 +253,21 @@ jobs:
                   b"IbrahimVideoMenuOption",
                   b"IbrahimBufferSettingsMenuAction",
                   b"getNativeBackgroundMinDurationSeconds",
+                  b"IbrahimWatchHistory",
+                  b"AutoTranslate",
+                  b"PostTranslator",
+                  b"NewXDownloader",
               ):
                   assert marker in dex, "Missing integration marker: " + marker.decode()
               assert any("lib/armeabi-v7a/" in name for name in names), "ARM32 native libraries missing"
               print("Verified Ibrahim X 12.54.4 ARM32 payload.")
           PY
           grep -Fq "Applied: Ibrahim: Buffer Control" output/morphe-patch.log
+          grep -Fq "Applied: NewX: Remove ads" output/morphe-patch.log
+          grep -Fq "Applied: NewX: Show sensitive media" output/morphe-patch.log
+          grep -Fq "Applied: NewX: Inline download button" output/morphe-patch.log
+          grep -Fq "Applied: NewX: Unlock downloads" output/morphe-patch.log
+          grep -Fq "Applied: NewX: Translator" output/morphe-patch.log
           echo "X 12.54.4 Ibrahim patch and APK integration verified."
 
       - name: Upload Ibrahim X 12.54.4 build and evidence

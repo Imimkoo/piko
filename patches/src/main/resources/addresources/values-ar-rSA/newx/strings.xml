@@ -581,4 +581,6 @@
     <string name="immersive_video_not_interested_in_this_option">لست مهتمًا بهذا</string>
     <string name="save_video">تنزيل الفيديو</string>
     <string name="piko_newx_ibrahim_buffer_menu_action_title">إعدادات بفر إبراهيم</string>
+    <string name="piko_newx_ibrahim_watch_history_title">السجل</string>
+    <string name="piko_newx_ibrahim_watch_history_summary">الفيديوهات التي شاهدتها مؤخرًا، مرتبة من الأحدث إلى الأقدم.</string>
 </resources>

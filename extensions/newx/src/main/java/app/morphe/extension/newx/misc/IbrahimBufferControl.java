@@ -610,6 +610,7 @@ public final class IbrahimBufferControl {
             if (player != null) {
                 attachCodecListener(player);
                 attachSpeedListener(player);
+                IbrahimWatchHistory.record(player);
             }
             // Keep the timeline seek bar, but do not inject a second control into
             // X's speed/audio row. Ibrahim Buffer is available from the video's menu.

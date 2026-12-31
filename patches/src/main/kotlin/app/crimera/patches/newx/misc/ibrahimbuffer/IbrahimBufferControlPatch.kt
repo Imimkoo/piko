@@ -58,6 +58,8 @@ private const val ATTACH_PLAYER_HOOK =
 
 private const val BUFFER_SETTINGS_ACTION_DESCRIPTOR =
     "Lapp/morphe/extension/newx/settings/IbrahimBufferSettingsAction;"
+private const val WATCH_HISTORY_SETTINGS_ACTION_DESCRIPTOR =
+    "Lapp/morphe/extension/newx/settings/IbrahimWatchHistorySettingsAction;"
 private const val BUFFER_MENU_SETTING_ID =
     "newx.post_actions_media.ibrahim_buffer.show_in_video_menu"
 private const val IMMERSIVE_VIDEO_MENU_CLASS = "Lcom/x/video/tab/id;"
@@ -133,6 +135,15 @@ val ibrahimBufferControlPatch =
                         ),
                         order = 200,
                         handlerClassDescriptor = BUFFER_SETTINGS_ACTION_DESCRIPTOR,
+                    )
+                    action(
+                        id = "newx.post_actions_media.ibrahim_buffer.watch_history",
+                        strings = settingStrings(
+                            "piko_newx_ibrahim_watch_history_title",
+                            summary = "piko_newx_ibrahim_watch_history_summary",
+                        ),
+                        order = 250,
+                        handlerClassDescriptor = WATCH_HISTORY_SETTINGS_ACTION_DESCRIPTOR,
                     )
                 }
             }
