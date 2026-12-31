@@ -129,21 +129,18 @@ private fun patchInlinePlayer(
         // Disabled means retain X's exact native sizing. Full-screen playback is already full width.
         ifEqz(settingRead.register, Target.Original)
 
-        // iget uses a 4-bit object register; the Compose config parameter is a high register.
-        val configLowRegister = scratchRegister(RegisterLimit.FOUR_BIT)
-        move(configLowRegister, configRegister, PLAYER_CONFIG)
-
-        val isFullScreen = scratchRegister(RegisterLimit.FOUR_BIT)
+        // The config parameter is a high register. Copy it into one low temporary, read
+        // the fullscreen flag in place, then reuse that same register for the modifier.
+        val modifierRegister = scratchRegister(RegisterLimit.FOUR_BIT)
+        move(modifierRegister, configRegister, PLAYER_CONFIG)
         iget(
-            isFullScreen,
-            configLowRegister,
+            modifierRegister,
+            modifierRegister,
             ImmutableFieldReference(PLAYER_CONFIG, "s", "Z"),
         )
-        ifNez(isFullScreen, Target.Original)
+        ifNez(modifierRegister, Target.Original)
 
-        val modifierRegister = scratchRegister(RegisterLimit.FOUR_BIT)
         val widthRegister = scratchRegister(RegisterLimit.FOUR_BIT)
-
         move(modifierRegister, modifierResultRegister, MODIFIER)
         invokeStatic(methodReference(SCREEN_WIDTH_HELPER))
         moveResult(widthRegister, "F")
