@@ -35,8 +35,8 @@ jobs:
           set -euo pipefail
           mkdir -p x-apkhouse-source
           # APK.HOUSE's source archive is directly retrievable from Actions.
-          # Its selected variant includes base + ARM64 + English; Piko injects
-          # Arabic values-ar overlays for X immersive-menu labels and Ibrahim UI.
+          # Its selected variant includes base + ARM64 + English. Piko only adds Arabic
+          # labels for Ibrahim settings; X native menus and application locale stay original.
           DIRECT_URL="https://dlapk1106.apk.house/storage/24/617/3617/split/667769/X.zip?s=1AsEpRMvW6u__dJ1jPwq8g&e=1798764689&lang=en&apk_id=1692&file_id=3569577&split_id=667769&premium_speed=0"
           REFERER_URL="https://apk.house/download?split=667769/3569577/twitter"
           curl -fL --retry 3 --retry-all-errors --max-time 600 \
@@ -295,7 +295,7 @@ jobs:
                   b"attachAtNativeSpeedControl",
               ):
                   if marker not in dex:
-                      raise SystemExit("Missing Ibrahim integration marker: " + marker.decode())                      raise SystemExit("Missing DEX integration/localization marker: " + marker.decode("utf-8", errors="replace"))
+                      raise SystemExit("Missing Ibrahim integration marker: " + marker.decode())
               for marker in (
                   b"IbrahimWatchHistory",
                   b"IbrahimBackgroundAudioAction",
