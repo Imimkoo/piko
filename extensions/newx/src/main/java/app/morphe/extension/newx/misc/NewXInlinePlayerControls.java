@@ -170,8 +170,9 @@ public final class NewXInlinePlayerControls {
                 }
 
                 if (!isBufferEnabled()) {
-                    if (original != null && original.loadControl == loadControl) {
+                    if (original != null && original.loadControl == loadControl && original.modified) {
                         original.restore();
+                        original.modified = false;
                         APPLIED_PROFILES.remove(player);
                     }
                     return;
@@ -206,6 +207,7 @@ public final class NewXInlinePlayerControls {
                 setLongField(loadControl, "i", startUs);
                 setLongField(loadControl, "j", rebufferUs);
                 setLongField(loadControl, "k", rebufferUs);
+                if (original != null) original.modified = true;
                 APPLIED_PROFILES.put(player, profile);
             } catch (ReflectiveOperationException | RuntimeException ignored) {
                 // Never interrupt playback if a future X/Media3 build changes its internals.
@@ -216,6 +218,7 @@ public final class NewXInlinePlayerControls {
     private static final class BufferState {
         final Object loadControl;
         final long[] values;
+        boolean modified;
 
         private BufferState(Object loadControl, long[] values) {
             this.loadControl = loadControl;
