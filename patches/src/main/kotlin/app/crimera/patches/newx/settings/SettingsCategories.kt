@@ -107,6 +107,15 @@ internal object Groups {
             order = 100,
         )
 
+    val VIDEO_PLAYBACK =
+        SettingsGroupMetadata(
+            id = "newx.post_actions_media.video_playback",
+            titleResourceName = "piko_newx_group_video_playback_title",
+            summaryResourceName = "piko_newx_group_video_playback_summary",
+            iconResourceName = "ic_vector_post_with_media",
+            order = 200,
+        )
+
     val INLINE_DOWNLOAD =
         SettingsGroupMetadata(
             id = "newx.post_actions_media.inline_download",
