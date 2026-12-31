@@ -13,6 +13,9 @@ import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
 import app.morphe.patcher.patch.patch
+import app.morphe.patcher.patch.ApkFileType
+import app.morphe.patcher.patch.AppTarget
+import app.morphe.patcher.patch.Compatibility
 import app.morphe.patcher.patch.resourceXml
 import app.morphe.patcher.patch.stringOption
 import app.morphe.patcher.string
@@ -20,6 +23,15 @@ import app.morphe.patcher.util.matchAllMethodIndicesForEach
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 
 private const val ORIGINAL_PACKAGE_NAME = "com.twitter.android"
+
+private val IBRAHIM_X_12544_CLONE_COMPATIBILITY =
+    Compatibility(
+        name = "NewX Clone for X 12.54.4",
+        packageName = "com.twitter.android",
+        apkFileType = ApkFileType.APKM,
+        appIconColor = 0x000000,
+        targets = listOf(AppTarget(version = "12.54.4-prod.01", minSdk = 32)),
+    )
 
 /**
  * A fingerprint for intent.setPackage("com.twitter.android") occurrences.
@@ -49,7 +61,7 @@ val clonePatch = patch(
     default = false,
 ) {
     unsupportedOnMount(default = false)
-    compatibleWith(COMPATIBILITY_NEW_X)
+    compatibleWith(IBRAHIM_X_12544_CLONE_COMPATIBILITY)
     category("NewX patches")
 
     val packageName by stringOption(
