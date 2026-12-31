@@ -235,7 +235,6 @@ jobs:
                   b"shouldThrottle",
                   b"beforeShouldStartPlayback",
                   b"IbrahimVideoMenuOption",
-                  b"IbrahimBackgroundAudioAction",
                   b"IbrahimBufferSettingsMenuAction",
                   b"IbrahimNativeBackgroundPlayback",
                   b"captureBackgroundPlaybackContext",
