@@ -18,8 +18,6 @@ import app.crimera.patches.newx.settings.Categories
 import app.crimera.patches.newx.settings.Groups
 import app.crimera.patches.newx.settings.newXSettings
 import app.crimera.patches.settings.action
-import app.crimera.patches.settings.choice
-import app.crimera.patches.settings.singleChoice
 import app.crimera.patches.settings.group
 import app.crimera.patches.settings.settingStrings
 import app.crimera.patches.settings.toggle
@@ -58,16 +56,14 @@ private const val ATTACH_PLAYER_HOOK =
 
 private const val BUFFER_SETTINGS_ACTION_DESCRIPTOR =
     "Lapp/morphe/extension/newx/settings/IbrahimBufferSettingsAction;"
-private const val WATCH_HISTORY_SETTINGS_ACTION_DESCRIPTOR =
-    "Lapp/morphe/extension/newx/settings/IbrahimWatchHistorySettingsAction;"
 private const val BUFFER_MENU_SETTING_ID =
     "newx.post_actions_media.ibrahim_buffer.show_in_video_menu"
+private const val INLINE_SEEKBAR_SETTING_ID =
+    "newx.post_actions_media.ibrahim_buffer.show_inline_seekbar"
 private const val IMMERSIVE_VIDEO_MENU_CLASS = "Lcom/x/video/tab/id;"
 private const val IMMERSIVE_VIDEO_MENU_OPTION_DESCRIPTOR =
     "Lapp/morphe/extension/newx/misc/IbrahimVideoMenuOption;"
 private const val LIST_DESCRIPTOR = "Ljava/util/List;"
-private const val NATIVE_BACKGROUND_CONTROLLER_CLASS = "Lcom/x/media/controller/background/e;"
-private const val NATIVE_BACKGROUND_SETTINGS_CLASS = "Lcom/x/media/playback/background/a;"
 
 private val PLAYER_VIEW_BINDING_FINGERPRINT =
     Fingerprint(
@@ -79,7 +75,7 @@ private val PLAYER_VIEW_BINDING_FINGERPRINT =
         ),
     )
 
-private val IBRAHIM_X_12543_COMPATIBILITY =
+private val IBRAHIM_X_12544_COMPATIBILITY =
     Compatibility(
         name = "Ibrahim X Buffer Control",
         packageName = "com.twitter.android",
@@ -93,11 +89,11 @@ val ibrahimBufferControlPatch =
     patch(
         name = "Ibrahim: Buffer Control",
         description =
-            "Adds buffer settings to X immersive video options and registers audio-only background playback with X native media service.",
+            "Adds Ibrahim buffer controls and a seek bar to videos in the home timeline.",
         default = false,
     ) {
         unsupportedOnMount(default = false)
-        compatibleWith(IBRAHIM_X_12543_COMPATIBILITY)
+        compatibleWith(IBRAHIM_X_12544_COMPATIBILITY)
         category("NewX patches")
         dependsOn(newXExtensionPatch)
 
@@ -113,19 +109,14 @@ val ibrahimBufferControlPatch =
                         order = 100,
                         defaultValue = true,
                     )
-                    singleChoice(
-                        id = "newx.post_actions_media.ibrahim_buffer.background_mode",
+                    toggle(
+                        id = INLINE_SEEKBAR_SETTING_ID,
                         strings = settingStrings(
-                            "piko_newx_ibrahim_background_mode_title",
-                            summary = "piko_newx_ibrahim_background_mode_summary",
+                            "piko_newx_ibrahim_inline_seekbar_title",
+                            summary = "piko_newx_ibrahim_inline_seekbar_summary",
                         ),
-                        order = 150,
-                        defaultValue = "always",
-                        options = listOf(
-                            choice("always", "piko_newx_ibrahim_background_mode_always"),
-                            choice("headphones", "piko_newx_ibrahim_background_mode_headphones"),
-                            choice("off", "piko_newx_ibrahim_background_mode_off"),
-                        ),
+                        order = 200,
+                        defaultValue = true,
                     )
                     action(
                         id = "newx.post_actions_media.ibrahim_buffer.open_settings",
@@ -133,17 +124,8 @@ val ibrahimBufferControlPatch =
                             "piko_newx_ibrahim_buffer_open_title",
                             summary = "piko_newx_ibrahim_buffer_open_summary",
                         ),
-                        order = 200,
+                        order = 300,
                         handlerClassDescriptor = BUFFER_SETTINGS_ACTION_DESCRIPTOR,
-                    )
-                    action(
-                        id = "newx.post_actions_media.ibrahim_buffer.watch_history",
-                        strings = settingStrings(
-                            "piko_newx_ibrahim_watch_history_title",
-                            summary = "piko_newx_ibrahim_watch_history_summary",
-                        ),
-                        order = 250,
-                        handlerClassDescriptor = WATCH_HISTORY_SETTINGS_ACTION_DESCRIPTOR,
                     )
                 }
             }
@@ -343,59 +325,6 @@ val ibrahimBufferControlPatch =
                 moveResult(listRegister, LIST_DESCRIPTOR)
             }
 
-            // X's rollout thresholds default to zero when the background-audio feature
-            // is not enabled for an account. Keep the native fallback path available
-            // with a minimal one-second qualification and no additional elapsed delay.
-            val nativeBackgroundController = mutableClassDefBy(NATIVE_BACKGROUND_CONTROLLER_CLASS)
-            val backgroundSettingsMethod =
-                requireExactlyOne(
-                    "X native background playback settings",
-                    nativeBackgroundController.methods.filter { method ->
-                        method.name == "b" &&
-                            method.returnType == NATIVE_BACKGROUND_SETTINGS_CLASS &&
-                            method.parameterTypes.isEmpty()
-                    },
-                )
-            val backgroundThresholdReads =
-                backgroundSettingsMethod.instructions.mapIndexedNotNull { index, instruction ->
-                    if (instruction.opcode != Opcode.INVOKE_INTERFACE &&
-                        instruction.opcode != Opcode.INVOKE_INTERFACE_RANGE
-                    ) return@mapIndexedNotNull null
-                    val reference = instruction.getReference<MethodReference>() ?: return@mapIndexedNotNull null
-                    index.takeIf {
-                        reference.definingClass == "Lcom/x/featureswitches/FeatureSwitchesRepository;" &&
-                            reference.name == "getInt" &&
-                            reference.returnType == "I"
-                    }
-                }
-            if (backgroundThresholdReads.size != 2) {
-                throw PatchException(
-                    "X native background thresholds changed; expected two getInt reads, found " +
-                        backgroundThresholdReads.size,
-                )
-            }
-            backgroundThresholdReads.zip(listOf(1, 0)).sortedByDescending { it.first }.forEach { (index, value) ->
-                val result =
-                    backgroundSettingsMethod.instructions.getOrNull(index + 1) as? OneRegisterInstruction
-                        ?: throw PatchException("X background threshold read has no move-result")
-                if (result.opcode != Opcode.MOVE_RESULT) {
-                    throw PatchException("X background threshold getInt result is not a scalar")
-                }
-                if (value == 1) {
-                    backgroundSettingsMethod.addInstructions(
-                        index + 2,
-                        """
-                            invoke-static {}, $BUFFER_CONTROL_CLASS->getNativeBackgroundMinDurationSeconds()I
-                            move-result v${result.registerA}
-                        """.trimIndent(),
-                    )
-                } else {
-                    backgroundSettingsMethod.addInstructions(
-                        index + 2,
-                        "const/4 v${result.registerA}, 0x0",
-                    )
-                }
-            }
 
         }
     }

@@ -567,24 +567,17 @@
     <string name="piko_newx_bookmark_folders_move_down">تحريك لأسفل</string>
     <string name="piko_newx_translation_automatic_title">ترجمة المنشورات تلقائيًا</string>
     <string name="piko_newx_translation_automatic_summary">يترجم المنشورات والاقتباسات تلقائيًا باستخدام ترجمة Grok الأصلية من X، بما فيها المنشورات الإنجليزية.</string>
-    <string name="piko_newx_ibrahim_background_audio_title">تشغيل الصوت في الخلفية</string>
-    <string name="piko_newx_ibrahim_background_audio_summary">تشغيل صوت الفيديو فقط عند مغادرة X أو قفل الشاشة، واستعادة الصورة عند العودة للتطبيق.</string>
     <string name="immersive_auto_advance_option">تشغيل الفيديو التالي تلقائيًا</string>
     <string name="immersive_quality_option">الجودة</string>
     <string name="immersive_video_add_to_offline_option">إضافة إلى المشاهدة دون اتصال</string>
     <string name="immersive_video_go_to_post_option">الانتقال إلى المنشور</string>
     <string name="immersive_video_not_interested_in_this_option">لست مهتمًا بهذا</string>
     <string name="save_video">تنزيل الفيديو</string>
-    <string name="piko_newx_ibrahim_watch_history_title">السجل</string>
-    <string name="piko_newx_ibrahim_watch_history_summary">الفيديوهات التي شاهدتها مؤخرًا، مرتبة من الأحدث إلى الأقدم.</string>
 <string name="piko_newx_ibrahim_buffer_menu_title">عرض إعدادات البفر داخل مشغل الفيديو</string>
     <string name="piko_newx_ibrahim_buffer_menu_summary">إظهار إعدادات إبراهيم في قائمة خيارات الفيديو.</string>
     <string name="piko_newx_ibrahim_buffer_open_title">إعدادات البفر</string>
     <string name="piko_newx_ibrahim_buffer_open_summary">ضبط التحميل المسبق للفيديو حسب سرعة التشغيل.</string>
     <string name="piko_newx_ibrahim_buffer_menu_action_title">إعدادات البفر — إبراهيم</string>
-    <string name="piko_newx_ibrahim_background_mode_title">التشغيل في الخلفية</string>
-    <string name="piko_newx_ibrahim_background_mode_summary">اختر متى يستمر تشغيل الصوت بعد مغادرة التطبيق.</string>
-    <string name="piko_newx_ibrahim_background_mode_always">دائمًا</string>
-    <string name="piko_newx_ibrahim_background_mode_headphones">عند توصيل سماعة أو مخرج صوت خارجي</string>
-    <string name="piko_newx_ibrahim_background_mode_off">إيقاف</string>
+    <string name="piko_newx_ibrahim_inline_seekbar_title">إظهار شريط التقديم في فيديوهات الصفحة الرئيسية</string>
+    <string name="piko_newx_ibrahim_inline_seekbar_summary">تقديم الفيديو من المنشور في الخط الزمني دون فتح المشغل الكامل.</string>
 </resources>
