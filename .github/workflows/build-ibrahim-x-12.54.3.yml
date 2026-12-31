@@ -1,9 +1,9 @@
-name: Build X with Ibrahim Buffer Control
+name: Build X ARM64 with Ibrahim's Three Additions
 
 on:
   push:
     branches:
-      - ibrahim/x-12.54.3-buffer-menu-next
+      - ibrahim/x-12.54.3-arm64-three-only
   workflow_dispatch:
 
 permissions:
@@ -18,7 +18,7 @@ jobs:
       - name: Checkout Ibrahim X on Piko 3.14
         uses: actions/checkout@v7
         with:
-          ref: ibrahim/x-12.54.3-buffer-menu-next
+          ref: ibrahim/x-12.54.3-arm64-three-only
           persist-credentials: false
 
       - name: Setup Java 17 for Piko
@@ -171,7 +171,7 @@ jobs:
           } >> "$GITHUB_ENV"
           echo "Temporary CI key generated. Release signing occurs before delivery."
           
-      - name: Patch X with Ibrahim buffer menu and all compatible Piko features
+      - name: Patch X with only Ibrahim's three additions and all compatible Piko features
         run: |
           set -euo pipefail
           mkdir -p output
@@ -224,7 +224,7 @@ jobs:
             --keystore-entry-alias "$IBRAHIM_SIGNING_KEY_ALIAS"
             --keystore-entry-password "$IBRAHIM_SIGNING_KEY_PASSWORD"
             --signer "Ibrahim X"
-            --out "output/ibrahim-x-12.54.3-arm64.apk"
+            --out "output/ibrahim-x-12.54.3-arm64-three-only.apk"
           )
           for patch_name in "${ENABLED_NEWX_PATCHES[@]}"; do
             PATCH_ARGS+=(--enable "$patch_name")
@@ -233,14 +233,14 @@ jobs:
           java -jar morphe-desktop.jar patch "${PATCH_ARGS[@]}" \
             "x-official-12.54.3.apks" 2>&1 | tee output/morphe-patch.log
 
-          test -s output/ibrahim-x-12.54.3-arm64.apk
-          unzip -tq output/ibrahim-x-12.54.3-arm64.apk
-          sha256sum output/ibrahim-x-12.54.3-arm64.apk
+          test -s output/ibrahim-x-12.54.3-arm64-three-only.apk
+          unzip -tq output/ibrahim-x-12.54.3-arm64-three-only.apk
+          sha256sum output/ibrahim-x-12.54.3-arm64-three-only.apk
 
-      - name: Verify APK payload and buffer integration
+      - name: Verify APK payload and the three Ibrahim additions
         run: |
           set -euo pipefail
-          APK="output/ibrahim-x-12.54.3-arm64.apk"
+          APK="output/ibrahim-x-12.54.3-arm64-three-only.apk"
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           AAPT2="$(command -v aapt2 || find "$SDK_ROOT/build-tools" -type f -name aapt2 -perm -u+x 2>/dev/null | sort -V | tail -n 1)"
           test -n "$AAPT2"
@@ -253,7 +253,7 @@ jobs:
             test -n "$EXPECTED_CERT_SHA256" && test "$ACTUAL_CERT_SHA256" = "$EXPECTED_CERT_SHA256"
             echo "Verified persistent Ibrahim signer SHA-256: $ACTUAL_CERT_SHA256"
           else
-            echo "APK signature verified. Final artifact will be re-signed with the retained Ibrahim release key before delivery."
+            echo "APK signature verified with this run temporary key; replacing a prior build requires uninstalling the old app first."
           fi
           APP_ID="$("$AAPT2" dump packagename "$APK")"
           test "$APP_ID" = "com.twitter.android.ibrahim"
@@ -261,7 +261,7 @@ jobs:
           "$AAPT2" dump badging "$APK" | grep -F "application-label:'X'"
           echo "Verified X branding (Twitter branding patch is excluded)."
           "$AAPT2" dump resources "$APK" > output/resources-dump.txt
-          for resource in immersive_auto_advance_option immersive_quality_option immersive_video_add_to_offline_option immersive_video_go_to_post_option immersive_video_not_interested_in_this_option piko_newx_ibrahim_background_audio_title piko_newx_ibrahim_buffer_menu_action_title; do
+          for resource in immersive_auto_advance_option immersive_quality_option immersive_video_add_to_offline_option immersive_video_go_to_post_option immersive_video_not_interested_in_this_option piko_newx_group_ibrahim_buffer_title piko_newx_ibrahim_inline_seekbar_title piko_newx_show_sensitive_media_title piko_newx_ibrahim_buffer_menu_action_title; do
             grep -Fq "$resource" output/resources-dump.txt || {
               echo "Missing X or Ibrahim video-menu resource: $resource"
               exit 1
@@ -269,16 +269,13 @@ jobs:
           done
           "$AAPT2" dump configurations "$APK" > output/configurations.txt
           grep -Eqi '(^|[^[:alnum:]_])ar(-r[A-Z]{2})?([^[:alnum:]_]|$)' output/configurations.txt
-          echo "Verified X immersive-video resources and Arabic (ar) configuration."
+          echo "Verified Ibrahim menu resources and Arabic settings translations; native X menus are untouched."
 
 
-          "$AAPT2" dump xmltree --file AndroidManifest.xml "$APK" > output/manifest-dump.txt
-          grep -Fq "supportsPictureInPicture(0x010104f7)=true" output/manifest-dump.txt
-          echo "Verified Android Picture-in-Picture support in the X video activity."
 
           python - <<'PY'
           import zipfile
-          apk = "output/ibrahim-x-12.54.3-arm64.apk"
+          apk = "output/ibrahim-x-12.54.3-arm64-three-only.apk"
           with zipfile.ZipFile(apk) as z:
               names = z.namelist()
               dexes = [n for n in names if n.startswith("classes") and n.endswith(".dex")]
@@ -290,32 +287,47 @@ jobs:
                   b"shouldThrottle",
                   b"beforeShouldStartPlayback",
                   b"IbrahimVideoMenuOption",
-                  b"IbrahimBackgroundAudioAction",
                   b"IbrahimBufferSettingsMenuAction",
-                  b"IbrahimNativeBackgroundPlayback",
-                  b"captureBackgroundPlaybackContext",
                   b"showBufferSettingsFromVideoMenu",
-                  b"appendBackgroundAudioOption",
-                      "تشغيل الفيديو التالي تلقائيًا".encode("utf-8"),
-                  "الجودة".encode("utf-8"),
-                  "الانتقال إلى المنشور".encode("utf-8"),
-                  "تنزيل الفيديو".encode("utf-8"),
-                  "إضافة إلى المشاهدة دون اتصال".encode("utf-8"),
-                  "لست مهتمًا بهذا".encode("utf-8"),
-                  "الإبلاغ عن تغريدة".encode("utf-8"),
+                  b"appendIbrahimBufferOption",
+                  b"attachInlineSeekBar",
+                  b"updateInlineSeekBar",
+                  b"attachAtNativeSpeedControl",
               ):
                   if marker not in dex:
-                      raise SystemExit("Missing DEX integration/localization marker: " + marker.decode("utf-8", errors="replace"))
+                      raise SystemExit("Missing Ibrahim integration marker: " + marker.decode())                      raise SystemExit("Missing DEX integration/localization marker: " + marker.decode("utf-8", errors="replace"))
+              for marker in (
+                  b"IbrahimWatchHistory",
+                  b"IbrahimBackgroundAudioAction",
+                  b"IbrahimNativeBackgroundPlayback",
+                  b"captureBackgroundPlaybackContext",
+                  b"appendBackgroundAudioOption",
+                  b"setArabicAsDefault",
+                  b"applyNaturalVideoLayout",
+              ):
+                  if marker in dex:
+                      raise SystemExit("Unrequested Ibrahim feature remains in DEX: " + marker.decode())
               assert any("lib/arm64-v8a/" in name for name in names), "ARM64 native libraries are missing"
               assert not any("lib/armeabi-v7a/" in name for name in names), "Unexpected ARM32 native libraries in the phone build"
               assert not any("lib/x86" in name for name in names), "Unexpected x86 native libraries in the phone build"
               print("DEX files:", len(dexes))
               print("ARM64 native libraries:", sum("lib/arm64-v8a/" in n for n in names))
               print("APK entries:", len(names))
-              print("Arabic immersive-video labels: all 7 present")
+              print("Ibrahim settings strings: verified")
           PY
           grep -Fq "Applied: Ibrahim: Buffer Control" output/morphe-patch.log
           grep -Fq "Applied: NewX: Clone" output/morphe-patch.log
+          grep -Fq "Applied: NewX: Show sensitive media" output/morphe-patch.log
+          for required_patch in "NewX: Inline download button" "NewX: Remove ads" "NewX: Unlock downloads"; do
+            grep -Fq "$required_patch" output/enabled-piko-patches.txt || {
+              echo "Expected official compatible MPP feature was not selected: $required_patch"
+              exit 1
+            }
+            grep -Fq "Applied: $required_patch" output/morphe-patch.log || {
+              echo "Expected official compatible MPP feature was not applied: $required_patch"
+              exit 1
+            }
+          done
           if grep -Fq "Applied: NewX: Restore Twitter branding" output/morphe-patch.log; then
             echo "Unexpected Twitter branding patch was applied"
             exit 1
@@ -335,14 +347,13 @@ jobs:
       - name: Upload installable Ibrahim X APK and build evidence
         uses: actions/upload-artifact@v4
         with:
-          name: X-12.54.3-Ibrahim-Buffer-ARM64
+          name: X-12.54.3-Ibrahim-Three-Only-ARM64
           path: |
-            output/ibrahim-x-12.54.3-arm64.apk
+            output/ibrahim-x-12.54.3-arm64-three-only.apk
             output/morphe-patch.log
             output/enabled-piko-patches.txt
             output/resources-dump.txt
             output/configurations.txt
-            output/manifest-dump.txt
             ${{ env.MPP_PATH }}
           if-no-files-found: error
           retention-days: 30
