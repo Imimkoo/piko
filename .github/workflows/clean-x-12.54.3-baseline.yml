@@ -1,0 +1,54 @@
+name: Clean X 12.54.3 source acquisition and Piko baseline
+
+on:
+  push:
+    branches:
+      - ibrahim/x-12.54.3-modern-player-clean
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  acquire-and-build:
+    name: Acquire clean X bundle and build official Piko baseline
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout clean branch
+        uses: actions/checkout@v7
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Install downloader dependency
+        run: python -m pip install --disable-pip-version-check requests
+
+      - name: Cache Gradle
+        uses: burrunan/gradle-cache-action@v3
+
+      - name: Build clean Piko patches and extensions
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: ./gradlew clean buildAndroid
+
+      - name: Download and validate original X 12.54.3 APKM
+        run: python scripts/fetch_x_12_54_3_apkm.py
+
+      - name: Upload clean source and baseline patch bundle
+        uses: actions/upload-artifact@v7
+        with:
+          name: x-12.54.3-clean-source-and-piko-baseline
+          path: |
+            build/input/X-12.54.3-prod.01-original.apkm
+            patches/build/libs/*.mpp
+          if-no-files-found: error
+          retention-days: 7
