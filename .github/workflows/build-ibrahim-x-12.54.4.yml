@@ -237,8 +237,7 @@ jobs:
                   b"beforeShouldStartPlayback",
                   b"IbrahimVideoMenuOption",
                   b"IbrahimBufferSettingsMenuAction",
-                  b"IbrahimNativeBackgroundPlayback",
-                  b"captureBackgroundPlaybackContext",
+                  b"getNativeBackgroundMinDurationSeconds",
               ):
                   assert marker in dex, "Missing integration marker: " + marker.decode()
               assert any("lib/armeabi-v7a/" in name for name in names), "ARM32 native libraries missing"
