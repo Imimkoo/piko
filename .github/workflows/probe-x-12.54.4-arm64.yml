@@ -1,0 +1,75 @@
+name: Probe X 12.54.4 ARM64 bundle
+
+on:
+  push:
+    branches:
+      - ibrahim/x-12.54.3-buffer-menu-next
+    paths:
+      - .github/workflows/probe-x-12.54.4-arm64.yml
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ibrahim/x-12.54.3-buffer-menu-next
+          persist-credentials: false
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Download X 12.54.4 ARM64 XAPK variant
+        run: |
+          set -euo pipefail
+          URL="https://d.apkpure.net/b/XAPK/com.twitter.android?versionCode=312544001&nc=arm64-v8a"
+          curl -fL --retry 3 --retry-all-errors --max-time 600 \
+            -A "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131 Safari/537.36" \
+            "$URL" -o x-12.54.4-arm64.xapk
+          test -s x-12.54.4-arm64.xapk
+          unzip -tq x-12.54.4-arm64.xapk
+          mkdir -p extracted
+          unzip -q x-12.54.4-arm64.xapk -d extracted
+          find extracted -type f -printf '%p %s bytes\n' | sort | tee split-list.txt
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          AAPT2="$(command -v aapt2 || find "$SDK_ROOT/build-tools" -type f -name aapt2 -perm -u+x 2>/dev/null | sort -V | tail -n 1)"
+          APKSIGNER="$(command -v apksigner || find "$SDK_ROOT/build-tools" -type f -name apksigner -perm -u+x 2>/dev/null | sort -V | tail -n 1)"
+          test -n "$AAPT2" && test -n "$APKSIGNER"
+          BASE=""
+          while IFS= read -r apk; do
+            if "$AAPT2" dump badging "$apk" 2>/dev/null | grep -Fq "package: name='com.twitter.android' versionCode='312544001'"; then
+              BASE="$apk"
+              break
+            fi
+          done < <(find extracted -type f -name '*.apk' | sort)
+          test -n "$BASE"
+          "$APKSIGNER" verify --print-certs "$BASE" | tee base-certificate.txt
+          "$APKSIGNER" verify --print-certs "$BASE" | grep -Fqi "40f3166bb567d3144bca7da466bb948b782270ea"
+          ARM64="$(find extracted -type f \( -iname '*arm64*v8a*.apk' -o -iname 'config.arm64_v8a.apk' \) -print -quit)"
+          test -n "$ARM64" && test -s "$ARM64"
+          "$APKSIGNER" verify --print-certs "$ARM64" | grep -Fqi "40f3166bb567d3144bca7da466bb948b782270ea"
+          ARABIC="$(find extracted -type f \( -iname '*config.ar*.apk' -o -iname '*arabic*.apk' \) -print -quit || true)"
+          echo "BASE_APK=$BASE"
+          echo "ARM64_SPLIT=$ARM64"
+          echo "ARABIC_SPLIT=${ARABIC:-not-listed}"
+          echo "Verified package com.twitter.android / version 312544001 / original X signer / ARM64 split."
+          echo "X-12.54.4-prod.01 (versionCode 312544001)" > version.txt
+          sha256sum x-12.54.4-arm64.xapk > package-sha256.txt
+      - name: Upload inspected X 12.54.4 ARM64 XAPK and split evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: X-12.54.4-ARM64-source-and-evidence
+          path: |
+            x-12.54.4-arm64.xapk
+            split-list.txt
+            base-certificate.txt
+            version.txt
+            package-sha256.txt
+          if-no-files-found: error
+          retention-days: 14
