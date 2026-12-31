@@ -92,6 +92,10 @@ public final class IbrahimNativeBackgroundPlayback {
         return null;
     }
 
+    public static Object getActivePlayer() {
+        return activePlayer;
+    }
+
     public static synchronized void stop() {
         releaseCurrentSession();
     }
