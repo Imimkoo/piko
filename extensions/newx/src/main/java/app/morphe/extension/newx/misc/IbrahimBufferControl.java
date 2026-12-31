@@ -441,6 +441,10 @@ public final class IbrahimBufferControl {
      * The view remains full width; height is derived from the real video dimensions,
      * so portrait, square and landscape clips are not forced into one preset ratio.
      */
+    private static long number(Object value, long fallback) {
+        return value instanceof Number ? ((Number) value).longValue() : fallback;
+    }
+
     private static void applyNaturalVideoLayout(View playerView, Object videoSize) {
         if (playerView == null || videoSize == null) return;
         int videoWidth = (int) number(invoke(videoSize, "getWidth"), 0L);
