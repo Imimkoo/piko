@@ -22,6 +22,7 @@ import app.crimera.patches.settings.settingStrings
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.patch.patch
 import app.morphe.patcher.util.p0Register
+import app.morphe.patcher.util.getReference
 import app.morphe.patcher.extensions.InstructionExtensions.instructions
 import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
 import com.android.tools.smali.dexlib2.Opcode
@@ -95,7 +96,7 @@ private fun patchInlinePlayer(
     val outputCall = requireExactlyOne(
         "NewX inline PlayerView modifier attachment",
         code.mapIndexedNotNull { index, instruction ->
-            val reference = instruction.reference as? MethodReference ?: return@mapIndexedNotNull null
+            val reference = instruction.getReference<MethodReference>() ?: return@mapIndexedNotNull null
             index.takeIf {
                 instruction.opcode in setOf(Opcode.INVOKE_STATIC, Opcode.INVOKE_STATIC_RANGE) &&
                     reference.toString() == VIDEO_OUTPUT_MODIFIER
@@ -136,8 +137,6 @@ private fun patchInlinePlayer(
 
         val modifierRegister = scratchRegister(RegisterLimit.FOUR_BIT)
         val widthRegister = scratchRegister(RegisterLimit.FOUR_BIT)
-        val offsetXRegister = scratchRegister(RegisterLimit.FOUR_BIT)
-        val offsetYRegister = scratchRegister(RegisterLimit.FOUR_BIT)
 
         move(modifierRegister, modifierResultRegister, MODIFIER)
         invokeStatic(methodReference(SCREEN_WIDTH_HELPER))
@@ -154,20 +153,6 @@ private fun patchInlinePlayer(
         )
         moveResult(modifierRegister, MODIFIER)
 
-        // The inline post's media column is inset by 8dp; offset only the video frame to align
-        // its left edge with the viewport. The post text and action bar are untouched.
-        constInt(offsetXRegister, java.lang.Float.floatToIntBits(-8.0f))
-        constInt(offsetYRegister, 0)
-        invokeStatic(
-            methodReference(
-                "Landroidx/compose/foundation/layout/s3;->a($MODIFIER" +
-                    "FF)$MODIFIER",
-            ),
-            modifierRegister,
-            offsetXRegister,
-            offsetYRegister,
-        )
-        moveResult(modifierRegister, MODIFIER)
         move(modifierResultRegister, modifierRegister, MODIFIER)
     }
 }
