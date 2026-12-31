@@ -435,6 +435,7 @@ public final class IbrahimBufferControl {
         }
         if (audioOnly) {
             Object activePlayer = getActivePlayer();
+            if (activePlayer == null) activePlayer = backgroundPolicyPausedPlayer;
             boolean registered = IbrahimNativeBackgroundPlayback.start(activePlayer);
             if (!registered) {
                 Log.w(TAG, "Audio-only mode was not enabled because X native playback registration failed");
