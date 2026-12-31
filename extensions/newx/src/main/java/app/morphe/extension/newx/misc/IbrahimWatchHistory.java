@@ -54,8 +54,8 @@ public final class IbrahimWatchHistory {
             Object uriObject = property(localConfiguration, "uri");
             String mediaUri = clean(uriObject == null ? null : uriObject.toString());
             String mediaId = clean(asString(property(mediaItem, "mediaId")));
-            String key = mediaId + "\u0000" + mediaUri;
-            if (key.equals("\u0000")) return;
+            String key = mediaId + "|" + mediaUri;
+            if (key.equals("|")) return;
 
             String title = clean(asString(property(metadata, "title")));
             if (title.isEmpty()) title = clean(asString(property(metadata, "displayTitle")));
