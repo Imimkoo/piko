@@ -30,6 +30,40 @@ jobs:
       - name: Cache Gradle
         uses: burrunan/gradle-cache-action@v3
 
+      - name: Download exact official X 12.54.3 multilingual APKM
+        run: |
+          set -euo pipefail
+          mkdir -p x-apkm-source
+          # APKMirror download is intentionally first, before the cold Gradle build, so its signed URL is used promptly.
+          # The bundle is still verified by package/version, Arabic split, ARM64 split,
+          # and the original X signing certificate below before any patch is applied.
+          DIRECT_URL="https://www.apkmirror.com/wp-content/themes/APKMirror/download.php?id=18193285&key=af0d580cce257bc6b48f911f613205c60b075c3d"
+          REFERER_URL="https://www.apkmirror.com/apk/x-corp/twitter/x-12-54-3-prod-01-release/x-12-54-3-prod-01-3-android-apk-download/download/?key=7ccba6f4d683ba3f1f7fa7026f2ae1ab02348b35"
+          curl -fL --retry 4 --retry-all-errors --max-time 420 \
+            -A "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131 Safari/537.36" \
+            -e "$REFERER_URL" \
+            "$DIRECT_URL" -o x-official-12.54.3.apkm
+          test -s x-official-12.54.3.apkm
+          unzip -tq x-official-12.54.3.apkm
+          unzip -q x-official-12.54.3.apkm -d x-apkm-source
+          find x-apkm-source -type f -name '*.apk' -printf '%p %s bytes\\n' | sort | tee x-apkm-source/splits.txt
+          BASE_APK="$(find x-apkm-source -type f -name 'base.apk' -print -quit)"
+          ARABIC_APK="$(find x-apkm-source -type f -name 'split_config.ar.apk' -print -quit)"
+          ARM64_APK="$(find x-apkm-source -type f -name 'split_config.arm64_v8a.apk' -print -quit)"
+          test -n "$BASE_APK" && test -s "$BASE_APK"
+          test -n "$ARABIC_APK" && test -s "$ARABIC_APK"
+          test -n "$ARM64_APK" && test -s "$ARM64_APK"
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          AAPT2="$(command -v aapt2 || find "$SDK_ROOT/build-tools" -type f -name aapt2 -perm -u+x 2>/dev/null | sort -V | tail -n 1)"
+          APKSIGNER="$(command -v apksigner || find "$SDK_ROOT/build-tools" -type f -name apksigner -perm -u+x 2>/dev/null | sort -V | tail -n 1)"
+          test -n "$AAPT2" && test -n "$APKSIGNER"
+          "$AAPT2" dump badging "$BASE_APK" | grep -F "package: name='com.twitter.android' versionCode='312543001'"
+          "$AAPT2" dump badging "$ARABIC_APK" | grep -F "package: name='com.twitter.android' versionCode='312543001'"
+          for SPLIT in "$BASE_APK" "$ARABIC_APK" "$ARM64_APK"; do
+            "$APKSIGNER" verify --print-certs "$SPLIT" | grep -Fqi "40f3166bb567d3144bca7da466bb948b782270ea"
+          done
+          echo "Verified exact X 12.54.3 base, Arabic language split, and ARM64 split."
+
       - name: Build MPP and unit tests
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -86,39 +120,6 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Download exact official X 12.54.3 multilingual APKM
-        run: |
-          set -euo pipefail
-          mkdir -p x-apkm-source
-          # Fresh APKMirror direct link resolved by a real browser session on 2026-12-30.
-          # The bundle is still verified by package/version, Arabic split, ARM64 split,
-          # and the original X signing certificate below before any patch is applied.
-          DIRECT_URL="https://www.apkmirror.com/wp-content/themes/APKMirror/download.php?id=18193285&key=af0d580cce257bc6b48f911f613205c60b075c3d"
-          REFERER_URL="https://www.apkmirror.com/apk/x-corp/twitter/x-12-54-3-prod-01-release/x-12-54-3-prod-01-3-android-apk-download/download/?key=7ccba6f4d683ba3f1f7fa7026f2ae1ab02348b35"
-          curl -fL --retry 4 --retry-all-errors --max-time 420 \
-            -A "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131 Safari/537.36" \
-            -e "$REFERER_URL" \
-            "$DIRECT_URL" -o x-official-12.54.3.apkm
-          test -s x-official-12.54.3.apkm
-          unzip -tq x-official-12.54.3.apkm
-          unzip -q x-official-12.54.3.apkm -d x-apkm-source
-          find x-apkm-source -type f -name '*.apk' -printf '%p %s bytes\\n' | sort | tee x-apkm-source/splits.txt
-          BASE_APK="$(find x-apkm-source -type f -name 'base.apk' -print -quit)"
-          ARABIC_APK="$(find x-apkm-source -type f -name 'split_config.ar.apk' -print -quit)"
-          ARM64_APK="$(find x-apkm-source -type f -name 'split_config.arm64_v8a.apk' -print -quit)"
-          test -n "$BASE_APK" && test -s "$BASE_APK"
-          test -n "$ARABIC_APK" && test -s "$ARABIC_APK"
-          test -n "$ARM64_APK" && test -s "$ARM64_APK"
-          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          AAPT2="$(command -v aapt2 || find "$SDK_ROOT/build-tools" -type f -name aapt2 -perm -u+x 2>/dev/null | sort -V | tail -n 1)"
-          APKSIGNER="$(command -v apksigner || find "$SDK_ROOT/build-tools" -type f -name apksigner -perm -u+x 2>/dev/null | sort -V | tail -n 1)"
-          test -n "$AAPT2" && test -n "$APKSIGNER"
-          "$AAPT2" dump badging "$BASE_APK" | grep -F "package: name='com.twitter.android' versionCode='312543001'"
-          "$AAPT2" dump badging "$ARABIC_APK" | grep -F "package: name='com.twitter.android' versionCode='312543001'"
-          for SPLIT in "$BASE_APK" "$ARABIC_APK" "$ARM64_APK"; do
-            "$APKSIGNER" verify --print-certs "$SPLIT" | grep -Fqi "40f3166bb567d3144bca7da466bb948b782270ea"
-          done
-          echo "Verified exact X 12.54.3 base, Arabic language split, and ARM64 split."
       - name: Upload APKMirror landing-page evidence
         if: always()
         uses: actions/upload-artifact@v4
