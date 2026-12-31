@@ -38,3 +38,45 @@ jobs:
           path: patches/build/libs/*.mpp
           if-no-files-found: error
           retention-days: 7
+
+      - name: Set up Python for original X bundle
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Install APKM downloader dependency
+        run: python -m pip install --disable-pip-version-check requests
+
+      - name: Download and validate original X 12.54.3 APKM
+        run: python scripts/fetch_x_12_54_3_apkm.py
+
+      - name: Download official Morphe Desktop CLI
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/tools
+          curl --fail --location --retry 3 \
+            https://github.com/MorpheApp/morphe-desktop/releases/download/v2.9.0/morphe-desktop-2.9.0-all.jar \
+            -o build/tools/morphe-desktop-2.9.0-all.jar
+          test -s build/tools/morphe-desktop-2.9.0-all.jar
+
+      - name: Patch X 12.54.3 with the compiled Ibrahim video-size patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          MPP="$(find patches/build/libs -maxdepth 1 -type f -name '*.mpp' -print -quit)"
+          test -n "$MPP"
+          mkdir -p build/output
+          java -jar build/tools/morphe-desktop-2.9.0-all.jar patch \
+            --patches "$MPP" \
+            --enable "NewX: Original-size inline videos" \
+            --out build/output/Ibrahim-X-12.54.3.apk \
+            build/input/X-12.54.3-prod.01-original.apkm
+
+      - name: Upload patched X APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: ibrahim-x-12.54.3-original-size-video-apk
+          path: build/output/Ibrahim-X-12.54.3.apk
+          if-no-files-found: error
+          retention-days: 7
