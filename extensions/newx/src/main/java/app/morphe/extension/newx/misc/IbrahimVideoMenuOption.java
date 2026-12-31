@@ -34,32 +34,35 @@ public final class IbrahimVideoMenuOption {
 
     public static List<?> appendIbrahimBufferOption(List<?> original) {
         if (original == null) return null;
-
         List<?> localized = localizeNativeRows(original);
+        Context context = Utils.getContext();
+        if (context == null) return localized;
+
         try {
-            Context context = Utils.getContext();
-            if (!SettingsRegistry.getBooleanOrDefault(MENU_SETTING_ID, true)
-                    || !IbrahimBufferControl.hasActivePlayer()) {
-                return localized;
-            }
-            if (context == null) return localized;
-
-            Object bufferRow = createRow(
-                    context,
-                    BUFFER_LABEL_NAME,
-                    BUFFER_ICON_NAME,
-                    new IbrahimBufferSettingsMenuAction());
-
-            ArrayList<Object> updated = new ArrayList<>(localized.size() + 1);
+            ArrayList<Object> updated = new ArrayList<>(localized.size() + 2);
             updated.addAll(localized);
-            if (bufferRow != null) updated.add(bufferRow);
-            if (bufferRow == null) {
-                Log.w(TAG, "Ibrahim buffer menu row could not be created");
+
+            if (SettingsRegistry.getBooleanOrDefault(MENU_SETTING_ID, true)
+                    && IbrahimBufferControl.hasActivePlayer()) {
+                Object bufferRow = createRow(
+                        context,
+                        BUFFER_LABEL_NAME,
+                        BUFFER_ICON_NAME,
+                        new IbrahimBufferSettingsMenuAction());
+                if (bufferRow != null) updated.add(bufferRow);
             }
+
+            // Always expose the user's viewing history in the video player menu.
+            Object historyRow = createRow(
+                    context,
+                    "piko_newx_ibrahim_watch_history_title",
+                    BUFFER_ICON_NAME,
+                    new IbrahimWatchHistoryMenuAction());
+            if (historyRow != null) updated.add(historyRow);
             return updated;
         } catch (Throwable error) {
-            Log.w(TAG, "Could not add Ibrahim buffer settings to X's immersive video menu", error);
-            return original;
+            Log.w(TAG, "Could not add Ibrahim actions to X's immersive video menu", error);
+            return localized;
         }
     }
 

@@ -101,6 +101,10 @@ public final class IbrahimBufferControl {
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<Object, Boolean> PLAYER_IS_PLAYING =
             Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<Object, WeakReference<View>> PLAYER_VIEW_BY_PLAYER =
+            Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<View, String> PLAYER_VIDEO_LAYOUTS =
+            Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<Object, Boolean> SCREEN_OFF_PLAYERS =
             Collections.synchronizedMap(new WeakHashMap<>());
     private static volatile BroadcastReceiver screenStateReceiver;
@@ -236,6 +240,7 @@ public final class IbrahimBufferControl {
                     appInBackground = true;
                 }
                 applyAudioOnlyMode();
+                scheduleBackgroundPolicyRefresh();
             }
             @Override public void onActivitySaveInstanceState(Activity activity, Bundle state) { }
             @Override public void onActivityDestroyed(Activity activity) {
@@ -267,6 +272,7 @@ public final class IbrahimBufferControl {
                     // Keep audio-only playback when X remains in the background after unlock.
                     applyAudioOnlyMode();
                 }
+                scheduleBackgroundPolicyRefresh();
             }
         };
         try {
@@ -408,12 +414,110 @@ public final class IbrahimBufferControl {
         return view == null ? null : invoke(view, "getPlayer");
     }
 
+    /** Active X video container, used to recover the post URL for watch history. */
+    public static View getActivePlayerView() {
+        WeakReference<View> reference = activePlayerView;
+        return reference == null ? null : reference.get();
+    }
+
+    /** Resumed X activity, if one exists. */
+    public static Activity getResumedActivity() {
+        Activity activity = resumedActivity;
+        return activity == null || activity.isFinishing() || activity.isDestroyed() ? null : activity;
+    }
+
+    /** Opens watch history from the native immersive-video options sheet. */
+    public static void showWatchHistoryFromVideoMenu() {
+        Activity activity = getResumedActivity();
+        if (activity == null) {
+            View playerView = getActivePlayerView();
+            activity = playerView == null ? null : findActivity(playerView.getContext());
+        }
+        if (activity != null) IbrahimWatchHistory.show(activity);
+    }
+
+    /**
+     * Make the feed container follow the decoded video's actual aspect ratio.
+     * The view remains full width; height is derived from the real video dimensions,
+     * so portrait, square and landscape clips are not forced into one preset ratio.
+     */
+    private static void applyNaturalVideoLayout(View playerView, Object videoSize) {
+        if (playerView == null || videoSize == null) return;
+        int videoWidth = (int) number(invoke(videoSize, "getWidth"), 0L);
+        int videoHeight = (int) number(invoke(videoSize, "getHeight"), 0L);
+        Object ratioValue = invoke(videoSize, "getPixelWidthHeightRatio");
+        float pixelRatio = ratioValue instanceof Number
+                ? ((Number) ratioValue).floatValue() : 1.0f;
+        if (videoWidth <= 0 || videoHeight <= 0 || pixelRatio <= 0f) return;
+
+        float aspectRatio = (videoWidth * pixelRatio) / (float) videoHeight;
+        if (aspectRatio < 0.12f || aspectRatio > 4.0f) return;
+
+        try {
+            // Media3 RESIZE_MODE_FIT: preserve the whole frame without cropping or stretching.
+            Method resize = findMethod(playerView.getClass(), "setResizeMode", int.class);
+            resize.invoke(playerView, 0);
+        } catch (Throwable ignored) { }
+
+        android.util.DisplayMetrics metrics = playerView.getResources().getDisplayMetrics();
+        int screenWidth = Math.max(1, metrics.widthPixels);
+        int availableWidth = playerView.getWidth();
+        android.view.ViewParent parent = playerView.getParent();
+        if (parent instanceof View && ((View) parent).getWidth() > availableWidth) {
+            availableWidth = ((View) parent).getWidth();
+        }
+        // A recycled inline player can initially inherit a narrow placeholder width.
+        // Prefer the full content width in that case, then let X's parent apply its margins.
+        if (availableWidth < screenWidth * 0.55f) {
+            availableWidth = screenWidth - dp(playerView.getContext(), 24);
+        }
+        if (availableWidth <= 0) return;
+
+        int targetHeight = Math.max(1, Math.round(availableWidth / aspectRatio));
+        String layoutKey = videoWidth + "x" + videoHeight + ":" + availableWidth + "x" + targetHeight;
+        if (layoutKey.equals(PLAYER_VIDEO_LAYOUTS.get(playerView))) return;
+
+        ViewGroup.LayoutParams params = playerView.getLayoutParams();
+        if (params == null) return;
+        params.width = ViewGroup.LayoutParams.MATCH_PARENT;
+        params.height = targetHeight;
+        if (params instanceof FrameLayout.LayoutParams) {
+            ((FrameLayout.LayoutParams) params).gravity = Gravity.CENTER;
+        } else if (params instanceof LinearLayout.LayoutParams) {
+            ((LinearLayout.LayoutParams) params).gravity = Gravity.CENTER_HORIZONTAL;
+        }
+        playerView.setLayoutParams(params);
+        playerView.requestLayout();
+        PLAYER_VIDEO_LAYOUTS.put(playerView, layoutKey);
+
+        // Resize only a simple one-child holder; never overwrite a complex post layout.
+        if (parent instanceof ViewGroup) {
+            ViewGroup holder = (ViewGroup) parent;
+            if (holder.getChildCount() == 1
+                    && holder.getWidth() >= availableWidth - dp(playerView.getContext(), 12)) {
+                ViewGroup.LayoutParams holderParams = holder.getLayoutParams();
+                if (holderParams != null && holderParams.height > 0
+                        && holderParams.height < targetHeight) {
+                    holderParams.height = targetHeight;
+                    holder.setLayoutParams(holderParams);
+                }
+            }
+        }
+    }
+
     /** Opens the same Ibrahim buffer panel from X's native immersive-video options sheet. */
     public static void showBufferSettingsFromVideoMenu() {
         Activity activity = resumedActivity;
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
         View playerView = activePlayerView == null ? null : activePlayerView.get();
         showBufferSettings(activity);
+    }
+
+    private static void scheduleBackgroundPolicyRefresh() {
+        // Let X's native service finish its own pause/resume transition first.
+        // Re-apply twice to avoid losing the audio-only selection to that lifecycle race.
+        MAIN.postDelayed(IbrahimBufferControl::applyAudioOnlyMode, 350L);
+        MAIN.postDelayed(IbrahimBufferControl::applyAudioOnlyMode, 1000L);
     }
 
     private static void applyAudioOnlyMode() {
@@ -553,8 +657,13 @@ public final class IbrahimBufferControl {
                 playerView.post(() -> updatePictureInPictureParams(activity, playerView));
                 Object player = invoke(playerView, "getPlayer");
                 if (player != null) {
+                    PLAYER_VIEW_BY_PLAYER.put(player, new WeakReference<>(playerView));
                     attachCodecListener(player);
                     attachSpeedListener(player);
+                    Object videoSize = invoke(player, "getVideoSize");
+                    if (videoSize != null) {
+                        playerView.post(() -> applyNaturalVideoLayout(playerView, videoSize));
+                    }
                 }
                 // Buffer settings are opened from the video post menu, not from a fragile
                 // button injected into X's native playback-control row.
@@ -615,8 +724,13 @@ public final class IbrahimBufferControl {
             updatePictureInPictureParams(activity, view);
             Object player = invoke(view, "getPlayer");
             if (player != null) {
+                PLAYER_VIEW_BY_PLAYER.put(player, new WeakReference<>(view));
                 attachCodecListener(player);
                 attachSpeedListener(player);
+                Object videoSize = invoke(player, "getVideoSize");
+                if (videoSize != null) {
+                    view.post(() -> applyNaturalVideoLayout(view, videoSize));
+                }
                 IbrahimWatchHistory.record(player);
             }
             // Keep the timeline seek bar, but do not inject a second control into
@@ -1084,6 +1198,15 @@ public final class IbrahimBufferControl {
                         if ("onIsPlayingChanged".equals(method.getName())
                                 && args != null && args.length >= 1 && args[0] instanceof Boolean) {
                             PLAYER_IS_PLAYING.put(player, (Boolean) args[0]);
+                        }
+                        if ("onVideoSizeChanged".equals(method.getName())
+                                && args != null && args.length >= 1 && args[0] != null) {
+                            WeakReference<View> reference = PLAYER_VIEW_BY_PLAYER.get(player);
+                            View playerView = reference == null ? null : reference.get();
+                            Object changedSize = args[0];
+                            if (playerView != null) {
+                                MAIN.post(() -> applyNaturalVideoLayout(playerView, changedSize));
+                            }
                         }
                         if (method.getReturnType() == boolean.class) return false;
                         if (method.getReturnType() == int.class) return 0;

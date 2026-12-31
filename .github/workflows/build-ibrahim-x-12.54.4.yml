@@ -3,7 +3,7 @@ name: Build Ibrahim X 12.54.4 — full Ibrahim feature pack
 on:
   push:
     branches:
-      - ibrahim/x-12.54.4-full-ibrahim-suite
+      - ibrahim/x-12.54.4-rebuild-watch-history-background-video
     paths:
       - .github/workflows/build-ibrahim-x-12.54.4.yml
       - patches/src/main/kotlin/app/crimera/patches/newx/misc/ibrahimbuffer/**
@@ -28,7 +28,7 @@ jobs:
       - name: Checkout Ibrahim X 12.54.4 source
         uses: actions/checkout@v7
         with:
-          ref: ibrahim/x-12.54.4-full-ibrahim-suite
+          ref: ibrahim/x-12.54.4-rebuild-watch-history-background-video
           persist-credentials: false
 
       - name: Setup Java 17 for Piko
@@ -257,6 +257,8 @@ jobs:
                   b"IbrahimBufferSettingsMenuAction",
                   b"getNativeBackgroundMinDurationSeconds",
                   b"IbrahimWatchHistory",
+                  b"IbrahimWatchHistoryMenuAction",
+                  b"applyNaturalVideoLayout",
                   b"AutoTranslate",
                   b"PostTranslator",
                   b"NewXDownloader",
