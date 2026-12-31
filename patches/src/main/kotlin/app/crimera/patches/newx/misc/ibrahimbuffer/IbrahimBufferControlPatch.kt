@@ -124,7 +124,7 @@ val ibrahimBufferControlPatch =
         newXPostOption(
             handlerDescriptor = BUFFER_POST_OPTION_HANDLER_DESCRIPTOR,
             actionName = BROWSE_OBJECT_ACTION,
-            iconResourceName = "piko_ic_vector_settings_stroke",
+            iconResourceName = "ic_vector_wrench",
             order = 270,
         )
 
