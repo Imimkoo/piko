@@ -112,7 +112,7 @@ internal object Groups {
             id = "newx.post_actions_media.ibrahim_buffer",
             titleResourceName = "piko_newx_group_ibrahim_buffer_title",
             summaryResourceName = "piko_newx_group_ibrahim_buffer_summary",
-            iconResourceName = "piko_ic_vector_settings_stroke",
+            iconResourceName = "ic_vector_wrench",
             order = 225,
         )
 
