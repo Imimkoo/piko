@@ -33,9 +33,14 @@ import com.android.tools.smali.dexlib2.immutable.reference.ImmutableFieldReferen
 
 private const val MODIFIER = "Landroidx/compose/ui/Modifier;"
 private const val PLAYER_CONFIG = "Lcom/x/media/playback/y0;"
-private const val VIDEO_OUTPUT_MODIFIER =
-    "Lcom/x/media/playback/videooutput/y;->h($MODIFIER" +
-        "Lkotlin/jvm/functions/Function0;)$MODIFIER"
+private const val ASPECT_RATIO_METHOD =
+    "Landroidx/compose/foundation/layout/s3;->e($MODIFIER" +
+        "F)$MODIFIER"
+private const val VIDEO_CONFIG_DESCRIPTOR = "Lcom/x/media/playback/y0;"
+private const val VIDEO_ASPECT_RATIO_FIELD =
+    "Lcom/x/media/playback/y0;->p:Ljava/lang/Float;"
+private const val FLOAT_VALUE_METHOD = "Ljava/lang/Float;->floatValue()F"
+
 private const val SCREEN_WIDTH_HELPER =
     "Lapp/morphe/extension/newx/videosize/NewXVideoDisplay;->screenWidthDp()F"
 
@@ -95,67 +100,45 @@ private fun patchInlinePlayer(
     setting: app.crimera.patches.settings.ToggleSettingDefinition,
 ) {
     val code = method.instructions
-    val outputCall = requireExactlyOne(
-        "NewX inline PlayerView modifier attachment",
+    val aspectCall = requireExactlyOne(
+        "NewX inline video aspect-ratio modifier",
         code.mapIndexedNotNull { index, instruction ->
             val reference = instruction.getReference<MethodReference>() ?: return@mapIndexedNotNull null
             index.takeIf {
                 instruction.opcode in setOf(Opcode.INVOKE_STATIC, Opcode.INVOKE_STATIC_RANGE) &&
-                    reference.toString() == VIDEO_OUTPUT_MODIFIER
+                    reference.toString() == ASPECT_RATIO_METHOD
             }
         },
     )
-    val modifierResult = outputCall + 1
-    val resultInstruction = code.getOrNull(modifierResult)
-        ?: throw IllegalStateException("NewX inline PlayerView modifier result is missing")
-    if (resultInstruction.opcode != Opcode.MOVE_RESULT_OBJECT) {
-        throw IllegalStateException("NewX inline PlayerView modifier result is not an object")
-    }
-    val modifierResultRegister = (resultInstruction as com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction).registerA
-
-    val configParameterIndex = method.parameterTypes.indexOfFirst { it.toString() == PLAYER_CONFIG }
-    val configRegister = method.p0Register + configParameterIndex
-    if (configRegister < method.p0Register) {
-        throw IllegalStateException("NewX inline PlayerView configuration parameter was not found")
-    }
-
+    // X currently feeds a constant 1.0f to Modifier.aspectRatio(), forcing every feed video
+    // into a square parent. The player config already contains the source ratio in y0.p.
     val settingRead = setting.injectRead(
         method = method,
-        index = modifierResult + 1,
+        index = aspectCall,
         registerConstraint = SettingReadRegisterConstraint.FOUR_BIT,
     )
+    val configParameterIndex = method.parameterTypes.indexOfFirst {
+        it.toString() == VIDEO_CONFIG_DESCRIPTOR
+    }
+    if (configParameterIndex < 0) {
+        throw IllegalStateException("NewX inline player config parameter was not found")
+    }
+    val configRegister = method.p0Register + configParameterIndex
 
     method.insertHook(settingRead.nextIndex, relocateBranchTargets = false) {
-        // Disabled means retain X's exact native sizing. Full-screen playback is already full width.
+        // X's default (1:1) behavior remains untouched when the toggle is off.
         ifEqz(settingRead.register, Target.Original)
 
-        // The config parameter is a high register. Copy it into one low temporary, read
-        // the fullscreen flag in place, then reuse that same register for the modifier.
-        val modifierRegister = scratchRegister(RegisterLimit.FOUR_BIT)
-        move(modifierRegister, configRegister, PLAYER_CONFIG)
+        val ratioObjectRegister = scratchRegister(RegisterLimit.FOUR_BIT)
+        move(ratioObjectRegister, configRegister, VIDEO_CONFIG_DESCRIPTOR)
         iget(
-            modifierRegister,
-            modifierRegister,
-            ImmutableFieldReference(PLAYER_CONFIG, "s", "Z"),
+            ratioObjectRegister,
+            ratioObjectRegister,
+            ImmutableFieldReference(VIDEO_CONFIG_DESCRIPTOR, "p", "Ljava/lang/Float;"),
         )
-        ifNez(modifierRegister, Target.Original)
-
-        val widthRegister = scratchRegister(RegisterLimit.FOUR_BIT)
-        move(modifierRegister, modifierResultRegister, MODIFIER)
-        invokeStatic(methodReference(SCREEN_WIDTH_HELPER))
-        moveResult(widthRegister, "F")
-
-        // Compose's requiredWidth modifier: SizeElement with equal min/max width.
-        invokeStatic(
-            methodReference(
-                "Landroidx/compose/foundation/layout/s3;->v($MODIFIER" +
-                    "F)$MODIFIER",
-            ),
-            modifierRegister,
-            widthRegister,
-        )
-        moveResult(modifierRegister, MODIFIER)
-
-        move(modifierResultRegister, modifierRegister, MODIFIER)
+        // A missing/invalid ratio falls back to X's native 1:1 setting rather than crashing.
+        ifEqz(ratioObjectRegister, Target.Original)
+        invokeVirtual(methodReference(FLOAT_VALUE_METHOD), ratioObjectRegister)
+        moveResult(11, "F")
     }
 }
