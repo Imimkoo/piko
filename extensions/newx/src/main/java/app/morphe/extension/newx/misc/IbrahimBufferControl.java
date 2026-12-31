@@ -197,6 +197,7 @@ public final class IbrahimBufferControl {
                 startedActivityCount++;
                 appInBackground = false;
                 inPictureInPicture = activity.isInPictureInPictureMode();
+                resumeAfterBackgroundPolicy(backgroundPolicyPausedPlayer);
                 backgroundPolicyPausedPlayer = null;
                 backgroundPolicyPausedPlayback = false;
                 IbrahimNativeBackgroundPlayback.stop();
