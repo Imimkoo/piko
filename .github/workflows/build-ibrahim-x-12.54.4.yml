@@ -190,6 +190,21 @@ jobs:
           unzip -tq output/ibrahim-x-12.54.4-arm32.apk
           sha256sum output/ibrahim-x-12.54.4-arm32.apk | tee output/apk-sha256.txt
 
+      - name: Preserve patched APK and Morphe log for diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Ibrahim-X-12.54.4-preverification-diagnostic
+          path: |
+            output/ibrahim-x-12.54.4-arm32.apk
+            output/morphe-patch.log
+            output/apk-sha256.txt
+            x-badging.txt
+            x-splits.txt
+            x-signature-checks.txt
+          if-no-files-found: ignore
+          retention-days: 14
+
       - name: Verify Ibrahim X 12.54.4 APK integration
         run: |
           set -euo pipefail
