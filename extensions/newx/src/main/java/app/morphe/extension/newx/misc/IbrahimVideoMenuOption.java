@@ -9,15 +9,16 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 import app.morphe.extension.crimera.settings.SettingsRegistry;
 import app.morphe.extension.shared.Utils;
 import kotlin.jvm.functions.Function0;
 
 /**
- * Adds one Ibrahim action to X's immersive video options list.
- * The row and icon are resolved from the active X release at runtime; the patcher
- * separately verifies the host Compose builder before this bridge is installed.
+ * Localizes the native X immersive-video menu rows to Arabic and appends Ibrahim's
+ * audio-only action to that exact sheet. Rows are recreated through their own
+ * constructor so the original action callbacks and icons remain intact.
  */
 public final class IbrahimVideoMenuOption {
     private static final String TAG = "IbrahimVideoMenu";
@@ -25,31 +26,128 @@ public final class IbrahimVideoMenuOption {
             "newx.post_actions_media.ibrahim_buffer.show_in_video_menu";
     private static final String LABEL_NAME = "piko_newx_ibrahim_background_audio_title";
     private static final String ICON_NAME = "ic_vector_audio";
+    private static final String ROW_CLASS_NAME = "com.x.ui.immersive.chrome.o2";
+    private static final String ICON_CLASS_NAME = "com.x.icons.b";
 
     private IbrahimVideoMenuOption() {
     }
 
     public static List<?> appendBackgroundAudioOption(List<?> original) {
-        if (original == null || original.isEmpty()
-                || !SettingsRegistry.getBooleanOrDefault(MENU_SETTING_ID, true)
-                || !IbrahimBufferControl.hasActivePlayer()) {
-            return original;
-        }
+        if (original == null) return null;
 
         try {
             Context context = Utils.getContext();
-            if (context == null) return original;
-            Object row = createRow(context);
-            if (row == null) return original;
+            List<?> localized = localizeNativeRows(original);
+            if (!SettingsRegistry.getBooleanOrDefault(MENU_SETTING_ID, true)
+                    || !IbrahimBufferControl.hasActivePlayer()) {
+                return localized;
+            }
+            if (context == null) return localized;
 
-            ArrayList<Object> updated = new ArrayList<>(original.size() + 1);
-            updated.addAll(original);
+            Object row = createRow(context);
+            if (row == null) return localized;
+
+            ArrayList<Object> updated = new ArrayList<>(localized.size() + 1);
+            updated.addAll(localized);
             updated.add(row);
             return updated;
         } catch (Throwable error) {
             Log.w(TAG, "Could not add Ibrahim audio action to X's immersive video menu", error);
             return original;
         }
+    }
+
+    private static List<?> localizeNativeRows(List<?> original) {
+        if (original.isEmpty()) return original;
+        ArrayList<Object> updated = new ArrayList<>(original.size());
+        boolean changed = false;
+        for (Object row : original) {
+            Object localized = localizeNativeRow(row);
+            updated.add(localized);
+            changed |= localized != row;
+        }
+        return changed ? updated : original;
+    }
+
+    private static Object localizeNativeRow(Object row) {
+        if (row == null) return null;
+        try {
+            Class<?> iconClass = Class.forName(ICON_CLASS_NAME);
+            Object icon = readFieldValue(row, iconClass);
+            Object titleValue = readFieldValue(row, String.class);
+            Object actionValue = readFieldValue(row, Function0.class);
+            if (icon == null || !(titleValue instanceof String) || !(actionValue instanceof Function0)) {
+                return row;
+            }
+
+            String localizedTitle = arabicLabel((String) titleValue);
+            if (localizedTitle == null || localizedTitle.equals(titleValue)) return row;
+
+            for (Constructor<?> constructor : row.getClass().getDeclaredConstructors()) {
+                Class<?>[] parameters = constructor.getParameterTypes();
+                if (parameters.length != 3
+                        || parameters[1] != String.class
+                        || !Function0.class.isAssignableFrom(parameters[2])
+                        || !parameters[0].isInstance(icon)) {
+                    continue;
+                }
+                constructor.setAccessible(true);
+                return constructor.newInstance(icon, localizedTitle, actionValue);
+            }
+            Log.w(TAG, "Could not rebuild Arabic X video menu row: " + titleValue);
+        } catch (Throwable error) {
+            Log.w(TAG, "Could not localize one native X video menu row", error);
+        }
+        return row;
+    }
+
+    private static Object readFieldValue(Object instance, Class<?> wantedType) throws Exception {
+        for (Class<?> type = instance.getClass(); type != null && type != Object.class;
+             type = type.getSuperclass()) {
+            for (Field field : type.getDeclaredFields()) {
+                if (Modifier.isStatic(field.getModifiers())
+                        || !wantedType.isAssignableFrom(field.getType())) {
+                    continue;
+                }
+                try {
+                    field.setAccessible(true);
+                    Object value = field.get(instance);
+                    if (value != null && wantedType.isInstance(value)) return value;
+                } catch (Throwable ignored) {
+                    // Try the next field; obfuscated row classes can have synthetic fields.
+                }
+            }
+        }
+        return null;
+    }
+
+    private static String arabicLabel(String source) {
+        String label = source == null ? "" : source.trim();
+        String normalized = label.toLowerCase(Locale.ROOT);
+        if ("auto-advance".equals(normalized) || "auto advance".equals(normalized)) {
+            return "تشغيل الفيديو التالي تلقائيًا";
+        }
+        if ("quality".equals(normalized) || "video quality".equals(normalized)) {
+            return "الجودة";
+        }
+        if ("go to tweet".equals(normalized) || "go to post".equals(normalized)) {
+            return "الانتقال إلى المنشور";
+        }
+        if ("download video".equals(normalized) || "save video".equals(normalized)) {
+            return "تنزيل الفيديو";
+        }
+        if ("add to offline".equals(normalized) || "add to offline videos".equals(normalized)) {
+            return "إضافة إلى المشاهدة دون اتصال";
+        }
+        if ("not interested in this".equals(normalized)
+                || "not interested".equals(normalized)) {
+            return "لست مهتمًا بهذا";
+        }
+        if ("report".equals(normalized) || "report post".equals(normalized)
+                || "report tweet".equals(normalized)) {
+            return "الإبلاغ عن تغريدة";
+        }
+        return null;
     }
 
     private static Object createRow(Context context) throws Exception {
@@ -65,7 +163,7 @@ public final class IbrahimVideoMenuOption {
         Object icon = findIcon(iconId);
         if (icon == null) throw new NoSuchFieldException("X audio icon was not found");
 
-        Class<?> rowClass = Class.forName("com.x.ui.immersive.chrome.o2");
+        Class<?> rowClass = Class.forName(ROW_CLASS_NAME);
         for (Constructor<?> constructor : rowClass.getDeclaredConstructors()) {
             Class<?>[] parameters = constructor.getParameterTypes();
             if (parameters.length != 3
@@ -81,7 +179,7 @@ public final class IbrahimVideoMenuOption {
     }
 
     private static Object findIcon(int resourceId) throws Exception {
-        Class<?> iconClass = Class.forName("com.x.icons.b");
+        Class<?> iconClass = Class.forName(ICON_CLASS_NAME);
         Class<?> iconCatalog = Class.forName("com.x.icons.a");
         Field resourceField = iconClass.getField("a");
 
