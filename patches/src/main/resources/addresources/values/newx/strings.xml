@@ -54,8 +54,8 @@
     <string name="piko_newx_hide_ai_generated_posts_user_marked">User-marked</string>
     <string name="piko_newx_hide_ai_generated_posts_auto_detected">Automatically detected</string>
     <string name="piko_newx_hide_ai_generated_posts_source_not_identified">AI source not identified</string>
-    <string name="piko_newx_show_sensitive_media_title">Show sensitive media</string>
-    <string name="piko_newx_show_sensitive_media_summary">Shows sensitive and age-restricted media without confirmation</string>
+    <string name="piko_newx_show_sensitive_media_title">Show sensitive media without warning</string>
+    <string name="piko_newx_show_sensitive_media_summary">Displays sensitive and age-restricted media without confirmation.</string>
     <string name="piko_newx_show_poll_results_title">Show poll results without voting</string>
     <string name="piko_newx_show_poll_results_summary">Shows poll percentages before you vote when results are available</string>
     <string name="piko_newx_default_reply_sorting_title">Default reply sorting</string>
@@ -591,13 +591,13 @@
     <string name="piko_newx_bookmark_folders_move_up">Move up</string>
     <string name="piko_newx_bookmark_folders_move_down">Move down</string>
 
-    <string name="piko_newx_group_ibrahim_buffer_title">Ibrahim Buffer</string>
-    <string name="piko_newx_group_ibrahim_buffer_summary">Control video buffering with independent profiles for 1x, 1.5x and 2x playback</string>
+    <string name="piko_newx_group_ibrahim_buffer_title">Ibrahim menu</string>
+    <string name="piko_newx_group_ibrahim_buffer_summary">The three Ibrahim additions: buffer control, home-timeline seeking, and sensitive-media display.</string>
     <string name="piko_newx_ibrahim_buffer_menu_title">Show buffer control in video menu</string>
-    <string name="piko_newx_ibrahim_buffer_menu_summary">Adds Ibrahim Buffer to the three-dot menu while a video player is active</string>
-    <string name="piko_newx_ibrahim_buffer_open_title">Open Ibrahim Buffer settings</string>
-    <string name="piko_newx_ibrahim_buffer_open_summary">Open saved buffer limits and the prefetch setting</string>
-    <string name="piko_newx_ibrahim_buffer_menu_action_title">Ibrahim Buffer settings</string>
+    <string name="piko_newx_ibrahim_buffer_menu_summary">Adds Ibrahim's buffer control beside the native video controls.</string>
+    <string name="piko_newx_ibrahim_buffer_open_title">Open buffer settings</string>
+    <string name="piko_newx_ibrahim_buffer_open_summary">Configure independent buffer limits for 1x, 1.5x and 2x playback.</string>
+    <string name="piko_newx_ibrahim_buffer_menu_action_title">Ibrahim buffer settings</string>
     <string name="piko_newx_ibrahim_inline_seekbar_title">Show timeline seek bar</string>
     <string name="piko_newx_ibrahim_inline_seekbar_summary">Seek videos from the home timeline without opening the full-screen player.</string>
 </resources>
