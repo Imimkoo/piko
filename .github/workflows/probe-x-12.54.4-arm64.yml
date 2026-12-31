@@ -105,7 +105,17 @@ jobs:
             com.x.video.tab.qd \
             androidx.media3.exoplayer.i \
             androidx.media3.exoplayer.x0 \
-            androidx.media3.ui.PlayerView; do
+            androidx.media3.ui.PlayerView \
+            com.x.media.playback.background.g \
+            com.x.media.playback.background.h \
+            com.x.media.playback.background.c \
+            com.x.media.playback.background.d \
+            com.x.media.playback.background.m \
+            com.x.media.playback.background.e \
+            com.x.media.playback.pip.r \
+            com.x.media.playback.pip.s \
+            com.x.media.controller.background.d \
+            androidx.activity.compose.b; do
             output="evidence/classes/${class_name//./_}.java"
             log="evidence/classes/${class_name//./_}.log"
             if "$JADX" -j 6 --no-res --show-bad-code --single-class "$class_name" \
