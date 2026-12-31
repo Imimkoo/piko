@@ -565,4 +565,6 @@
     <string name="piko_newx_bookmark_folders_sort_oldest">الأقدم أولًا</string>
     <string name="piko_newx_bookmark_folders_move_up">تحريك لأعلى</string>
     <string name="piko_newx_bookmark_folders_move_down">تحريك لأسفل</string>
+    <string name="piko_newx_full_width_video_title">حجم الفيديو داخل المنشورات</string>
+    <string name="piko_newx_full_width_video_summary">يوسّع الفيديو داخل المنشور لعرض الشاشة مع الحفاظ على نسبة أبعاده الأصلية.</string>
 </resources>
