@@ -79,7 +79,8 @@ public final class IbrahimBufferControl {
 
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final Map<View, TextView> PLAYER_BUTTONS =
-            Collections.synchronizedMap(new WeakHashMap<>());private static final Map<View, SeekBar> PLAYER_INLINE_SEEKBARS =
+            Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<View, SeekBar> PLAYER_INLINE_SEEKBARS =
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<View, Boolean> PLAYER_SEEKING =
             Collections.synchronizedMap(new WeakHashMap<>());
@@ -91,7 +92,7 @@ public final class IbrahimBufferControl {
     private static final Map<Object, Object> PLAYER_IDS =
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<Object, Boolean> PLAYER_IS_PLAYING =
-            Collections.synchronizedMap(new WeakHashMap<>());private static volatile BroadcastReceiver screenStateReceiver;
+            Collections.synchronizedMap(new WeakHashMap<>());
 
     private static final Map<Object, String> PLAYER_CODECS =
             Collections.synchronizedMap(new WeakHashMap<>());
