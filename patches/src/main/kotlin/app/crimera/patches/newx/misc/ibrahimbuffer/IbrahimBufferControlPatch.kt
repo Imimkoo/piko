@@ -328,7 +328,7 @@ val ibrahimBufferControlPatch =
             ) {
                 invokeStatic(
                     methodReference(
-                        "$IMMERSIVE_VIDEO_MENU_OPTION_DESCRIPTOR->appendBackgroundAudioOption(Ljava/util/List;)Ljava/util/List;",
+                        "$IMMERSIVE_VIDEO_MENU_OPTION_DESCRIPTOR->appendIbrahimBufferOption(Ljava/util/List;)Ljava/util/List;",
                     ),
                     listRegister,
                 )
