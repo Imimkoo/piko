@@ -150,6 +150,13 @@ public final class IbrahimBufferControl {
                         updateButton(button, playerView, player);
                     }
                 }
+                // Record active playback repeatedly; the first PlayerView bind often happens
+                // before the viewer has watched long enough to qualify for history.
+                synchronized (PLAYER_SPEED_LISTENERS) {
+                    for (Object player : PLAYER_SPEED_LISTENERS.keySet()) {
+                        if (player != null) IbrahimWatchHistory.record(player);
+                    }
+                }
                 synchronized (PLAYER_INLINE_SEEKBARS) {
                     for (Map.Entry<View, SeekBar> entry : PLAYER_INLINE_SEEKBARS.entrySet()) {
                         View playerView = entry.getKey();

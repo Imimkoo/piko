@@ -226,8 +226,11 @@ jobs:
           APKSIGNER="$(command -v apksigner || find "$SDK_ROOT/build-tools" -type f -name apksigner -perm -u+x 2>/dev/null | sort -V | tail -n 1)"
           test -n "$AAPT2" && test -n "$APKSIGNER"
           "$APKSIGNER" verify --verbose "$APK"
-          test "$("$AAPT2" dump packagename "$APK")" = "com.twitter.android.ibrahim"
-          "$AAPT2" dump badging "$APK" | grep -F "application-label:'X'"
+          "$AAPT2" dump badging "$APK" | tee output/patched-badging.txt
+          PACKAGE="$("$AAPT2" dump packagename "$APK")"
+          echo "APK package name: $PACKAGE"
+          test "$PACKAGE" = "com.twitter.android.ibrahim"
+          grep -F "application-label:'X'" output/patched-badging.txt
           "$AAPT2" dump resources "$APK" > output/resources-dump.txt
           grep -Fq "piko_newx_ibrahim_buffer_menu_action_title" output/resources-dump.txt
           grep -Fq "piko_newx_ibrahim_background_audio_title" output/resources-dump.txt
@@ -281,6 +284,7 @@ jobs:
             output/resources-dump.txt
             output/configurations.txt
             output/manifest-dump.txt
+            output/patched-badging.txt
             x-badging.txt
             x-splits.txt
             x-signature-checks.txt

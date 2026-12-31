@@ -66,7 +66,7 @@ val clonePatch = patch(
 
     val packageName by stringOption(
         key = "packageName",
-        default = "com.twitter.android.piko",
+        default = "com.twitter.android.ibrahim",
         title = "Package name",
         description = "A new package name for the patched app.",
         required = true,
@@ -76,7 +76,7 @@ val clonePatch = patch(
 
     val appName by stringOption(
         key = "appName",
-        default = "X Piko",
+        default = "X",
         title = "App name",
         description = "A new app name (label). Entering \"X\" will skip changing the app name.",
         required = true,
