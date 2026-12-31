@@ -14,8 +14,6 @@ import app.crimera.patches.common.requireExactlyOne
 import app.crimera.patches.common.scopedMatchAllOrNull
 import app.crimera.patches.newx.misc.extension.newXExtensionPatch
 import app.crimera.patches.newx.misc.extension.newXInitHook
-import app.crimera.patches.newx.misc.postoptions.BROWSE_OBJECT_ACTION
-import app.crimera.patches.newx.misc.postoptions.newXPostOption
 import app.crimera.patches.newx.settings.Categories
 import app.crimera.patches.newx.settings.Groups
 import app.crimera.patches.newx.settings.newXSettings
@@ -30,6 +28,8 @@ import app.morphe.patcher.extensions.InstructionExtensions.instructions
 import app.morphe.patcher.util.getReference
 import app.morphe.patcher.util.registersUsed
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
+import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
+import com.android.tools.smali.dexlib2.Opcode
 import app.morphe.patcher.patch.AppTarget
 import app.morphe.patcher.patch.ApkFileType
 import app.morphe.patcher.patch.Compatibility
@@ -57,12 +57,14 @@ private const val BACKGROUND_AUDIO_LISTENER_CLASS = "Lcom/x/media/playback/backg
 private const val BACKGROUND_AUDIO_HOOK =
     "$BUFFER_CONTROL_CLASS->shouldKeepBackgroundAudio(Ljava/lang/Object;)Z"
 
-private const val BUFFER_POST_OPTION_HANDLER_DESCRIPTOR =
-    "Lapp/morphe/extension/newx/misc/IbrahimBufferPostOptionHandler;"
 private const val BUFFER_SETTINGS_ACTION_DESCRIPTOR =
     "Lapp/morphe/extension/newx/settings/IbrahimBufferSettingsAction;"
 private const val BUFFER_MENU_SETTING_ID =
     "newx.post_actions_media.ibrahim_buffer.show_in_video_menu"
+private const val IMMERSIVE_VIDEO_MENU_CLASS = "Lcom/x/video/tab/id;"
+private const val IMMERSIVE_VIDEO_MENU_OPTION_DESCRIPTOR =
+    "Lapp/morphe/extension/newx/misc/IbrahimVideoMenuOption;"
+private const val LIST_DESCRIPTOR = "Ljava/util/List;"
 
 private val PLAYER_VIEW_BINDING_FINGERPRINT =
     Fingerprint(
@@ -120,13 +122,6 @@ val ibrahimBufferControlPatch =
                 }
             }
         }
-
-        newXPostOption(
-            handlerDescriptor = BUFFER_POST_OPTION_HANDLER_DESCRIPTOR,
-            actionName = BROWSE_OBJECT_ACTION,
-            iconResourceName = "ic_vector_wrench",
-            order = 270,
-        )
 
         execute {
             val loadControl = mutableClassDefBy(LOAD_CONTROL_CLASS)
@@ -257,6 +252,69 @@ val ibrahimBufferControlPatch =
                     index,
                     "invoke-static {}, $BUFFER_CONTROL_CLASS->install()V",
                 )
+            }
+
+            // Add Ibrahim to the exact immersive video-options sheet used by X's player.
+            // The list is created for this sheet, then passed to its Compose renderer.
+            val immersiveMenu = mutableClassDefBy(IMMERSIVE_VIDEO_MENU_CLASS)
+            val immersiveMenuBuilder =
+                requireExactlyOne(
+                    "X immersive video options builder",
+                    immersiveMenu.methods.filter { method ->
+                        method.name == "a" &&
+                            method.returnType == "V" &&
+                            method.parameterTypes.map(CharSequence::toString) ==
+                                listOf(
+                                    "Lkotlin/jvm/functions/Function0;",
+                                    "Lcom/x/video/tab/qd;",
+                                    "Lkotlin/jvm/functions/Function0;",
+                                    "Lkotlin/jvm/functions/Function1;",
+                                    "Lkotlin/jvm/functions/Function1;",
+                                    "Lkotlin/jvm/functions/Function1;",
+                                    "Lkotlin/jvm/functions/Function1;",
+                                    "Lkotlin/jvm/functions/Function1;",
+                                    "Landroidx/compose/runtime/Composer;",
+                                    "I",
+                                )
+                    },
+                )
+            val listBuildCalls =
+                immersiveMenuBuilder.instructions.mapIndexedNotNull { index, instruction ->
+                    if (instruction.opcode != Opcode.INVOKE_STATIC &&
+                        instruction.opcode != Opcode.INVOKE_STATIC_RANGE
+                    ) return@mapIndexedNotNull null
+                    val reference = instruction.getReference<MethodReference>() ?: return@mapIndexedNotNull null
+                    index.takeIf {
+                        reference.definingClass == "Lkotlin/collections/CollectionsKt;" &&
+                            reference.name == "build" &&
+                            reference.returnType == LIST_DESCRIPTOR &&
+                            reference.parameterTypes.map(CharSequence::toString) == listOf(LIST_DESCRIPTOR)
+                    }
+                }
+            val listBuildIndex =
+                requireExactlyOne("X immersive video menu list build call", listBuildCalls)
+            val listResult =
+                immersiveMenuBuilder.instructions.getOrNull(listBuildIndex + 1) as? OneRegisterInstruction
+                    ?: throw PatchException("X immersive video menu list has no move-result object")
+            if (listResult.opcode != Opcode.MOVE_RESULT_OBJECT) {
+                throw PatchException("X immersive video menu list build result is not an object")
+            }
+            val listRegister = listResult.registerA
+            immersiveMenuBuilder.insertHook(
+                index = listBuildIndex + 2,
+                excludedRegisters =
+                    (immersiveMenuBuilder.p0Register until
+                        (immersiveMenuBuilder.p0Register +
+                            immersiveMenuBuilder.numberOfParameterRegisters)).toList() + listRegister,
+                relocateBranchTargets = false,
+            ) {
+                invokeStatic(
+                    methodReference(
+                        "$IMMERSIVE_VIDEO_MENU_OPTION_DESCRIPTOR->appendBackgroundAudioOption(Ljava/util/List;)Ljava/util/List;",
+                    ),
+                    listRegister,
+                )
+                moveResult(listRegister, LIST_DESCRIPTOR)
             }
 
             // X has a native background-audio gate that disables the audio track for
