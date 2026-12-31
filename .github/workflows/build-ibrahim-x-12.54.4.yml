@@ -10,6 +10,7 @@ on:
       - extensions/newx/src/main/java/app/morphe/extension/newx/misc/Ibrahim**
       - extensions/newx/src/main/java/app/morphe/extension/newx/settings/IbrahimWatchHistorySettingsAction.java
       - patches/src/main/kotlin/app/crimera/patches/newx/**
+      - patches/src/main/resources/addresources/values-ar/newx/strings.xml
   workflow_dispatch:
 
 permissions:
