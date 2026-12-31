@@ -97,6 +97,10 @@ public final class NewXInlinePlayerControls {
 
     private static long readLong(Object target, String name) {
         Object value = invoke(target, name);
+        if (!(value instanceof Number) && "getBufferedPosition".equals(name)) {
+            // R8-renamed Media3 Player.getBufferedPosition() in X 12.54.3.
+            value = invoke(target, "m");
+        }
         return value instanceof Number ? ((Number) value).longValue() : TIME_UNSET;
     }
 
