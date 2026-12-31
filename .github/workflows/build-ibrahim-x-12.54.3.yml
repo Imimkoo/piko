@@ -141,30 +141,22 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - name: Prepare Ibrahim signing keystore
-        env:
-          IBRAHIM_SIGNING_KEYSTORE_B64: ${{ secrets.IBRAHIM_SIGNING_KEYSTORE_B64 }}
-          IBRAHIM_SIGNING_STORE_PASSWORD: ${{ secrets.IBRAHIM_SIGNING_STORE_PASSWORD }}
-          IBRAHIM_SIGNING_KEY_ALIAS: ${{ secrets.IBRAHIM_SIGNING_KEY_ALIAS }}
-          IBRAHIM_SIGNING_KEY_PASSWORD: ${{ secrets.IBRAHIM_SIGNING_KEY_PASSWORD }}
+      - name: Prepare temporary CI signing keystore
         run: |
           set -euo pipefail
-          if [[ -n "${IBRAHIM_SIGNING_KEYSTORE_B64:-}" && -n "${IBRAHIM_SIGNING_STORE_PASSWORD:-}" && -n "${IBRAHIM_SIGNING_KEY_ALIAS:-}" && -n "${IBRAHIM_SIGNING_KEY_PASSWORD:-}" ]]; then
-            printf '%s' "$IBRAHIM_SIGNING_KEYSTORE_B64" | base64 --decode > ibrahim-release.p12
-            IBRAHIM_TEMPORARY_SIGNING=false
-          else
-            echo "::warning::No persistent GitHub signing secrets are configured; creating a one-run key. The final APK will be re-signed with the locally retained release key before delivery."
-            IBRAHIM_SIGNING_STORE_PASSWORD="$(openssl rand -hex 24)"
-            IBRAHIM_SIGNING_KEY_PASSWORD="$IBRAHIM_SIGNING_STORE_PASSWORD"
-            IBRAHIM_SIGNING_KEY_ALIAS="ibrahim-ci-temporary"
-            IBRAHIM_TEMPORARY_SIGNING=true
-            keytool -genkeypair -noprompt -storetype PKCS12 \
-              -keystore ibrahim-release.p12 -alias "$IBRAHIM_SIGNING_KEY_ALIAS" \
-              -keyalg RSA -keysize 4096 -validity 10000 \
-              -dname "CN=Ibrahim X CI Temporary, OU=Build, O=Ibrahim, C=EG" \
-              -storepass "$IBRAHIM_SIGNING_STORE_PASSWORD" \
-              -keypass "$IBRAHIM_SIGNING_KEY_PASSWORD"
-          fi
+          # CI signs the intermediate artifact with a one-run key.
+          # Before delivery, the APK is re-signed locally with the retained
+          # Ibrahim release key that matches the user's installed build.
+          IBRAHIM_SIGNING_STORE_PASSWORD="$(openssl rand -hex 24)"
+          IBRAHIM_SIGNING_KEY_PASSWORD="$IBRAHIM_SIGNING_STORE_PASSWORD"
+          IBRAHIM_SIGNING_KEY_ALIAS="ibrahim-ci-temporary"
+          IBRAHIM_TEMPORARY_SIGNING=true
+          keytool -genkeypair -noprompt -storetype PKCS12 \
+            -keystore ibrahim-release.p12 -alias "$IBRAHIM_SIGNING_KEY_ALIAS" \
+            -keyalg RSA -keysize 4096 -validity 10000 \
+            -dname "CN=Ibrahim X CI Temporary, OU=Build, O=Ibrahim, C=EG" \
+            -storepass "$IBRAHIM_SIGNING_STORE_PASSWORD" \
+            -keypass "$IBRAHIM_SIGNING_KEY_PASSWORD"
           chmod 600 ibrahim-release.p12
           keytool -list -v -storetype PKCS12 -keystore ibrahim-release.p12 \
             -storepass "$IBRAHIM_SIGNING_STORE_PASSWORD" \
@@ -177,8 +169,8 @@ jobs:
             echo "IBRAHIM_SIGNING_KEY_PASSWORD=$IBRAHIM_SIGNING_KEY_PASSWORD"
             echo "IBRAHIM_TEMPORARY_SIGNING=$IBRAHIM_TEMPORARY_SIGNING"
           } >> "$GITHUB_ENV"
-          echo "Ibrahim signing keystore validated."
-
+          echo "Temporary CI key generated. Release signing occurs before delivery."
+          
       - name: Patch X with Ibrahim buffer menu and all compatible Piko features
         run: |
           set -euo pipefail
