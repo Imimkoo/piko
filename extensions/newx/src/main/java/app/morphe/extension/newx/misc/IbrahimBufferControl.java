@@ -202,18 +202,6 @@ public final class IbrahimBufferControl {
 
 
     
-    /**
-     * When the display turns off, disable the video track on active Media3 players.
-     * Media3 then keeps requesting the audio adaptation only for streams that expose
-     * separate audio/video tracks. The original track selection is restored on screen-on.
-     */
-    /**
-     * Video-only tracks are disabled whenever the display is locked, the user selected
-     * background audio, or X left the foreground without entering PiP. A PiP session
-     * keeps video enabled until the user taps its music-note action.
-     */
-    
-    
     /** Opens the same Ibrahim buffer panel from X's native immersive-video options sheet. */
     public static void showBufferSettingsFromVideoMenu() {
         Activity activity = resumedActivity;
