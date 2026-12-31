@@ -1,4 +1,4 @@
-name: Probe X 12.54.4 ARM64 native playback internals
+name: Probe X 12.54.4 package and native media playback internals
 
 on:
   workflow_dispatch:
@@ -26,7 +26,7 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - name: Download and verify official X 12.54.4 ARM64 bundle
+      - name: Download and verify official X 12.54.4 package
         run: |
           set -euo pipefail
           URL="https://d.apkpure.net/b/XAPK/com.twitter.android?versionCode=312544001"
@@ -38,32 +38,28 @@ jobs:
           unzip -tq x-12.54.4-package.xapk
           mkdir -p extracted
           unzip -q x-12.54.4-package.xapk -d extracted
-          find extracted -type f -printf '%p %s bytes\\n' | sort | tee split-list.txt
+          find extracted -type f -printf '%p %s bytes\n' | sort | tee split-list.txt
 
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           AAPT2="$(command -v aapt2 || find "$SDK_ROOT/build-tools" -type f -name aapt2 -perm -u+x 2>/dev/null | sort -V | tail -n 1)"
           APKSIGNER="$(command -v apksigner || find "$SDK_ROOT/build-tools" -type f -name apksigner -perm -u+x 2>/dev/null | sort -V | tail -n 1)"
           test -n "$AAPT2" && test -n "$APKSIGNER"
 
-          BASE=""
-          while IFS= read -r apk; do
-            if "$AAPT2" dump badging "$apk" 2>/dev/null | grep -Fq "package: name='com.twitter.android' versionCode='312544001'"; then
-              BASE="$apk"
-              break
-            fi
-          done < <(find extracted -type f -name '*.apk' | sort)
-          test -n "$BASE"
+          BASE="$(find extracted -maxdepth 1 -type f -name 'com.twitter.android.apk' -print -quit)"
+          test -n "$BASE" && test -s "$BASE"
           "$AAPT2" dump badging "$BASE" | tee base-badging.txt
+          grep -Fq "package: name='com.twitter.android' versionCode='312544001'" base-badging.txt
           "$APKSIGNER" verify --print-certs "$BASE" | tee base-certificate.txt
           "$APKSIGNER" verify --print-certs "$BASE" | grep -Fqi "40f3166bb567d3144bca7da466bb948b782270ea"
 
-          ARM64="$(find extracted -type f \\( -iname '*arm64*v8a*.apk' -o -iname 'config.arm64_v8a.apk' \\) -print -quit)"
-          test -n "$ARM64" && test -s "$ARM64"
-          "$APKSIGNER" verify --print-certs "$ARM64" | grep -Fqi "40f3166bb567d3144bca7da466bb948b782270ea"
+          : > split-signatures.txt
+          while IFS= read -r split; do
+            "$APKSIGNER" verify --print-certs "$split" > /tmp/split-cert.txt
+            grep -Fqi "40f3166bb567d3144bca7da466bb948b782270ea" /tmp/split-cert.txt
+            printf '%s: verified original X signer\n' "$split" >> split-signatures.txt
+          done < <(find extracted -maxdepth 1 -type f -name '*.apk' | sort)
 
-          printf '%s\\n' "$BASE" > base-path.txt
-          printf '%s\\n' "$ARM64" > arm64-path.txt
-          echo "Verified official X 12.54.4-prod.01 / 312544001 / original signer / ARM64."
+          echo "Verified official X 12.54.4-prod.01 / 312544001 / original X signer."
           echo "X-12.54.4-prod.01 (versionCode 312544001)" > version.txt
           sha256sum x-12.54.4-package.xapk > package-sha256.txt
           echo "BASE_APK=$BASE" >> "$GITHUB_ENV"
@@ -91,7 +87,7 @@ jobs:
           {
             echo "=== Named background/media symbols ==="
             grep -RInE 'BackgroundPlaybackRequest|MediaPlaybackService|BackgroundAudio|backgroundPlayback|MediaSessionService|MediaSession' \
-              jadx-out/sources | head -n 1200 || true
+              jadx-out/sources | head -n 1600 || true
             echo
             echo "=== Known X integration types ==="
             for pattern in \
@@ -116,6 +112,8 @@ jobs:
           {
             echo "X 12.54.4 source analysis"
             echo "Base APK: $BASE_APK"
+            echo "APK splits:"
+            cat split-list.txt
             echo "Classes matched: $(wc -l < evidence/media-class-list.txt)"
             echo "Relevant symbol matches:"
             grep -E 'BackgroundPlaybackRequest|MediaPlaybackService|BackgroundAudio|MediaSession' evidence/media-symbol-report.txt | head -n 100 || true
@@ -132,8 +130,7 @@ jobs:
             split-list.txt
             base-badging.txt
             base-certificate.txt
-            base-path.txt
-            arm64-path.txt
+            split-signatures.txt
             version.txt
             package-sha256.txt
             x-12.54.4-media-source.tar.gz
