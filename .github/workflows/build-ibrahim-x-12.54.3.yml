@@ -44,9 +44,9 @@ jobs:
           unzip -tq x-official-12.54.3.apks
           unzip -q x-official-12.54.3.apks -d x-apkhouse-source
           find x-apkhouse-source -type f -name '*.apk' -printf '%p %s bytes\\n' | sort | tee x-apkhouse-splits.txt
-          BASE_APK="$(find x-apkhouse-source -type f \\( -iname 'X-12.54.3-prod.01.apk' -o -iname 'base.apk' \\) -print -quit)"
+          BASE_APK="$(find x-apkhouse-source -type f \( -iname 'X-12.54.3-prod.01.apk' -o -iname 'base.apk' \) -print -quit)"
           test -n "$BASE_APK" && test -s "$BASE_APK"
-          ARM64_APK="$(find x-apkhouse-source -type f \\( -iname 'config.arm64_v8a.apk' -o -iname '*arm64*v8a*.apk' \\) -print -quit)"
+          ARM64_APK="$(find x-apkhouse-source -type f \( -iname 'config.arm64_v8a.apk' -o -iname '*arm64*v8a*.apk' \) -print -quit)"
           test -n "$ARM64_APK" && test -s "$ARM64_APK"
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           AAPT2="$(command -v aapt2 || find "$SDK_ROOT/build-tools" -type f -name aapt2 -perm -u+x 2>/dev/null | sort -V | tail -n 1)"
