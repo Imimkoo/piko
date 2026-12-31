@@ -1,0 +1,38 @@
+name: Export Android APK signing tools
+
+on:
+  push:
+    branches:
+      - ibrahim/x-12.54.3-buffer-menu-next
+    paths:
+      - .github/workflows/export-android-sign-tools.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Locate Android build tools
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          BUILD_TOOLS="$(find "$SDK_ROOT/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          test -x "$BUILD_TOOLS/apksigner"
+          test -x "$BUILD_TOOLS/zipalign"
+          mkdir -p android-sign-tools
+          cp -a "$BUILD_TOOLS" android-sign-tools/build-tools
+          printf 'Exported build-tools: %s\n' "$(basename "$BUILD_TOOLS")"
+          "$BUILD_TOOLS/apksigner" version
+          "$BUILD_TOOLS/zipalign" -h >/dev/null 2>&1 || true
+          du -sh android-sign-tools/build-tools
+
+      - name: Upload Android signing tools
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-apksigner-zipalign-tools
+          path: android-sign-tools/build-tools
+          if-no-files-found: error
+          retention-days: 7
