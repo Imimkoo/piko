@@ -191,13 +191,15 @@ public final class IbrahimBufferControl {
                 appInBackground = false;
                 inPictureInPicture = activity.isInPictureInPictureMode();
                 backgroundAudioRequested = false;
+                IbrahimNativeBackgroundPlayback.stop();
                 applyAudioOnlyMode();
             }
             @Override public void onActivityResumed(Activity activity) {
                 resumedActivity = activity;
                 appInBackground = false;
                 inPictureInPicture = activity.isInPictureInPictureMode();
-                if (!inPictureInPicture) backgroundAudioRequested = false;
+                backgroundAudioRequested = false;
+                IbrahimNativeBackgroundPlayback.stop();
                 applyAudioOnlyMode();
                 MAIN.removeCallbacks(SCAN);
                 lastTreeScan = 0L;
@@ -248,6 +250,7 @@ public final class IbrahimBufferControl {
                     applyAudioOnlyMode();
                 } else if (Intent.ACTION_SCREEN_ON.equals(intent.getAction())) {
                     screenIsOff = false;
+                    // Keep audio-only playback when X remains in the background after unlock.
                     applyAudioOnlyMode();
                 } else if (ACTION_BACKGROUND_AUDIO.equals(intent.getAction())) {
                     activateBackgroundAudio();
@@ -297,10 +300,36 @@ public final class IbrahimBufferControl {
      * background audio, or X left the foreground without entering PiP. A PiP session
      * keeps video enabled until the user taps its music-note action.
      */
+    /** Capture the controller and PiP state supplied by X's own immersive Compose host. */
+    public static void captureBackgroundPlaybackContext(Object nativeController, Object nativePipState) {
+        IbrahimNativeBackgroundPlayback.capture(nativeController, nativePipState);
+    }
+
+    /** Returns the ExoPlayer currently attached to X's active PlayerView. */
+    public static Object getActivePlayer() {
+        View view = activePlayerView == null ? null : activePlayerView.get();
+        return view == null ? null : invoke(view, "getPlayer");
+    }
+
+    /** Opens the same Ibrahim buffer panel from X's native immersive-video options sheet. */
+    public static void showBufferSettingsFromVideoMenu() {
+        Activity activity = resumedActivity;
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
+        View playerView = activePlayerView == null ? null : activePlayerView.get();
+        showBufferSettings(activity);
+    }
+
     private static void applyAudioOnlyMode() {
         final boolean audioOnly =
                 screenIsOff || backgroundAudioRequested || (appInBackground && !inPictureInPicture);
         if (audioOnly) {
+            Object activePlayer = getActivePlayer();
+            boolean registered = IbrahimNativeBackgroundPlayback.start(activePlayer);
+            if (!registered) {
+                Log.w(TAG, "Audio-only mode was not enabled because X native playback registration failed");
+                return;
+            }
+
             final ArrayDeque<Object> players = new ArrayDeque<>();
             synchronized (PLAYER_SPEED_LISTENERS) {
                 for (Object player : PLAYER_SPEED_LISTENERS.keySet()) {
@@ -320,6 +349,7 @@ public final class IbrahimBufferControl {
             return;
         }
 
+        IbrahimNativeBackgroundPlayback.stop();
         final ArrayDeque<Object> restore;
         synchronized (SCREEN_OFF_PLAYERS) {
             restore = new ArrayDeque<>(SCREEN_OFF_PLAYERS.keySet());
@@ -330,12 +360,24 @@ public final class IbrahimBufferControl {
         }
     }
 
-    /** Called by the music-note action in X's immersive menu or PiP actions. */
+    /** Starts X's native MediaPlaybackService session before moving the task behind other apps. */
     public static void activateBackgroundAudio() {
         backgroundAudioRequested = true;
         inPictureInPicture = false;
-        applyAudioOnlyMode();
 
+        Object activePlayer = getActivePlayer();
+        if (!IbrahimNativeBackgroundPlayback.start(activePlayer)) {
+            backgroundAudioRequested = false;
+            Activity failedActivity = resumedActivity;
+            if (failedActivity != null && !failedActivity.isFinishing() && !failedActivity.isDestroyed()) {
+                Toast.makeText(failedActivity,
+                        "تعذر بدء تشغيل الخلفية من مشغل X الأصلي",
+                        Toast.LENGTH_LONG).show();
+            }
+            return;
+        }
+
+        applyAudioOnlyMode();
         Activity activity = resumedActivity;
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
         try {
@@ -369,7 +411,7 @@ public final class IbrahimBufferControl {
                 height = 9;
             }
 
-            boolean autoEnter = !backgroundAudioRequested && !appInBackground;
+            boolean autoEnter = !backgroundAudioRequested;
             String configKey = width + "x" + height + ":" + autoEnter;
             synchronized (PLAYER_PIP_CONFIGS) {
                 if (configKey.equals(PLAYER_PIP_CONFIGS.get(playerView))) return;
