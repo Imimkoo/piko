@@ -98,7 +98,8 @@ jobs:
             com.x.media.playback.background.c \
             com.x.media.playback.background.h \
             com.x.media.playback.pip.p \
-            com.x.media.controller.background.e do
+            com.x.media.controller.background.e
+          do
             output="evidence/classes/${class_name//./_}.java"
             log="evidence/classes/${class_name//./_}.log"
             if "$JADX" -j 6 --no-res --show-bad-code --single-class "$class_name" \
