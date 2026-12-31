@@ -30,59 +30,44 @@ jobs:
       - name: Cache Gradle
         uses: burrunan/gradle-cache-action@v3
 
-      - name: Download exact official X 12.54.3 ARM64 XAPK from APKPure
+      - name: Download exact official X 12.54.3 ARM64 APKS from APK.HOUSE
         run: |
           set -euo pipefail
-          mkdir -p x-apkpure-source
-          # APKPure's current XAPK endpoint is version-checked below; the URL is not
-          # a short-lived APKMirror download token.
-          DOWNLOAD_URL="https://d.apkpure.net/b/XAPK/com.twitter.android?version=latest"
-          REFERER_URL="https://apkpure.net/x-formerly-twitter/com.twitter.android/download"
+          mkdir -p x-apkhouse-source
+          DOWNLOAD_URL="https://apk.house/go/?file_id=3569577&split_id=667769&b=aHR0cHM6LY9kbGFwazExMDYuYXBrLmhvdXNlL3N0b3JhZ2UvMjQvNjE3LzM2MTcvc3BsaXQvNjY3NzY5L1guemlwP3M9WnRtNTNSd0ExZ0NHN2hrTVFyUFJZQSZlPTE3OTg3NjQ0ODkmbGFuZz1lbiZhcGtfaWQ9MTY5MiZmaWxlX2lkPTM1Njk1Nzcmc3BsaXRfaWQ9NjY3NzY5JnByZW1pdW1fc3BlZWQ9MA=="
+          REFERER_URL="https://apk.house/download?split=667769/3569577/twitter"
           curl -fL --retry 3 --retry-all-errors --max-time 600 \
             -A "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131 Safari/537.36" \
-            -e "$REFERER_URL" -D x-apkpure-download-headers.txt \
-            "$DOWNLOAD_URL" -o x-official-12.54.3.xapk
-          test -s x-official-12.54.3.xapk
-          unzip -tq x-official-12.54.3.xapk
-          unzip -q x-official-12.54.3.xapk -d x-apkpure-source
-          find x-apkpure-source -type f -name '*.apk' -printf '%p %s bytes\n' | sort | tee x-apkpure-splits.txt
-          MANIFEST="$(find x-apkpure-source -maxdepth 2 -type f -iname 'manifest.json' -print -quit)"
-          if [[ -n "$MANIFEST" ]]; then cp "$MANIFEST" x-apkpure-manifest.json; fi
-          BASE_APK="$(find x-apkpure-source -type f \( -iname 'base.apk' -o -iname 'com.twitter.android.apk' \) -print -quit)"
-          if [[ -z "$BASE_APK" ]]; then
-            BASE_APK="$(find x-apkpure-source -type f -name '*.apk' ! -iname 'config*' -print -quit)"
-          fi
-          ARABIC_APK="$(find x-apkpure-source -type f \( -iname '*config.ar*.apk' -o -iname '*arabic*.apk' -o -iname '*_ar*.apk' \) -print -quit)"
-          ARM64_APK="$(find x-apkpure-source -type f \( -iname '*arm64*.apk' -o -iname '*arm64_v8a*.apk' \) -print -quit)"
+            -e "$REFERER_URL" -D x-apkhouse-download-headers.txt \
+            "$DOWNLOAD_URL" -o x-official-12.54.3.apks
+          test -s x-official-12.54.3.apks
+          unzip -tq x-official-12.54.3.apks
+          unzip -q x-official-12.54.3.apks -d x-apkhouse-source
+          find x-apkhouse-source -type f -name '*.apk' -printf '%p %s bytes\\n' | sort | tee x-apkhouse-splits.txt
+          BASE_APK="$(find x-apkhouse-source -type f \\( -iname 'X-12.54.3-prod.01.apk' -o -iname 'base.apk' \\) -print -quit)"
           test -n "$BASE_APK" && test -s "$BASE_APK"
+          ARM64_APK="$(find x-apkhouse-source -type f \\( -iname 'config.arm64_v8a.apk' -o -iname '*arm64*v8a*.apk' \\) -print -quit)"
+          test -n "$ARM64_APK" && test -s "$ARM64_APK"
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           AAPT2="$(command -v aapt2 || find "$SDK_ROOT/build-tools" -type f -name aapt2 -perm -u+x 2>/dev/null | sort -V | tail -n 1)"
           APKSIGNER="$(command -v apksigner || find "$SDK_ROOT/build-tools" -type f -name apksigner -perm -u+x 2>/dev/null | sort -V | tail -n 1)"
           test -n "$AAPT2" && test -n "$APKSIGNER"
           "$AAPT2" dump badging "$BASE_APK" | grep -F "package: name='com.twitter.android' versionCode='312543001'"
-          "$APKSIGNER" verify --print-certs "$BASE_APK" | grep -Fqi "40f3166bb567d3144bca7da466bb948b782270ea"
-          if [[ -n "$ARM64_APK" ]]; then
-            "$APKSIGNER" verify --print-certs "$ARM64_APK" | grep -Fqi "40f3166bb567d3144bca7da466bb948b782270ea"
-          else
-            unzip -l "$BASE_APK" | grep -Fq 'lib/arm64-v8a/'
-          fi
-          if [[ -n "$ARABIC_APK" ]]; then
-            "$APKSIGNER" verify --print-certs "$ARABIC_APK" | grep -Fqi "40f3166bb567d3144bca7da466bb948b782270ea"
-          else
-            "$AAPT2" dump configurations "$BASE_APK" | grep -Eqi '(^|[[:space:]])ar(-r[A-Z]{2})?([[:space:]]|$)'
-          fi
-          echo "Verified X 12.54.3 (312543001), original X signature, ARM64 support, and Arabic resources."
-          echo "XAPK_PATH=x-official-12.54.3.xapk" >> "$GITHUB_ENV"
+          for SPLIT in "$BASE_APK" "$ARM64_APK"; do
+            "$APKSIGNER" verify --print-certs "$SPLIT" | grep -Fqi "40f3166bb567d3144bca7da466bb948b782270ea"
+          done
+          "$AAPT2" dump badging "$ARM64_APK" | grep -F "package: name='com.twitter.android' versionCode='312543001'"
+          echo "Verified X 12.54.3 (312543001), original X signature, and ARM64-v8a split."
+          echo "X_APKS_PATH=x-official-12.54.3.apks" >> "$GITHUB_ENV"
 
-      - name: Upload APKPure source download evidence
+      - name: Upload APK.HOUSE source download evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: APKPure-download-evidence
+          name: APKHouse-download-evidence
           path: |
-            x-apkpure-download-headers.txt
-            x-apkpure-manifest.json
-            x-apkpure-splits.txt
+            x-apkhouse-download-headers.txt
+            x-apkhouse-splits.txt
           if-no-files-found: ignore
           retention-days: 3
 
@@ -197,7 +182,7 @@ jobs:
           done
 
           java -jar morphe-desktop.jar patch "${PATCH_ARGS[@]}" \
-            "x-official-12.54.3.xapk" 2>&1 | tee output/morphe-patch.log
+            "x-official-12.54.3.apks" 2>&1 | tee output/morphe-patch.log
 
           test -s output/ibrahim-x-12.54.3-arm64.apk
           unzip -tq output/ibrahim-x-12.54.3-arm64.apk
