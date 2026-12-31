@@ -261,7 +261,7 @@ jobs:
           "$AAPT2" dump badging "$APK" | grep -F "application-label:'X'"
           echo "Verified X branding (Twitter branding patch is excluded)."
           "$AAPT2" dump resources "$APK" > output/resources-dump.txt
-          for resource in immersive_auto_advance_option immersive_quality_option immersive_video_add_to_offline_option immersive_video_go_to_post_option immersive_video_not_interested_in_this_option piko_newx_ibrahim_background_audio_title; do
+          for resource in immersive_auto_advance_option immersive_quality_option immersive_video_add_to_offline_option immersive_video_go_to_post_option immersive_video_not_interested_in_this_option piko_newx_ibrahim_background_audio_title piko_newx_ibrahim_buffer_menu_action_title; do
             grep -Fq "$resource" output/resources-dump.txt || {
               echo "Missing X or Ibrahim video-menu resource: $resource"
               exit 1
@@ -296,9 +296,7 @@ jobs:
                   b"captureBackgroundPlaybackContext",
                   b"showBufferSettingsFromVideoMenu",
                   b"appendBackgroundAudioOption",
-                      "Ibrahim Buffer settings".encode("utf-8"),
-                  "إعدادات بفر إبراهيم".encode("utf-8"),
-                  "تشغيل الفيديو التالي تلقائيًا".encode("utf-8"),
+                      "تشغيل الفيديو التالي تلقائيًا".encode("utf-8"),
                   "الجودة".encode("utf-8"),
                   "الانتقال إلى المنشور".encode("utf-8"),
                   "تنزيل الفيديو".encode("utf-8"),
