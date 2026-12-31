@@ -76,6 +76,7 @@ jobs:
           java -jar build/tools/morphe-desktop-2.9.0-all.jar patch \
             --patches "$MPP" \
             --enable "NewX: Original-size inline videos" \
+            --enable "NewX: Inline video controls and buffer manager" \
             --out build/output/Ibrahim-X-12.54.3.apk \
             build/input/X-12.54.3-prod.01-original.apkm
 
