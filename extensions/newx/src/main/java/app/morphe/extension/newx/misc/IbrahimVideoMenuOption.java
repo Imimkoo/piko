@@ -35,9 +35,9 @@ public final class IbrahimVideoMenuOption {
     public static List<?> appendBackgroundAudioOption(List<?> original) {
         if (original == null) return null;
 
+        List<?> localized = localizeNativeRows(original);
         try {
             Context context = Utils.getContext();
-            List<?> localized = localizeNativeRows(original);
             if (!SettingsRegistry.getBooleanOrDefault(MENU_SETTING_ID, true)
                     || !IbrahimBufferControl.hasActivePlayer()) {
                 return localized;
