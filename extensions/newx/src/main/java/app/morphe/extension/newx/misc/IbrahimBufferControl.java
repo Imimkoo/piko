@@ -83,6 +83,8 @@ public final class IbrahimBufferControl {
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final Map<View, TextView> PLAYER_BUTTONS =
             Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<View, String> PLAYER_PIP_CONFIGS =
+            Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<View, View> PLAYER_CONTROL_ANCHORS =
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<View, SeekBar> PLAYER_INLINE_SEEKBARS =
@@ -367,10 +369,16 @@ public final class IbrahimBufferControl {
                 height = 9;
             }
 
+            boolean autoEnter = !backgroundAudioRequested && !appInBackground;
+            String configKey = width + "x" + height + ":" + autoEnter;
+            synchronized (PLAYER_PIP_CONFIGS) {
+                if (configKey.equals(PLAYER_PIP_CONFIGS.get(playerView))) return;
+            }
+
             PictureInPictureParams.Builder builder =
                     new PictureInPictureParams.Builder().setAspectRatio(new Rational(width, height));
             if (Build.VERSION.SDK_INT >= 31) {
-                builder.setAutoEnterEnabled(!backgroundAudioRequested && !appInBackground);
+                builder.setAutoEnterEnabled(autoEnter);
             }
 
             Context context = activity.getApplicationContext();
@@ -389,6 +397,9 @@ public final class IbrahimBufferControl {
                 builder.setActions(Collections.singletonList(audioAction));
             }
             activity.setPictureInPictureParams(builder.build());
+            synchronized (PLAYER_PIP_CONFIGS) {
+                PLAYER_PIP_CONFIGS.put(playerView, configKey);
+            }
         } catch (Throwable error) {
             Log.w(TAG, "Could not update X picture-in-picture actions", error);
         }
