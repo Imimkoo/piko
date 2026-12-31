@@ -53,9 +53,6 @@ private const val CONTINUE_HOOK =
 private const val PLAYER_VIEW_CLASS = "Landroidx/media3/ui/PlayerView;"
 private const val ATTACH_PLAYER_HOOK =
     "$BUFFER_CONTROL_CLASS->attachPlayerView(Ljava/lang/Object;)V"
-private const val BACKGROUND_AUDIO_LISTENER_CLASS = "Lcom/x/media/playback/background/l;"
-private const val BACKGROUND_AUDIO_HOOK =
-    "$BUFFER_CONTROL_CLASS->shouldKeepBackgroundAudio(Ljava/lang/Object;)Z"
 
 private const val BUFFER_SETTINGS_ACTION_DESCRIPTOR =
     "Lapp/morphe/extension/newx/settings/IbrahimBufferSettingsAction;"
@@ -65,6 +62,11 @@ private const val IMMERSIVE_VIDEO_MENU_CLASS = "Lcom/x/video/tab/id;"
 private const val IMMERSIVE_VIDEO_MENU_OPTION_DESCRIPTOR =
     "Lapp/morphe/extension/newx/misc/IbrahimVideoMenuOption;"
 private const val LIST_DESCRIPTOR = "Ljava/util/List;"
+private const val NATIVE_BACKGROUND_COMPOSABLE_CLASS = "Lcom/x/android/firebase/q;"
+private const val NATIVE_BACKGROUND_CONTROLLER_CLASS = "Lcom/x/media/controller/background/e;"
+private const val NATIVE_BACKGROUND_SETTINGS_CLASS = "Lcom/x/media/playback/background/a;"
+private const val NATIVE_PIP_CONTROLLER_CLASS = "Lcom/x/media/playback/pip/p;"
+private const val NATIVE_PIP_FLOW_DESCRIPTOR = "Lkotlinx/coroutines/flow/k;"
 
 private val PLAYER_VIEW_BINDING_FINGERPRINT =
     Fingerprint(
@@ -90,7 +92,7 @@ val ibrahimBufferControlPatch =
     patch(
         name = "Ibrahim: Buffer Control",
         description =
-            "Adds Ibrahim Buffer to the video post menu and Piko Settings, with independent buffer profiles for 1x, 1.5x and 2x playback.",
+            "Adds buffer settings to X immersive video options and registers audio-only background playback with X native media service.",
         default = false,
     ) {
         unsupportedOnMount(default = false)
@@ -317,54 +319,120 @@ val ibrahimBufferControlPatch =
                 moveResult(listRegister, LIST_DESCRIPTOR)
             }
 
-            // X has a native background-audio gate that disables the audio track for
-            // players it does not recognize as an approved background-audio player.
-            // The screen-off handler disables the video track for Ibrahim-managed
-            // players, so allow those players to retain their audio track.
-            val backgroundAudioClass = mutableClassDefBy(BACKGROUND_AUDIO_LISTENER_CLASS)
-            val backgroundAudioCallbacks =
-                backgroundAudioClass.methods.filter { method ->
-                    method.name != "<init>" &&
-                        method.returnType == "V" &&
-                        method.parameterTypes.size == 2 &&
-                        method.parameterTypes.all { it.startsWith("L") }
-                }
-            if (backgroundAudioCallbacks.size != 1) {
-                throw PatchException(
-                    "Ibrahim background audio: expected one X Media3 listener callback, found " +
-                        backgroundAudioCallbacks.joinToString { method ->
-                            "${method.name}(${method.parameterTypes.joinToString()})"
-                        },
+            // Capture the exact native X background controller and PiP state flow from
+            // the existing Compose host. Reuse these inputs rather than creating an
+            // independent MediaSessionService or bypassing X's player lifecycle.
+            val nativeBackgroundComposable = mutableClassDefBy(NATIVE_BACKGROUND_COMPOSABLE_CLASS)
+            val backgroundComposeMethod =
+                requireExactlyOne(
+                    "X native background playback Compose host",
+                    nativeBackgroundComposable.methods.filter { method ->
+                        method.name == "s0" &&
+                            method.returnType == "Landroidx/compose/runtime/q1;" &&
+                            method.parameterTypes.map(CharSequence::toString) ==
+                                listOf(
+                                    "Lcom/x/media/playback/background/g;",
+                                    "Landroidx/compose/runtime/Composer;",
+                                )
+                    },
                 )
-            }
-            val backgroundAudioCallback = backgroundAudioCallbacks.single()
-            val callbackPlayerRegister = backgroundAudioCallback.p0Register + 1
-            val nullCheckIndex =
-                backgroundAudioCallback.instructions.indexOfFirst { instruction ->
-                    val reference = instruction.getReference<MethodReference>()
-                    reference?.name == "getClass" &&
-                        reference.parameterTypes.isEmpty() &&
-                        reference.returnType == "Ljava/lang/Class;"
+            val nativeControllerRegisters =
+                backgroundComposeMethod.instructions.mapNotNull { instruction ->
+                    if (instruction.opcode != Opcode.CHECK_CAST) return@mapNotNull null
+                    val reference = instruction.getReference<com.android.tools.smali.dexlib2.iface.reference.TypeReference>()
+                        ?: return@mapNotNull null
+                    if (reference.type == "Lcom/x/media/playback/background/e;") {
+                        (instruction as? OneRegisterInstruction)?.registerA
+                    } else {
+                        null
+                    }
                 }
-            if (nullCheckIndex < 0) {
-                throw PatchException(
-                    "Ibrahim background audio: could not locate the player null-check in " +
-                        backgroundAudioCallback,
-                )
+            val nativeControllerRegister =
+                requireExactlyOne("X native background controller local", nativeControllerRegisters)
+
+            val pipFlowCallIndices =
+                backgroundComposeMethod.instructions.mapIndexedNotNull { index, instruction ->
+                    if (instruction.opcode != Opcode.INVOKE_INTERFACE &&
+                        instruction.opcode != Opcode.INVOKE_INTERFACE_RANGE
+                    ) return@mapIndexedNotNull null
+                    val reference = instruction.getReference<MethodReference>() ?: return@mapIndexedNotNull null
+                    index.takeIf {
+                        reference.definingClass == NATIVE_PIP_CONTROLLER_CLASS &&
+                            reference.name == "d" &&
+                            reference.returnType == NATIVE_PIP_FLOW_DESCRIPTOR &&
+                            reference.parameterTypes.isEmpty()
+                    }
+                }
+            val pipFlowCall =
+                requireExactlyOne("X native PiP active-state flow", pipFlowCallIndices)
+            val pipFlowResult =
+                backgroundComposeMethod.instructions.getOrNull(pipFlowCall + 1) as? OneRegisterInstruction
+                    ?: throw PatchException("X PiP state flow has no move-result object")
+            if (pipFlowResult.opcode != Opcode.MOVE_RESULT_OBJECT) {
+                throw PatchException("X PiP active-state flow result is not an object")
             }
-            backgroundAudioCallback.insertHook(
-                index = nullCheckIndex + 1,
-                excludedRegisters = listOf(backgroundAudioCallback.p0Register),
-                relocateBranchTargets = true,
+            val pipFlowRegister = pipFlowResult.registerA
+            backgroundComposeMethod.insertHook(
+                index = pipFlowCall + 2,
+                excludedRegisters =
+                    (backgroundComposeMethod.p0Register until
+                        (backgroundComposeMethod.p0Register +
+                            backgroundComposeMethod.numberOfParameterRegisters)).toList() +
+                        nativeControllerRegister + pipFlowRegister,
+                relocateBranchTargets = false,
             ) {
-                // The native callback has already performed getClass() on p1; this argument
-                // is dead after the null-check, so the bytecode hook may safely reuse it.
-                val keepAudioRegister = scratchRegister(RegisterLimit.BYTE)
-                move(keepAudioRegister, callbackPlayerRegister, OBJECT_DESCRIPTOR)
-                invokeStatic(methodReference(BACKGROUND_AUDIO_HOOK), keepAudioRegister)
-                moveResult(keepAudioRegister, "Z")
-                ifEqz(keepAudioRegister, Target.Original)
-                returnVoid()
+                invokeStatic(
+                    methodReference(
+                        "$BUFFER_CONTROL_CLASS->captureBackgroundPlaybackContext(Ljava/lang/Object;Ljava/lang/Object;)V",
+                    ),
+                    nativeControllerRegister,
+                    pipFlowRegister,
+                )
             }
+
+            // X's rollout thresholds default to zero when the background-audio feature
+            // is not enabled for an account. Keep the native fallback path available
+            // with a minimal one-second qualification and no additional elapsed delay.
+            val nativeBackgroundController = mutableClassDefBy(NATIVE_BACKGROUND_CONTROLLER_CLASS)
+            val backgroundSettingsMethod =
+                requireExactlyOne(
+                    "X native background playback settings",
+                    nativeBackgroundController.methods.filter { method ->
+                        method.name == "b" &&
+                            method.returnType == NATIVE_BACKGROUND_SETTINGS_CLASS &&
+                            method.parameterTypes.isEmpty()
+                    },
+                )
+            val backgroundThresholdReads =
+                backgroundSettingsMethod.instructions.mapIndexedNotNull { index, instruction ->
+                    if (instruction.opcode != Opcode.INVOKE_INTERFACE &&
+                        instruction.opcode != Opcode.INVOKE_INTERFACE_RANGE
+                    ) return@mapIndexedNotNull null
+                    val reference = instruction.getReference<MethodReference>() ?: return@mapIndexedNotNull null
+                    index.takeIf {
+                        reference.definingClass == "Lcom/x/featureswitches/FeatureSwitchesRepository;" &&
+                            reference.name == "getInt" &&
+                            reference.returnType == "I"
+                    }
+                }
+            if (backgroundThresholdReads.size != 2) {
+                throw PatchException(
+                    "X native background thresholds changed; expected two getInt reads, found " +
+                        backgroundThresholdReads.size,
+                )
+            }
+            backgroundThresholdReads.zip(listOf(1, 0)).sortedByDescending { it.first }.forEach { (index, value) ->
+                val result =
+                    backgroundSettingsMethod.instructions.getOrNull(index + 1) as? OneRegisterInstruction
+                        ?: throw PatchException("X background threshold read has no move-result")
+                if (result.opcode != Opcode.MOVE_RESULT) {
+                    throw PatchException("X background threshold getInt result is not a scalar")
+                }
+                backgroundSettingsMethod.addInstructions(
+                    index + 2,
+                    "const/4 v${result.registerA}, 0x${value.toString(16)}",
+                )
+            }
+
         }
     }
