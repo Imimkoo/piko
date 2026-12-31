@@ -597,6 +597,11 @@
     <string name="piko_newx_ibrahim_buffer_menu_summary">Adds Ibrahim Buffer to the three-dot menu while a video player is active</string>
     <string name="piko_newx_ibrahim_buffer_open_title">Open Ibrahim Buffer settings</string>
     <string name="piko_newx_ibrahim_buffer_open_summary">Open saved buffer limits and the prefetch setting</string>
+    <string name="piko_newx_ibrahim_background_mode_title">Background playback</string>
+    <string name="piko_newx_ibrahim_background_mode_summary">Choose when X may continue audio after the video leaves the foreground.</string>
+    <string name="piko_newx_ibrahim_background_mode_always">Always on</string>
+    <string name="piko_newx_ibrahim_background_mode_headphones">Headphones or external speakers only</string>
+    <string name="piko_newx_ibrahim_background_mode_off">Off</string>
     <string name="piko_newx_ibrahim_background_audio_title">Play audio in background</string>
     <string name="piko_newx_ibrahim_background_audio_summary">Switch the current X video to audio-only playback in the background. Returning to X restores video.</string>
     <string name="piko_newx_ibrahim_buffer_menu_action_title">Ibrahim Buffer settings</string>
