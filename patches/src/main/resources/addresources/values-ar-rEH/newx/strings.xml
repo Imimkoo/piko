@@ -8,4 +8,5 @@
     <string name="piko_newx_ibrahim_buffer_open_summary">تعديل حدود البفر وحفظ إعدادات التحميل المسبق</string>
     <string name="piko_newx_translation_automatic_title">ترجمة المنشورات تلقائيًا</string>
     <string name="piko_newx_translation_automatic_summary">يترجم المنشورات والاقتباسات تلقائيًا باستخدام ترجمة Grok الأصلية من X، بما فيها المنشورات الإنجليزية.</string>
+    <string name="piko_newx_ibrahim_buffer_menu_action_title">إعدادات بفر إبراهيم</string>
 </resources>
