@@ -31,6 +31,7 @@ import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 
 private const val MODIFIER = "Landroidx/compose/ui/Modifier;"
+private const val PLAYER_CONFIG = "Lcom/x/media/playback/y0;"
 private const val ASPECT_RATIO_METHOD =
     "Landroidx/compose/foundation/layout/s3;->e($MODIFIER" +
         "F)$MODIFIER"
