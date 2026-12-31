@@ -29,14 +29,15 @@ jobs:
       - name: Download and verify official X 12.54.4 ARM64 bundle
         run: |
           set -euo pipefail
-          URL="https://d.apkpure.net/b/XAPK/com.twitter.android?versionCode=312544001&nc=arm64-v8a"
+          URL="https://d.apkpure.net/b/XAPK/com.twitter.android?versionCode=312544001"
+          REFERER="https://apkpure.net/x-formerly-twitter/com.twitter.android/download/12.54.4-prod.01"
           curl -fL --retry 3 --retry-all-errors --max-time 600 \
             -A "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131 Safari/537.36" \
-            "$URL" -o x-12.54.4-arm64.xapk
-          test -s x-12.54.4-arm64.xapk
-          unzip -tq x-12.54.4-arm64.xapk
+            -e "$REFERER" -H "Accept: */*" "$URL" -o x-12.54.4-package.xapk
+          test -s x-12.54.4-package.xapk
+          unzip -tq x-12.54.4-package.xapk
           mkdir -p extracted
-          unzip -q x-12.54.4-arm64.xapk -d extracted
+          unzip -q x-12.54.4-package.xapk -d extracted
           find extracted -type f -printf '%p %s bytes\\n' | sort | tee split-list.txt
 
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
@@ -64,7 +65,7 @@ jobs:
           printf '%s\\n' "$ARM64" > arm64-path.txt
           echo "Verified official X 12.54.4-prod.01 / 312544001 / original signer / ARM64."
           echo "X-12.54.4-prod.01 (versionCode 312544001)" > version.txt
-          sha256sum x-12.54.4-arm64.xapk > package-sha256.txt
+          sha256sum x-12.54.4-package.xapk > package-sha256.txt
           echo "BASE_APK=$BASE" >> "$GITHUB_ENV"
 
       - name: Decompile official X and extract media playback internals
@@ -127,7 +128,7 @@ jobs:
         with:
           name: X-12.54.4-native-playback-source
           path: |
-            x-12.54.4-arm64.xapk
+            x-12.54.4-package.xapk
             split-list.txt
             base-badging.txt
             base-certificate.txt
