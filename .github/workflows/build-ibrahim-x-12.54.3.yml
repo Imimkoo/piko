@@ -45,15 +45,15 @@ jobs:
           test -s x-official-12.54.3.xapk
           unzip -tq x-official-12.54.3.xapk
           unzip -q x-official-12.54.3.xapk -d x-apkpure-source
-          find x-apkpure-source -type f -name '*.apk' -printf '%p %s bytes\\n' | sort | tee x-apkpure-splits.txt
+          find x-apkpure-source -type f -name '*.apk' -printf '%p %s bytes\n' | sort | tee x-apkpure-splits.txt
           MANIFEST="$(find x-apkpure-source -maxdepth 2 -type f -iname 'manifest.json' -print -quit)"
           if [[ -n "$MANIFEST" ]]; then cp "$MANIFEST" x-apkpure-manifest.json; fi
-          BASE_APK="$(find x-apkpure-source -type f \\( -iname 'base.apk' -o -iname 'com.twitter.android.apk' \\) -print -quit)"
+          BASE_APK="$(find x-apkpure-source -type f \( -iname 'base.apk' -o -iname 'com.twitter.android.apk' \) -print -quit)"
           if [[ -z "$BASE_APK" ]]; then
             BASE_APK="$(find x-apkpure-source -type f -name '*.apk' ! -iname 'config*' -print -quit)"
           fi
-          ARABIC_APK="$(find x-apkpure-source -type f \\( -iname '*config.ar*.apk' -o -iname '*arabic*.apk' -o -iname '*_ar*.apk' \\) -print -quit)"
-          ARM64_APK="$(find x-apkpure-source -type f \\( -iname '*arm64*.apk' -o -iname '*arm64_v8a*.apk' \\) -print -quit)"
+          ARABIC_APK="$(find x-apkpure-source -type f \( -iname '*config.ar*.apk' -o -iname '*arabic*.apk' -o -iname '*_ar*.apk' \) -print -quit)"
+          ARM64_APK="$(find x-apkpure-source -type f \( -iname '*arm64*.apk' -o -iname '*arm64_v8a*.apk' \) -print -quit)"
           test -n "$BASE_APK" && test -s "$BASE_APK"
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           AAPT2="$(command -v aapt2 || find "$SDK_ROOT/build-tools" -type f -name aapt2 -perm -u+x 2>/dev/null | sort -V | tail -n 1)"
@@ -83,17 +83,6 @@ jobs:
             x-apkpure-download-headers.txt
             x-apkpure-manifest.json
             x-apkpure-splits.txt
-          if-no-files-found: ignore
-          retention-days: 3
-
-      - name: Upload APKMirror landing-page evidence
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: APKMirror-download-evidence
-          path: |
-            x-apkmirror-download-page.html
-            x-apkmirror-landing.html
           if-no-files-found: ignore
           retention-days: 3
 
