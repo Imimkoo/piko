@@ -294,10 +294,11 @@ val newXTranslatorPatch =
             patchDisplayTextBridges(timelineModels, resolvedNewXPostModels())
             val path = resolveTranslationPath()
             val automaticPath = resolveAutomaticTranslationPath(path)
+            // Keep X's own native Grok automatic-translation Compose path intact.
+            // The custom AutoTranslate Compose replacement cannot safely call the
+            // suspend request handler because its Continuation contract differs.
             patchTranslationBridges(path, automaticPath)
-            patchAutomaticTranslation(path, automaticPath)
             patchInlineRequest(path)
-            patchNativeAutomaticRequest(path)
             patchVisibility(path)
         }
     }
