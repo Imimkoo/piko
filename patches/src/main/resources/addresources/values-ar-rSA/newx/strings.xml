@@ -567,4 +567,12 @@
     <string name="piko_newx_bookmark_folders_move_down">تحريك لأسفل</string>
     <string name="piko_newx_translation_automatic_title">ترجمة المنشورات تلقائيًا</string>
     <string name="piko_newx_translation_automatic_summary">يترجم المنشورات والاقتباسات تلقائيًا باستخدام ترجمة Grok الأصلية من X، بما فيها المنشورات الإنجليزية.</string>
+    <string name="piko_newx_ibrahim_background_audio_title">تشغيل الصوت في الخلفية</string>
+    <string name="piko_newx_ibrahim_background_audio_summary">تشغيل صوت الفيديو فقط عند مغادرة X أو قفل الشاشة، واستعادة الصورة عند العودة للتطبيق.</string>
+    <string name="immersive_auto_advance_option">تشغيل الفيديو التالي تلقائيًا</string>
+    <string name="immersive_quality_option">الجودة</string>
+    <string name="immersive_video_add_to_offline_option">إضافة إلى المشاهدة دون اتصال</string>
+    <string name="immersive_video_go_to_post_option">الانتقال إلى المنشور</string>
+    <string name="immersive_video_not_interested_in_this_option">لست مهتمًا بهذا</string>
+    <string name="save_video">تنزيل الفيديو</string>
 </resources>
