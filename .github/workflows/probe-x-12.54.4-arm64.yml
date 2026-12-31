@@ -122,6 +122,8 @@ jobs:
           done < <(unzip -Z1 "$BASE_APK" | grep -E '^classes([0-9]+)?\\.dex$' | sort -V)
           grep -iE 'BackgroundPlayback|MediaPlaybackService|BackgroundAudio|MediaSessionService|MediaSession|PictureInPicture|PipController|playback/background|audio.only' \
             evidence/media-dex-strings.txt | head -n 1800 > evidence/media-dex-symbols.txt || true
+          grep -oE 'Lcom/x/(android/firebase|media/controller[^;]*|media/playback/background|media/playback/pip|video/tab)/[A-Za-z0-9_$]+;' \
+            evidence/media-dex-strings.txt | sort -u > evidence/package-class-candidates.txt || true
 
           {
             echo "X 12.54.4 targeted source analysis"
@@ -136,6 +138,9 @@ jobs:
             echo
             echo "Background/media string markers:"
             cat evidence/media-dex-symbols.txt
+            echo
+            echo "X internal class candidates:"
+            cat evidence/package-class-candidates.txt
           } | tee evidence/summary.txt
 
           tar -czf x-12.54.4-media-source.tar.gz evidence
