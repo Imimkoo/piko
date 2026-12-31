@@ -4,9 +4,12 @@ import app.crimera.patches.newx.utils.unsupportedOnMount
 import app.crimera.patches.newx.models.resolvedNewXPostMediaModels
 import app.crimera.patches.newx.models.newXPostMediaModelResolutionPatch
 import app.crimera.patches.newx.settings.Categories
+import app.crimera.patches.newx.settings.Groups
+import app.crimera.patches.newx.settings.newXSettings
 import app.crimera.patches.settings.injectReadWithDefault
 import app.crimera.patches.settings.settingStrings
-import app.crimera.patches.newx.settings.newXToggle
+import app.crimera.patches.settings.group
+import app.crimera.patches.settings.toggle
 import app.crimera.patches.newx.utils.Constants.COMPATIBILITY_NEW_X
 import app.crimera.bytecode.Target
 import app.crimera.bytecode.insertHook
@@ -81,13 +84,21 @@ val newXShowSensitiveMediaPatch =
         dependsOn(newXPostMediaModelResolutionPatch)
 
         val showSensitiveMedia =
-            newXToggle(
-                id = "newx.content.show_sensitive_media",
-                category = Categories.CONTENT,
-                strings = settingStrings("piko_newx_show_sensitive_media_title", summary = "piko_newx_show_sensitive_media_summary"),
-                order = 300,
-                defaultValue = true,
-            )
+            newXSettings {
+                category(Categories.POST_ACTIONS_MEDIA) {
+                    group(Groups.IBRAHIM_BUFFER) {
+                        toggle(
+                            id = "newx.content.show_sensitive_media",
+                            strings = settingStrings(
+                                "piko_newx_show_sensitive_media_title",
+                                summary = "piko_newx_show_sensitive_media_summary",
+                            ),
+                            order = 400,
+                            defaultValue = true,
+                        )
+                    }
+                }
+            }
 
         execute {
             val mediaModels = resolvedNewXPostMediaModels()
