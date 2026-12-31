@@ -415,7 +415,6 @@ public final class IbrahimBufferControl {
         final boolean audioOnly = backgroundRequested && isBackgroundPlaybackAllowed();
         if (backgroundRequested && !audioOnly) {
             Object currentPlayer = getActivePlayer();
-            if (currentPlayer == null) currentPlayer = IbrahimNativeBackgroundPlayback.getActivePlayer();
             pauseForBackgroundPolicy(currentPlayer);
             final ArrayDeque<Object> restore;
             synchronized (SCREEN_OFF_PLAYERS) {
@@ -430,7 +429,6 @@ public final class IbrahimBufferControl {
         if (audioOnly) {
             Object activePlayer = getActivePlayer();
             if (activePlayer == null) activePlayer = backgroundPolicyPausedPlayer;
-            if (activePlayer == null) activePlayer = IbrahimNativeBackgroundPlayback.getActivePlayer();
             if (activePlayer == null) {
                 Log.w(TAG, "X player is not available for audio-only background policy");
                 return;
