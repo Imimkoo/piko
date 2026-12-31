@@ -10,6 +10,7 @@ import app.crimera.bytecode.Target
 import app.crimera.bytecode.methodReference
 import app.crimera.bytecode.insertHook
 import app.crimera.patches.common.requireExactlyOne
+import app.crimera.patches.common.parameterDescriptors
 import app.crimera.patches.common.scopedMatchAll
 import app.crimera.patches.newx.misc.extension.newXExtensionPatch
 import app.crimera.patches.newx.settings.Categories
@@ -21,24 +22,15 @@ import app.crimera.patches.settings.settingStrings
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.patch.patch
 import app.morphe.patcher.util.p0Register
+import app.morphe.patcher.extensions.InstructionExtensions.instructions
 import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
 import com.android.tools.smali.dexlib2.Opcode
+import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 import com.android.tools.smali.dexlib2.immutable.reference.ImmutableFieldReference
 
 private const val MODIFIER = "Landroidx/compose/ui/Modifier;"
 private const val PLAYER_CONFIG = "Lcom/x/media/playback/y0;"
-private const val PLAYER_COMPOSABLE =
-    "Lcom/x/media/playback/s3;->g(" +
-        "Landroidx/media3/exoplayer/ExoPlayer;" +
-        "Lkotlin/jvm/functions/Function0;" +
-        "Z" +
-        "Lkotlin/jvm/functions/Function1;" +
-        "Lkotlin/jvm/functions/Function1;" +
-        "$PLAYER_CONFIG" +
-        "Z" +
-        "Landroidx/compose/runtime/Composer;" +
-        "I)V"
 private const val VIDEO_OUTPUT_MODIFIER =
     "Lcom/x/media/playback/videooutput/y;->h($MODIFIER" +
         "Lkotlin/jvm/functions/Function0;)$MODIFIER"
@@ -49,17 +41,19 @@ private val inlinePlayerFingerprint = Fingerprint(
     definingClass = "Lcom/x/media/playback/s3;",
     name = "g",
     returnType = "V",
-    parameters = listOf(
-        "Landroidx/media3/exoplayer/ExoPlayer;",
-        "Lkotlin/jvm/functions/Function0;",
-        "Z",
-        "Lkotlin/jvm/functions/Function1;",
-        "Lkotlin/jvm/functions/Function1;",
-        PLAYER_CONFIG,
-        "Z",
-        "Landroidx/compose/runtime/Composer;",
-        "I",
-    ),
+    custom = { method, _ ->
+        AccessFlags.STATIC.isSet(method.accessFlags) && method.parameterDescriptors() == listOf(
+            "Landroidx/media3/exoplayer/ExoPlayer;",
+            "Lkotlin/jvm/functions/Function0;",
+            "Z",
+            "Lkotlin/jvm/functions/Function1;",
+            "Lkotlin/jvm/functions/Function1;",
+            PLAYER_CONFIG,
+            "Z",
+            "Landroidx/compose/runtime/Composer;",
+            "I",
+        )
+    },
 )
 
 @Suppress("unused")
@@ -116,7 +110,8 @@ private fun patchInlinePlayer(
     }
     val modifierResultRegister = (resultInstruction as com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction).registerA
 
-    val configRegister = method.p0Register + method.parameterTypes.indexOf(PLAYER_CONFIG)
+    val configParameterIndex = method.parameterTypes.indexOfFirst { it.toString() == PLAYER_CONFIG }
+    val configRegister = method.p0Register + configParameterIndex
     if (configRegister < method.p0Register) {
         throw IllegalStateException("NewX inline PlayerView configuration parameter was not found")
     }
