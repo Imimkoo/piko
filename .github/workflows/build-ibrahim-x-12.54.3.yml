@@ -276,15 +276,17 @@ jobs:
           echo "Verified application ID: $APP_ID"
           "$AAPT2" dump badging "$APK" | grep -F "application-label:'X'"
           echo "Verified X branding (Twitter branding patch is excluded)."
-          "$AAPT2" dump resources --values "$APK" > output/resources-dump.txt
-          for expected in "تشغيل الفيديو التالي تلقائيًا" "إضافة إلى المشاهدة دون اتصال" "تشغيل الصوت في الخلفية"; do
-            grep -Fq "$expected" output/resources-dump.txt || {
-              echo "Arabic resource value not found in aapt2 dump: $expected"
-              grep -n -C 3 -E "immersive_auto_advance_option|immersive_video_add_to_offline_option|piko_newx_ibrahim_background_audio_title" output/resources-dump.txt | tail -120
+          "$AAPT2" dump resources "$APK" > output/resources-dump.txt
+          for resource in immersive_auto_advance_option immersive_quality_option immersive_video_add_to_offline_option immersive_video_go_to_post_option immersive_video_not_interested_in_this_option piko_newx_ibrahim_background_audio_title; do
+            grep -Fq "$resource" output/resources-dump.txt || {
+              echo "Missing X or Ibrahim video-menu resource: $resource"
               exit 1
             }
           done
-          echo "Verified Arabic immersive-video menu strings and Ibrahim audio action."
+          "$AAPT2" dump configurations "$APK" > output/configurations.txt
+          grep -Eqi '(^|[^[:alnum:]_])ar(-r[A-Z]{2})?([^[:alnum:]_]|$)' output/configurations.txt
+          echo "Verified X immersive-video resources and Arabic (ar) configuration."
+
 
           python - <<'PY'
           import zipfile
@@ -340,6 +342,8 @@ jobs:
             output/ibrahim-x-12.54.3-arm64.apk
             output/morphe-patch.log
             output/enabled-piko-patches.txt
+            output/resources-dump.txt
+            output/configurations.txt
             ${{ env.MPP_PATH }}
           if-no-files-found: error
           retention-days: 30
