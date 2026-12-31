@@ -280,6 +280,10 @@ jobs:
           echo "Verified X immersive-video resources and Arabic (ar) configuration."
 
 
+          "$AAPT2" dump xmltree --file AndroidManifest.xml "$APK" > output/manifest-dump.txt
+          grep -Fq "supportsPictureInPicture(0x010104f7)=true" output/manifest-dump.txt
+          echo "Verified Android Picture-in-Picture support in the X video activity."
+
           python - <<'PY'
           import zipfile
           apk = "output/ibrahim-x-12.54.3-arm64.apk"
@@ -297,15 +301,23 @@ jobs:
                   b"IbrahimBackgroundAudioAction",
                   b"activateBackgroundAudio",
                   b"appendBackgroundAudioOption",
+                  "تشغيل الفيديو التالي تلقائيًا".encode("utf-8"),
+                  "الجودة".encode("utf-8"),
+                  "الانتقال إلى المنشور".encode("utf-8"),
+                  "تنزيل الفيديو".encode("utf-8"),
+                  "إضافة إلى المشاهدة دون اتصال".encode("utf-8"),
+                  "لست مهتمًا بهذا".encode("utf-8"),
+                  "الإبلاغ عن تغريدة".encode("utf-8"),
               ):
                   if marker not in dex:
-                      raise SystemExit("Missing DEX integration marker: " + marker.decode())
+                      raise SystemExit("Missing DEX integration/localization marker: " + marker.decode("utf-8", errors="replace"))
               assert any("lib/arm64-v8a/" in name for name in names), "ARM64 native libraries are missing"
               assert not any("lib/armeabi-v7a/" in name for name in names), "Unexpected ARM32 native libraries in the phone build"
               assert not any("lib/x86" in name for name in names), "Unexpected x86 native libraries in the phone build"
               print("DEX files:", len(dexes))
               print("ARM64 native libraries:", sum("lib/arm64-v8a/" in n for n in names))
               print("APK entries:", len(names))
+              print("Arabic immersive-video labels: all 7 present")
           PY
           grep -Fq "Applied: Ibrahim: Buffer Control" output/morphe-patch.log
           grep -Fq "Applied: NewX: Clone" output/morphe-patch.log
@@ -336,6 +348,7 @@ jobs:
             output/enabled-piko-patches.txt
             output/resources-dump.txt
             output/configurations.txt
+            output/manifest-dump.txt
             ${{ env.MPP_PATH }}
           if-no-files-found: error
           retention-days: 30
