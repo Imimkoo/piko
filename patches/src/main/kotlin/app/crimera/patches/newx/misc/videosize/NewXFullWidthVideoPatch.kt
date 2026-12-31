@@ -29,7 +29,6 @@ import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
-import com.android.tools.smali.dexlib2.immutable.reference.ImmutableFieldReference
 
 private const val MODIFIER = "Landroidx/compose/ui/Modifier;"
 private const val PLAYER_CONFIG = "Lcom/x/media/playback/y0;"
@@ -37,9 +36,8 @@ private const val ASPECT_RATIO_METHOD =
     "Landroidx/compose/foundation/layout/s3;->e($MODIFIER" +
         "F)$MODIFIER"
 private const val VIDEO_CONFIG_DESCRIPTOR = "Lcom/x/media/playback/y0;"
-private const val VIDEO_ASPECT_RATIO_FIELD =
-    "Lcom/x/media/playback/y0;->p:Ljava/lang/Float;"
-private const val FLOAT_VALUE_METHOD = "Ljava/lang/Float;->floatValue()F"
+private const val ASPECT_RATIO_HELPER =
+    "Lapp/morphe/extension/newx/videosize/NewXVideoDisplay;->originalAspectRatio(Ljava/lang/Object;)F"
 
 private const val SCREEN_WIDTH_HELPER =
     "Lapp/morphe/extension/newx/videosize/NewXVideoDisplay;->screenWidthDp()F"
@@ -129,16 +127,10 @@ private fun patchInlinePlayer(
         // X's default (1:1) behavior remains untouched when the toggle is off.
         ifEqz(settingRead.register, Target.Original)
 
-        val ratioObjectRegister = scratchRegister(RegisterLimit.FOUR_BIT)
-        move(ratioObjectRegister, configRegister, VIDEO_CONFIG_DESCRIPTOR)
-        iget(
-            ratioObjectRegister,
-            ratioObjectRegister,
-            ImmutableFieldReference(VIDEO_CONFIG_DESCRIPTOR, "p", "Ljava/lang/Float;"),
-        )
-        // A missing/invalid ratio falls back to X's native 1:1 setting rather than crashing.
-        ifEqz(ratioObjectRegister, Target.Original)
-        invokeVirtual(methodReference(FLOAT_VALUE_METHOD), ratioObjectRegister)
+        val configLowRegister = scratchRegister(RegisterLimit.FOUR_BIT)
+        move(configLowRegister, configRegister, VIDEO_CONFIG_DESCRIPTOR)
+        // The helper validates null, NaN and zero ratios and falls back to X's native 1:1 ratio.
+        invokeStatic(methodReference(ASPECT_RATIO_HELPER), configLowRegister)
         moveResult(11, "F")
     }
 }
