@@ -17,15 +17,13 @@ import kotlin.jvm.functions.Function0;
 
 /**
  * Localizes the native X immersive-video menu rows to Arabic and appends Ibrahim's
- * audio-only action to that exact sheet. Rows are recreated through their own
+ * buffer-settings action to that exact sheet. Rows are recreated through their own
  * constructor so the original action callbacks and icons remain intact.
  */
 public final class IbrahimVideoMenuOption {
     private static final String TAG = "IbrahimVideoMenu";
     private static final String MENU_SETTING_ID =
             "newx.post_actions_media.ibrahim_buffer.show_in_video_menu";
-    private static final String AUDIO_LABEL_NAME = "piko_newx_ibrahim_background_audio_title";
-    private static final String AUDIO_ICON_NAME = "ic_vector_audio";
     private static final String BUFFER_LABEL_NAME = "piko_newx_ibrahim_buffer_menu_action_title";
     private static final String BUFFER_ICON_NAME = "ic_vector_settings_stroke";
     private static final String ROW_CLASS_NAME = "com.x.ui.immersive.chrome.o2";
@@ -34,7 +32,7 @@ public final class IbrahimVideoMenuOption {
     private IbrahimVideoMenuOption() {
     }
 
-    public static List<?> appendBackgroundAudioOption(List<?> original) {
+    public static List<?> appendIbrahimBufferOption(List<?> original) {
         if (original == null) return null;
 
         List<?> localized = localizeNativeRows(original);
@@ -51,22 +49,16 @@ public final class IbrahimVideoMenuOption {
                     BUFFER_LABEL_NAME,
                     BUFFER_ICON_NAME,
                     new IbrahimBufferSettingsMenuAction());
-            Object audioRow = createRow(
-                    context,
-                    AUDIO_LABEL_NAME,
-                    AUDIO_ICON_NAME,
-                    new IbrahimBackgroundAudioAction());
 
-            ArrayList<Object> updated = new ArrayList<>(localized.size() + 2);
+            ArrayList<Object> updated = new ArrayList<>(localized.size() + 1);
             updated.addAll(localized);
             if (bufferRow != null) updated.add(bufferRow);
-            if (audioRow != null) updated.add(audioRow);
-            if (bufferRow == null || audioRow == null) {
-                Log.w(TAG, "One or more Ibrahim video menu rows could not be created");
+            if (bufferRow == null) {
+                Log.w(TAG, "Ibrahim buffer menu row could not be created");
             }
             return updated;
         } catch (Throwable error) {
-            Log.w(TAG, "Could not add Ibrahim audio action to X's immersive video menu", error);
+            Log.w(TAG, "Could not add Ibrahim buffer settings to X's immersive video menu", error);
             return original;
         }
     }
