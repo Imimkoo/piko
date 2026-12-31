@@ -200,7 +200,6 @@ public final class IbrahimBufferControl {
                 resumeAfterBackgroundPolicy(backgroundPolicyPausedPlayer);
                 backgroundPolicyPausedPlayer = null;
                 backgroundPolicyPausedPlayback = false;
-                IbrahimNativeBackgroundPlayback.stop();
                 applyAudioOnlyMode();
             }
             @Override public void onActivityResumed(Activity activity) {
@@ -209,7 +208,6 @@ public final class IbrahimBufferControl {
                 inPictureInPicture = activity.isInPictureInPictureMode();
                 backgroundPolicyPausedPlayer = null;
                 backgroundPolicyPausedPlayback = false;
-                IbrahimNativeBackgroundPlayback.stop();
                 applyAudioOnlyMode();
                 MAIN.removeCallbacks(SCAN);
                 lastTreeScan = 0L;
@@ -392,13 +390,6 @@ public final class IbrahimBufferControl {
      * background audio, or X left the foreground without entering PiP. A PiP session
      * keeps video enabled until the user taps its music-note action.
      */
-    /** Capture the controller and PiP state supplied by X's own immersive Compose host. */
-    public static void captureBackgroundPlaybackContext(
-            Object nativeRequest, Object nativeController, Object nativePipState) {
-        IbrahimNativeBackgroundPlayback.capture(nativeRequest, nativeController, nativePipState);
-        MAIN.post(IbrahimBufferControl::applyAudioOnlyMode);
-    }
-
     /** X's native threshold is one second only when Ibrahim's selected mode allows background audio. */
     public static int getNativeBackgroundMinDurationSeconds() {
         return isBackgroundPlaybackAllowed() ? 1 : 0;
@@ -426,7 +417,6 @@ public final class IbrahimBufferControl {
             Object currentPlayer = getActivePlayer();
             if (currentPlayer == null) currentPlayer = IbrahimNativeBackgroundPlayback.getActivePlayer();
             pauseForBackgroundPolicy(currentPlayer);
-            IbrahimNativeBackgroundPlayback.stop();
             final ArrayDeque<Object> restore;
             synchronized (SCREEN_OFF_PLAYERS) {
                 restore = new ArrayDeque<>(SCREEN_OFF_PLAYERS.keySet());
@@ -441,9 +431,8 @@ public final class IbrahimBufferControl {
             Object activePlayer = getActivePlayer();
             if (activePlayer == null) activePlayer = backgroundPolicyPausedPlayer;
             if (activePlayer == null) activePlayer = IbrahimNativeBackgroundPlayback.getActivePlayer();
-            boolean registered = IbrahimNativeBackgroundPlayback.start(activePlayer);
-            if (!registered) {
-                Log.w(TAG, "Audio-only mode was not enabled because X native playback registration failed");
+            if (activePlayer == null) {
+                Log.w(TAG, "X player is not available for audio-only background policy");
                 return;
             }
             resumeAfterBackgroundPolicy(activePlayer);
@@ -466,8 +455,6 @@ public final class IbrahimBufferControl {
             }
             return;
         }
-
-        IbrahimNativeBackgroundPlayback.stop();
         final ArrayDeque<Object> restore;
         synchronized (SCREEN_OFF_PLAYERS) {
             restore = new ArrayDeque<>(SCREEN_OFF_PLAYERS.keySet());
