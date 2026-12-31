@@ -93,29 +93,12 @@ jobs:
           mkdir -p evidence/classes
           : > evidence/single-class-results.txt
           for class_name in \
-            com.x.android.firebase.q \
-            com.x.media.controller.background.e \
-            com.x.media.playback.background.a \
-            com.x.media.playback.pip.p \
-            com.google.android.gms.internal.mlkit_vision_face.t6 \
-            com.x.broadcast.k3 \
-            com.x.broadcast.w3 \
-            com.x.broadcast.l3 \
-            com.x.video.tab.id \
-            com.x.video.tab.qd \
-            androidx.media3.exoplayer.i \
-            androidx.media3.exoplayer.x0 \
-            androidx.media3.ui.PlayerView \
+            androidx.activity.compose.b \
             com.x.media.playback.background.g \
-            com.x.media.playback.background.h \
             com.x.media.playback.background.c \
-            com.x.media.playback.background.d \
-            com.x.media.playback.background.m \
-            com.x.media.playback.background.e \
-            com.x.media.playback.pip.r \
-            com.x.media.playback.pip.s \
-            com.x.media.controller.background.d \
-            androidx.activity.compose.b; do
+            com.x.media.playback.background.h \
+            com.x.media.playback.pip.p \
+            com.x.media.controller.background.e do
             output="evidence/classes/${class_name//./_}.java"
             log="evidence/classes/${class_name//./_}.log"
             if "$JADX" -j 6 --no-res --show-bad-code --single-class "$class_name" \
