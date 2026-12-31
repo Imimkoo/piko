@@ -18,6 +18,8 @@ import app.crimera.patches.newx.settings.Categories
 import app.crimera.patches.newx.settings.Groups
 import app.crimera.patches.newx.settings.newXSettings
 import app.crimera.patches.settings.action
+import app.crimera.patches.settings.choice
+import app.crimera.patches.settings.singleChoice
 import app.crimera.patches.settings.group
 import app.crimera.patches.settings.settingStrings
 import app.crimera.patches.settings.toggle
@@ -111,6 +113,20 @@ val ibrahimBufferControlPatch =
                         ),
                         order = 100,
                         defaultValue = true,
+                    )
+                    singleChoice(
+                        id = "newx.post_actions_media.ibrahim_buffer.background_mode",
+                        strings = settingStrings(
+                            "piko_newx_ibrahim_background_mode_title",
+                            summary = "piko_newx_ibrahim_background_mode_summary",
+                        ),
+                        order = 150,
+                        defaultValue = "always",
+                        options = listOf(
+                            choice("always", "piko_newx_ibrahim_background_mode_always"),
+                            choice("headphones", "piko_newx_ibrahim_background_mode_headphones"),
+                            choice("off", "piko_newx_ibrahim_background_mode_off"),
+                        ),
                     )
                     action(
                         id = "newx.post_actions_media.ibrahim_buffer.open_settings",
