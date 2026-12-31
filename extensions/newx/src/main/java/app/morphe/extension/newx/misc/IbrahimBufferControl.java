@@ -206,7 +206,6 @@ public final class IbrahimBufferControl {
                 resumedActivity = activity;
                 appInBackground = false;
                 inPictureInPicture = activity.isInPictureInPictureMode();
-                backgroundAudioRequested = false;
                 backgroundPolicyPausedPlayer = null;
                 backgroundPolicyPausedPlayback = false;
                 IbrahimNativeBackgroundPlayback.stop();
@@ -322,7 +321,7 @@ public final class IbrahimBufferControl {
                 if (type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
                         || type == AudioDeviceInfo.TYPE_BUILTIN_EARPIECE
                         || type == AudioDeviceInfo.TYPE_UNKNOWN
-                        || type == AudioDeviceInfo.TYPE_TELEPHONY) {
+                        || type == 18 /* TYPE_TELEPHONY (API 30) */) {
                     continue;
                 }
                 return true;
