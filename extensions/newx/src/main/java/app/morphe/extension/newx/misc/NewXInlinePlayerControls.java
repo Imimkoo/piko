@@ -236,7 +236,7 @@ public final class NewXInlinePlayerControls {
         }
 
         void restore() {
-            String[] names = {"d", "e", "f", "g", "h", "i", "j", "k"};
+            String[] names = {"d", "f", "h", "i"};
             try {
                 for (int i = 0; i < names.length; i++) {
                     setLongField(loadControl, names[i], values[i]);
