@@ -116,24 +116,32 @@ jobs:
             fi
           done
 
-          # Also preserve all native string markers for discovering renamed classes.
-          unzip -p "$BASE_APK" classes.dex | strings | grep -iE \
-            'BackgroundPlayback|MediaPlaybackService|MediaSession|backgroundAudio|PiP|PictureInPicture' \
-            | head -n 1200 > evidence/media-dex-strings.txt || true
+          : > evidence/media-dex-strings.txt
+          while IFS= read -r dex; do
+            unzip -p "$BASE_APK" "$dex" | strings >> evidence/media-dex-strings.txt
+          done < <(unzip -Z1 "$BASE_APK" | grep -E '^classes([0-9]+)?\\.dex$' | sort -V)
+          grep -iE 'BackgroundPlayback|MediaPlaybackService|BackgroundAudio|MediaSessionService|MediaSession|PictureInPicture|PipController|playback/background|audio.only' \
+            evidence/media-dex-strings.txt | head -n 1800 > evidence/media-dex-symbols.txt || true
 
           {
-            echo "X 12.54.4 source analysis"
+            echo "X 12.54.4 targeted source analysis"
             echo "Base APK: $BASE_APK"
             echo "APK splits:"
             cat split-list.txt
-            echo "Classes matched: $(wc -l < evidence/media-class-list.txt)"
-            echo "Relevant symbol matches:"
-            grep -E 'BackgroundPlaybackRequest|MediaPlaybackService|BackgroundAudio|MediaSession' evidence/media-symbol-report.txt | head -n 100 || true
+            echo "Targeted class results:"
+            cat evidence/single-class-results.txt
+            echo
+            echo "Generated class files:"
+            find evidence/classes -maxdepth 1 -type f -name '*.java' -printf '%f\\n' | sort
+            echo
+            echo "Background/media string markers:"
+            cat evidence/media-dex-symbols.txt
           } | tee evidence/summary.txt
 
-          tar -czf x-12.54.4-media-source.tar.gz evidence jadx.log
+          tar -czf x-12.54.4-media-source.tar.gz evidence
 
       - name: Upload X source and native playback evidence
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: X-12.54.4-native-playback-source
