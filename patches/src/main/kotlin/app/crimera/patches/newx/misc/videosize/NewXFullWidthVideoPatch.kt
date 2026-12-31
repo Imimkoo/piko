@@ -31,16 +31,12 @@ import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 
 private const val MODIFIER = "Landroidx/compose/ui/Modifier;"
-private const val PLAYER_CONFIG = "Lcom/x/media/playback/y0;"
 private const val ASPECT_RATIO_METHOD =
     "Landroidx/compose/foundation/layout/s3;->e($MODIFIER" +
         "F)$MODIFIER"
 private const val VIDEO_CONFIG_DESCRIPTOR = "Lcom/x/media/playback/y0;"
 private const val ASPECT_RATIO_HELPER =
     "Lapp/morphe/extension/newx/videosize/NewXVideoDisplay;->originalAspectRatio(Ljava/lang/Object;)F"
-
-private const val SCREEN_WIDTH_HELPER =
-    "Lapp/morphe/extension/newx/videosize/NewXVideoDisplay;->screenWidthDp()F"
 
 private val inlinePlayerFingerprint = Fingerprint(
     definingClass = "Lcom/x/media/playback/s3;",
@@ -65,7 +61,7 @@ private val inlinePlayerFingerprint = Fingerprint(
 val newXFullWidthVideoPatch =
     patch(
         name = "NewX: Original-size inline videos",
-        description = "Lets inline videos expand to the screen width while preserving their source aspect ratio.",
+        description = "Displays inline videos using the source aspect ratio instead of X square feed frame.",
     ) {
         unsupportedOnMount()
         compatibleWith(COMPATIBILITY_NEW_X)
