@@ -19,8 +19,6 @@ import app.crimera.patches.newx.misc.canonicalurls.resolveUrlEntityFields
 import app.crimera.patches.newx.misc.extension.newXExtensionPatch
 import app.crimera.patches.newx.misc.inlineactions.argumentRegister
 import app.crimera.patches.newx.misc.inlineactions.parameterRegister
-import app.crimera.patches.newx.misc.postoptions.TRANSLATE_ACTION
-import app.crimera.patches.newx.misc.postoptions.newXPostOption
 import app.crimera.patches.newx.models.ResolvedNewXPostModels
 import app.crimera.patches.newx.models.ResolvedNewXTimelineModels
 import app.crimera.patches.newx.models.fieldForOutlinedToStringLabel
@@ -281,17 +279,9 @@ val newXTranslatorPatch =
                 }
             }
         }
-        newXPostOption(
-            handlerDescriptor = POST_TRANSLATOR_DESCRIPTOR,
-            actionName = TRANSLATE_ACTION,
-            iconResourceName = "ic_vector_globe_stroke",
-            order = 250,
-        )
-
+        // X 12.54.4 changed its post-options state from a List-backed field to a boolean flag.
+        // Keep native automatic/inline translation, but do not install the legacy menu contribution.
         execute {
-            val timelineModels = resolvedNewXTimelineModels()
-            patchPostMenuBridges(timelineModels)
-            patchDisplayTextBridges(timelineModels, resolvedNewXPostModels())
             val path = resolveTranslationPath()
             val automaticPath = resolveAutomaticTranslationPath(path)
             // Keep X's own native Grok automatic-translation Compose path intact.
