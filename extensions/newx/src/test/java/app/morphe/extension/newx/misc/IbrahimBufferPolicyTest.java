@@ -1,0 +1,46 @@
+package app.morphe.extension.newx.misc;
+
+import org.junit.Test;
+
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
+public final class IbrahimBufferPolicyTest {
+    @Test
+    public void stopsAtForwardBufferTargetAndResumesAtLowerThreshold() {
+        IbrahimBufferPolicy policy = new IbrahimBufferPolicy();
+
+        assertFalse(policy.shouldThrottle(2_900_000L, 3, 2));
+        assertTrue(policy.shouldThrottle(3_000_000L, 3, 2));
+        assertTrue(policy.shouldThrottle(2_100_000L, 3, 2));
+        assertFalse(policy.shouldThrottle(2_000_000L, 3, 2));
+        assertFalse(policy.shouldThrottle(2_500_000L, 3, 2));
+        assertTrue(policy.shouldThrottle(3_000_000L, 3, 2));
+    }
+
+    @Test
+    public void targetOfZeroRestoresNativeLoadControl() {
+        IbrahimBufferPolicy policy = new IbrahimBufferPolicy();
+
+        assertTrue(policy.shouldThrottle(3_000_000L, 3, 2));
+        assertFalse(policy.shouldThrottle(10_000_000L, 0, 0));
+        assertFalse(policy.shouldThrottle(1_000_000L, 3, 2));
+    }
+
+    @Test
+    public void resumeThresholdCannotExceedTarget() {
+        IbrahimBufferPolicy policy = new IbrahimBufferPolicy();
+
+        assertTrue(policy.shouldThrottle(5_000_000L, 5, 40));
+        assertFalse(policy.shouldThrottle(4_000_000L, 5, 40));
+    }
+
+    @Test
+    public void eachPlayerPolicyCanBeResetWhenMediaChanges() {
+        IbrahimBufferPolicy policy = new IbrahimBufferPolicy();
+
+        assertTrue(policy.shouldThrottle(3_000_000L, 3, 2));
+        policy.reset();
+        assertFalse(policy.shouldThrottle(2_500_000L, 3, 2));
+    }
+}
