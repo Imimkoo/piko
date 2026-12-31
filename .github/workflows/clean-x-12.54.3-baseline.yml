@@ -29,15 +29,16 @@ jobs:
       - name: Download and validate original X 12.54.3 APKM
         run: python scripts/fetch_x_12_54_3_apkm.py
 
-      - name: Set up Android SDK tools
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android build tools
-        run: sdkmanager "build-tools;35.0.0"
-
-      - name: Inspect X DEX player, seeking and buffer call sites
+      - name: Install Android build tools and inspect X DEX
+        shell: bash
         run: |
-          DEXDUMP="$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -name dexdump -type f | sort -V | tail -n 1)"
+          set -euo pipefail
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$(find "$SDK/cmdline-tools" -path '*/bin/sdkmanager' -type f | sort -V | tail -n 1)"
+          test -n "$SDKMANAGER"
+          yes | "$SDKMANAGER" --sdk_root="$SDK" --licenses >/dev/null || true
+          "$SDKMANAGER" --sdk_root="$SDK" --install "build-tools;35.0.0"
+          DEXDUMP="$(find "$SDK/build-tools" -name dexdump -type f | sort -V | tail -n 1)"
           test -n "$DEXDUMP"
           python scripts/analyze_x_player_dex.py \
             --apkm build/input/X-12.54.3-prod.01-original.apkm \
