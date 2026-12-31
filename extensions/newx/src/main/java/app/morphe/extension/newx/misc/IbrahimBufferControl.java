@@ -1,6 +1,9 @@
 package app.morphe.extension.newx.misc;
 
 import android.app.Activity;
+import android.media.AudioDeviceCallback;
+import android.media.AudioDeviceInfo;
+import android.media.AudioManager;
 import android.app.AlertDialog;
 import android.app.Application;
 import android.app.PendingIntent;
@@ -39,6 +42,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import app.morphe.extension.shared.Utils;
+import app.morphe.extension.crimera.settings.SettingsRegistry;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -103,6 +107,14 @@ public final class IbrahimBufferControl {
     private static final Map<Object, Boolean> SCREEN_OFF_PLAYERS =
             Collections.synchronizedMap(new WeakHashMap<>());
     private static volatile BroadcastReceiver screenStateReceiver;
+    private static volatile AudioDeviceCallback audioDeviceCallback;
+    private static volatile Object backgroundPolicyPausedPlayer;
+    private static volatile boolean backgroundPolicyPausedPlayback;
+    private static final String BACKGROUND_MODE_SETTING_ID =
+            "newx.post_actions_media.ibrahim_buffer.background_mode";
+    private static final String BACKGROUND_MODE_ALWAYS = "always";
+    private static final String BACKGROUND_MODE_HEADPHONES = "headphones";
+    private static final String BACKGROUND_MODE_OFF = "off";
     private static volatile boolean screenIsOff;
     private static volatile boolean appInBackground;
     private static volatile boolean backgroundAudioRequested;
@@ -184,6 +196,7 @@ public final class IbrahimBufferControl {
         Application application = (Application) applicationContext;
         setArabicAsDefault(application);
         registerScreenStateReceiver(application);
+        registerAudioDeviceCallback(application);
         application.registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
             @Override public void onActivityCreated(Activity activity, Bundle state) { }
             @Override public void onActivityStarted(Activity activity) {
@@ -191,6 +204,8 @@ public final class IbrahimBufferControl {
                 appInBackground = false;
                 inPictureInPicture = activity.isInPictureInPictureMode();
                 backgroundAudioRequested = false;
+                backgroundPolicyPausedPlayer = null;
+                backgroundPolicyPausedPlayback = false;
                 IbrahimNativeBackgroundPlayback.stop();
                 applyAudioOnlyMode();
             }
@@ -199,6 +214,8 @@ public final class IbrahimBufferControl {
                 appInBackground = false;
                 inPictureInPicture = activity.isInPictureInPictureMode();
                 backgroundAudioRequested = false;
+                backgroundPolicyPausedPlayer = null;
+                backgroundPolicyPausedPlayback = false;
                 IbrahimNativeBackgroundPlayback.stop();
                 applyAudioOnlyMode();
                 MAIN.removeCallbacks(SCAN);
@@ -269,6 +286,91 @@ public final class IbrahimBufferControl {
         }
     }
 
+    /** Re-evaluate background policy whenever a wired, USB, Bluetooth or other route changes. */
+    private static synchronized void registerAudioDeviceCallback(Application application) {
+        if (audioDeviceCallback != null) return;
+        AudioManager manager = application.getSystemService(AudioManager.class);
+        if (manager == null) return;
+        AudioDeviceCallback callback = new AudioDeviceCallback() {
+            @Override public void onAudioDevicesAdded(AudioDeviceInfo[] addedDevices) {
+                MAIN.post(IbrahimBufferControl::applyAudioOnlyMode);
+            }
+
+            @Override public void onAudioDevicesRemoved(AudioDeviceInfo[] removedDevices) {
+                MAIN.post(IbrahimBufferControl::applyAudioOnlyMode);
+            }
+        };
+        try {
+            manager.registerAudioDeviceCallback(callback, MAIN);
+            audioDeviceCallback = callback;
+        } catch (Throwable error) {
+            Log.w(TAG, "Could not monitor output-device changes", error);
+        }
+    }
+
+    /** Matches YouTube's three background-playback choices. */
+    private static boolean isBackgroundPlaybackAllowed() {
+        String mode = SettingsRegistry.getStringOrDefault(
+                BACKGROUND_MODE_SETTING_ID,
+                BACKGROUND_MODE_ALWAYS);
+        if (BACKGROUND_MODE_OFF.equals(mode)) return false;
+        if (BACKGROUND_MODE_ALWAYS.equals(mode)) return true;
+        if (!BACKGROUND_MODE_HEADPHONES.equals(mode)) return true;
+        return hasExternalAudioOutput();
+    }
+
+    private static boolean hasExternalAudioOutput() {
+        Context context = appContext;
+        if (context == null) return false;
+        try {
+            AudioManager manager = context.getSystemService(AudioManager.class);
+            if (manager == null) return false;
+            AudioDeviceInfo[] outputs = manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS);
+            for (AudioDeviceInfo output : outputs) {
+                if (output == null || !output.isSink()) continue;
+                int type = output.getType();
+                if (type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
+                        || type == AudioDeviceInfo.TYPE_BUILTIN_EARPIECE
+                        || type == AudioDeviceInfo.TYPE_UNKNOWN
+                        || type == AudioDeviceInfo.TYPE_TELEPHONY) {
+                    continue;
+                }
+                return true;
+            }
+        } catch (Throwable error) {
+            Log.w(TAG, "Could not inspect active audio outputs", error);
+        }
+        return false;
+    }
+
+    private static void pauseForBackgroundPolicy(Object player) {
+        if (player == null || backgroundPolicyPausedPlayback) return;
+        Object ready = invoke(player, "getPlayWhenReady");
+        Object playing = invoke(player, "isPlaying");
+        if (!Boolean.TRUE.equals(ready) && !Boolean.TRUE.equals(playing)) return;
+        try {
+            Method pause = findMethod(player.getClass(), "pause");
+            pause.invoke(player);
+            backgroundPolicyPausedPlayer = player;
+            backgroundPolicyPausedPlayback = true;
+        } catch (Throwable error) {
+            Log.w(TAG, "Could not pause playback while background policy is disabled", error);
+        }
+    }
+
+    private static void resumeAfterBackgroundPolicy(Object player) {
+        if (!backgroundPolicyPausedPlayback || player == null
+                || backgroundPolicyPausedPlayer != player) return;
+        try {
+            Method play = findMethod(player.getClass(), "play");
+            play.invoke(player);
+            backgroundPolicyPausedPlayer = null;
+            backgroundPolicyPausedPlayback = false;
+        } catch (Throwable error) {
+            Log.w(TAG, "Could not resume playback after output route became eligible", error);
+        }
+    }
+
     /**
      * X's own BackgroundAudio manager disables audio tracks for players that are not
      * registered as approved background-audio sources. Keep Ibrahim-managed X players
@@ -320,8 +422,22 @@ public final class IbrahimBufferControl {
     }
 
     private static void applyAudioOnlyMode() {
-        final boolean audioOnly =
+        final boolean backgroundRequested =
                 screenIsOff || backgroundAudioRequested || (appInBackground && !inPictureInPicture);
+        final boolean audioOnly = backgroundRequested && isBackgroundPlaybackAllowed();
+        if (backgroundRequested && !audioOnly) {
+            pauseForBackgroundPolicy(getActivePlayer());
+            IbrahimNativeBackgroundPlayback.stop();
+            final ArrayDeque<Object> restore;
+            synchronized (SCREEN_OFF_PLAYERS) {
+                restore = new ArrayDeque<>(SCREEN_OFF_PLAYERS.keySet());
+                SCREEN_OFF_PLAYERS.clear();
+            }
+            for (Object player : restore) {
+                if (player != null) setVideoTrackDisabled(player, false);
+            }
+            return;
+        }
         if (audioOnly) {
             Object activePlayer = getActivePlayer();
             boolean registered = IbrahimNativeBackgroundPlayback.start(activePlayer);
@@ -329,6 +445,7 @@ public final class IbrahimBufferControl {
                 Log.w(TAG, "Audio-only mode was not enabled because X native playback registration failed");
                 return;
             }
+            resumeAfterBackgroundPolicy(activePlayer);
 
             final ArrayDeque<Object> players = new ArrayDeque<>();
             synchronized (PLAYER_SPEED_LISTENERS) {
