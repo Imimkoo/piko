@@ -599,4 +599,5 @@
     <string name="piko_newx_ibrahim_buffer_open_summary">Open saved buffer limits and the prefetch setting</string>
     <string name="piko_newx_ibrahim_background_audio_title">Play audio in background</string>
     <string name="piko_newx_ibrahim_background_audio_summary">Switch the current X video to audio-only playback in the background. Returning to X restores video.</string>
+    <string name="piko_newx_ibrahim_buffer_menu_action_title">Ibrahim Buffer settings</string>
 </resources>
