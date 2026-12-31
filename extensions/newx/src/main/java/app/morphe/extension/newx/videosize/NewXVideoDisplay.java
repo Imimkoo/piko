@@ -1,23 +1,29 @@
 package app.morphe.extension.newx.videosize;
 
-import android.content.res.Resources;
-import android.util.DisplayMetrics;
+import java.lang.reflect.Field;
 
-/** Runtime dimensions used by the NewX inline-video sizing patch. */
+/** Runtime helpers for NewX inline-video layout. */
 public final class NewXVideoDisplay {
     private NewXVideoDisplay() {
     }
 
-    /** Returns the current display width in Compose dp units. */
-    public static float screenWidthDp() {
+    /**
+     * Returns the source aspect ratio stored by X in its inline-player configuration.
+     * Invalid/unavailable dimensions use X's native 1:1 fallback rather than passing
+     * zero, NaN or infinity into Compose's aspectRatio modifier.
+     */
+    public static float originalAspectRatio(Object videoConfig) {
+        if (videoConfig == null) return 1f;
         try {
-            DisplayMetrics metrics = Resources.getSystem().getDisplayMetrics();
-            if (metrics == null || metrics.density <= 0f || metrics.widthPixels <= 0) {
-                return 0f;
-            }
-            return metrics.widthPixels / metrics.density;
-        } catch (RuntimeException ignored) {
-            return 0f;
+            Field field = videoConfig.getClass().getDeclaredField("p");
+            field.setAccessible(true);
+            Object raw = field.get(videoConfig);
+            if (!(raw instanceof Float)) return 1f;
+            float ratio = (Float) raw;
+            if (!Float.isFinite(ratio) || ratio < 0.01f || ratio > 100f) return 1f;
+            return ratio;
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
+            return 1f;
         }
     }
 }
