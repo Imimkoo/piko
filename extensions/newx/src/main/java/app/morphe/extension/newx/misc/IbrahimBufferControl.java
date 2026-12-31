@@ -396,6 +396,7 @@ public final class IbrahimBufferControl {
     public static void captureBackgroundPlaybackContext(
             Object nativeRequest, Object nativeController, Object nativePipState) {
         IbrahimNativeBackgroundPlayback.capture(nativeRequest, nativeController, nativePipState);
+        MAIN.post(IbrahimBufferControl::applyAudioOnlyMode);
     }
 
     /** X's native threshold is one second only when Ibrahim's selected mode allows background audio. */
@@ -422,7 +423,9 @@ public final class IbrahimBufferControl {
                 screenIsOff || (appInBackground && !inPictureInPicture);
         final boolean audioOnly = backgroundRequested && isBackgroundPlaybackAllowed();
         if (backgroundRequested && !audioOnly) {
-            pauseForBackgroundPolicy(getActivePlayer());
+            Object currentPlayer = getActivePlayer();
+            if (currentPlayer == null) currentPlayer = IbrahimNativeBackgroundPlayback.getActivePlayer();
+            pauseForBackgroundPolicy(currentPlayer);
             IbrahimNativeBackgroundPlayback.stop();
             final ArrayDeque<Object> restore;
             synchronized (SCREEN_OFF_PLAYERS) {
@@ -437,6 +440,7 @@ public final class IbrahimBufferControl {
         if (audioOnly) {
             Object activePlayer = getActivePlayer();
             if (activePlayer == null) activePlayer = backgroundPolicyPausedPlayer;
+            if (activePlayer == null) activePlayer = IbrahimNativeBackgroundPlayback.getActivePlayer();
             boolean registered = IbrahimNativeBackgroundPlayback.start(activePlayer);
             if (!registered) {
                 Log.w(TAG, "Audio-only mode was not enabled because X native playback registration failed");
