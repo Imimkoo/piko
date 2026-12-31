@@ -43,12 +43,29 @@ jobs:
       - name: Download and validate original X 12.54.3 APKM
         run: python scripts/fetch_x_12_54_3_apkm.py
 
-      - name: Upload clean source and baseline patch bundle
+      - name: Download JADX decompiler
+        run: |
+          curl -fL --retry 3 --retry-delay 2 \
+            https://github.com/skylot/jadx/releases/download/v1.5.7/jadx-1.5.7.zip \
+            -o /tmp/jadx.zip
+          unzip -q /tmp/jadx.zip -d /tmp/jadx
+
+      - name: Inspect X inline player, seeking and buffer classes
+        run: |
+          python scripts/analyze_x_player_classes.py \
+            --apkm build/input/X-12.54.3-prod.01-original.apkm \
+            --jadx /tmp/jadx/bin/jadx
+
+      - name: Upload clean source, player analysis and baseline patch bundle
         uses: actions/upload-artifact@v7
         with:
-          name: x-12.54.3-clean-source-and-piko-baseline
+          name: x-12.54.3-clean-source-player-analysis-and-piko-baseline
           path: |
             build/input/X-12.54.3-prod.01-original.apkm
             patches/build/libs/*.mpp
+            build/x-player-analysis/analysis-summary.txt
+            build/x-player-analysis/candidate-index.tsv
+            build/x-player-analysis/candidates/**
+            build/x-player-analysis/jadx.log
           if-no-files-found: error
           retention-days: 7
