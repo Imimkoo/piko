@@ -2,7 +2,7 @@
 """Download and validate the selected official X 12.54.3 APKMirror APKM bundle.
 
 Uses APKMirror's normal release/interstitial flow. Requests may expose the file
-URL either as an HTTP redirect or as a visible direct link. No CAPTCHA or
+as a redirect, CDN attachment, or visible direct link. No CAPTCHA or
 authentication is bypassed.
 """
 from __future__ import annotations
@@ -23,35 +23,57 @@ UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0 Safari/537
 DIRECT_PATH = "/wp-content/themes/APKMirror/download.php"
 
 
-def find_download_page(html: str, base: str) -> str:
-    patterns = (
-        r"""href=["']([^"']*?/download/\?key=[^"']+)["']""",
-        r"""(https://www\.apkmirror\.com/[^"'<>\s]+/download/\?key=[^"'<>\s]+)""",
-    )
+def first_url(html: str, patterns: tuple[str, ...], base: str, error: str) -> str:
     for pattern in patterns:
         matches = re.findall(pattern, html, flags=re.I)
         if matches:
             return urljoin(base, matches[0].replace("&amp;", "&"))
-    raise RuntimeError("APKMirror did not expose its ordinary download interstitial link.")
+    raise RuntimeError(error)
+
+
+def find_download_page(html: str, base: str) -> str:
+    return first_url(
+        html,
+        (
+            r"""href=["']([^"']*?/download/\?key=[^"']+)["']""",
+            r"""(https://www\.apkmirror\.com/[^"'<>\s]+/download/\?key=[^"'<>\s]+)""",
+        ),
+        base,
+        "APKMirror did not expose its ordinary download interstitial link.",
+    )
 
 
 def find_direct_link(html: str, base: str) -> str:
-    patterns = (
-        r"""href=["']([^"']*?/wp-content/themes/APKMirror/download\.php\?[^"']+)["']""",
-        r"""(https://www\.apkmirror\.com/wp-content/themes/APKMirror/download\.php\?[^"'<>\s]+)""",
+    return first_url(
+        html,
+        (
+            r"""href=["']([^"']*?/wp-content/themes/APKMirror/download\.php\?[^"']+)["']""",
+            r"""(https://www\.apkmirror\.com/wp-content/themes/APKMirror/download\.php\?[^"'<>\s]+)""",
+        ),
+        base,
+        "APKMirror did not expose a direct download link or redirect.",
     )
-    for pattern in patterns:
-        matches = re.findall(pattern, html, flags=re.I)
-        if matches:
-            return urljoin(base, matches[0].replace("&amp;", "&"))
-    raise RuntimeError("APKMirror did not expose a direct download link or redirect.")
+
+
+def is_download_response(response: requests.Response) -> bool:
+    content_type = response.headers.get("Content-Type", "").lower()
+    disposition = response.headers.get("Content-Disposition", "").lower()
+    return (
+        DIRECT_PATH in response.url
+        or "text/html" not in content_type
+        and (
+            "attachment" in disposition
+            or "application/" in content_type
+            or "octet-stream" in content_type
+        )
+    )
 
 
 def save_and_validate(response: requests.Response) -> tuple[int, str, int]:
     content_type = response.headers.get("Content-Type", "")
     if "text/html" in content_type.lower():
         raise RuntimeError(
-            "APKMirror returned an HTML page instead of the APKM file "
+            "APKMirror returned HTML instead of the APKM file "
             f"(URL={response.url}, status={response.status_code})."
         )
 
@@ -75,8 +97,7 @@ def save_and_validate(response: requests.Response) -> tuple[int, str, int]:
         bad = archive.testzip()
         if bad:
             raise RuntimeError(f"Corrupt archive member: {bad}")
-        members = archive.namelist()
-        apks = [name for name in members if name.lower().endswith(".apk")]
+        apks = [name for name in archive.namelist() if name.lower().endswith(".apk")]
         if len(apks) < 20:
             raise RuntimeError(f"Expected a split bundle, found only {len(apks)} APK entries.")
         if not any(Path(name).name.lower() == "base.apk" for name in apks):
@@ -93,8 +114,6 @@ def main() -> int:
     page.raise_for_status()
     interstitial = find_download_page(page.text, page.url)
 
-    # APKMirror commonly redirects this page directly to download.php. Requests
-    # follows that ordinary redirect and leaves the binary response available.
     inter = session.get(
         interstitial,
         headers={"Referer": page.url},
@@ -104,12 +123,13 @@ def main() -> int:
     )
     inter.raise_for_status()
 
-    if DIRECT_PATH in inter.url:
+    if is_download_response(inter):
         download_response = inter
     else:
         inter_html = inter.text
+        final_page_url = inter.url
         inter.close()
-        file_url = find_direct_link(inter_html, inter.url)
+        file_url = find_direct_link(inter_html, final_page_url)
         download_response = session.get(
             file_url,
             headers={"Referer": interstitial},
@@ -118,6 +138,12 @@ def main() -> int:
             allow_redirects=True,
         )
         download_response.raise_for_status()
+        if not is_download_response(download_response):
+            raise RuntimeError(
+                "Direct APKMirror link did not resolve to a file download "
+                f"(URL={download_response.url}, "
+                f"Content-Type={download_response.headers.get('Content-Type', '')})."
+            )
 
     with download_response:
         total, sha256, apk_count = save_and_validate(download_response)
