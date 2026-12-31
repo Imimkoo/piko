@@ -175,6 +175,7 @@ jobs:
             --patches "$MPP_PATH"
             --exclusive
             --enable "Ibrahim: Buffer Control"
+            --enable "NewX: Clone"
             -OpackageName=com.twitter.android.ibrahim
             "-OappName=X"
             --keystore ibrahim-release.p12
