@@ -1,7 +1,7 @@
 /*
  * Copyright (C) 2026 Ibrahim X
  *
- * Ibrahim's buffer extension for Piko 3.14 / X 12.54.3.
+ * Ibrahim's buffer extension for Piko 3.14 / X 12.54.4.
  */
 
 package app.crimera.patches.newx.misc.ibrahimbuffer
@@ -84,7 +84,7 @@ private val IBRAHIM_X_12543_COMPATIBILITY =
         packageName = "com.twitter.android",
         apkFileType = ApkFileType.APKM,
         appIconColor = 0x000000,
-        targets = listOf(AppTarget(version = "12.54.3-prod.01", minSdk = 29)),
+        targets = listOf(AppTarget(version = "12.54.4-prod.01", minSdk = 32)),
     )
 
 @Suppress("unused")
@@ -144,7 +144,7 @@ val ibrahimBufferControlPatch =
 
             val shouldContinueLoading =
                 requireExactlyOne(
-                    "X 12.54.3 Media3 DefaultLoadControl.shouldContinueLoading",
+                    "X 12.54.4 Media3 DefaultLoadControl.shouldContinueLoading",
                     loadControl.methods.filter { method ->
                         method.name == "b" &&
                             method.returnType == "Z" &&
@@ -172,7 +172,7 @@ val ibrahimBufferControlPatch =
 
             val shouldStartPlayback =
                 requireExactlyOne(
-                    "X 12.54.3 Media3 DefaultLoadControl.shouldStartPlayback",
+                    "X 12.54.4 Media3 DefaultLoadControl.shouldStartPlayback",
                     loadControl.methods.filter { method ->
                         method.name == "e" &&
                             method.returnType == "Z" &&
@@ -199,7 +199,7 @@ val ibrahimBufferControlPatch =
                         "${method.definingClass}->${method.name}(${method.parameterTypes.joinToString("")})"
                     }
             if (playerViewMethods.isEmpty()) {
-                throw PatchException("No Media3 PlayerView.setPlayer call sites were found in X 12.54.3")
+                throw PatchException("No Media3 PlayerView.setPlayer call sites were found in X 12.54.4")
             }
 
             var hookedPlayerViewCalls = 0
