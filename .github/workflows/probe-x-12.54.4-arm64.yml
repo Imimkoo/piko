@@ -64,6 +64,21 @@ jobs:
           sha256sum x-12.54.4-package.xapk > package-sha256.txt
           echo "BASE_APK=$BASE" >> "$GITHUB_ENV"
 
+      - name: Upload verified official X 12.54.4 package
+        uses: actions/upload-artifact@v4
+        with:
+          name: X-12.54.4-official-source-package
+          path: |
+            x-12.54.4-package.xapk
+            split-list.txt
+            base-badging.txt
+            base-certificate.txt
+            split-signatures.txt
+            version.txt
+            package-sha256.txt
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Decompile official X and extract media playback internals
         run: |
           set -euo pipefail
@@ -75,39 +90,36 @@ jobs:
           test -n "$JADX"
           chmod +x "$JADX"
 
-          "$JADX" -j 2 --no-res --show-bad-code -d jadx-out "$BASE_APK" > jadx.log 2>&1 || {
-            tail -n 120 jadx.log
-            exit 1
-          }
+          mkdir -p evidence/classes
+          : > evidence/single-class-results.txt
+          for class_name in \
+            com.x.android.firebase.q \
+            com.x.media.controller.background.e \
+            com.x.media.playback.background.a \
+            com.x.media.playback.pip.p \
+            com.google.android.gms.internal.mlkit_vision_face.t6 \
+            com.x.broadcast.k3 \
+            com.x.broadcast.w3 \
+            com.x.broadcast.l3 \
+            com.x.video.tab.id \
+            com.x.video.tab.qd \
+            androidx.media3.exoplayer.i \
+            androidx.media3.exoplayer.x0 \
+            androidx.media3.ui.PlayerView; do
+            output="evidence/classes/${class_name//./_}.java"
+            log="evidence/classes/${class_name//./_}.log"
+            if "$JADX" -j 6 --no-res --show-bad-code --single-class "$class_name" \
+              --single-class-output "$output" "$BASE_APK" > "$log" 2>&1; then
+              printf 'FOUND %s\\n' "$class_name" | tee -a evidence/single-class-results.txt
+            else
+              printf 'NOT_FOUND_OR_DECOMPILE_ERROR %s\\n' "$class_name" | tee -a evidence/single-class-results.txt
+            fi
+          done
 
-          mkdir -p evidence
-          grep -RIlE 'BackgroundPlaybackRequest|MediaPlaybackService|BackgroundAudio|backgroundPlayback|MediaSessionService|MediaSession' \
-            jadx-out/sources > evidence/media-class-list.txt || true
-
-          {
-            echo "=== Named background/media symbols ==="
-            grep -RInE 'BackgroundPlaybackRequest|MediaPlaybackService|BackgroundAudio|backgroundPlayback|MediaSessionService|MediaSession' \
-              jadx-out/sources | head -n 1600 || true
-            echo
-            echo "=== Known X integration types ==="
-            for pattern in \
-              'com/x/android/firebase/q' \
-              'com/x/media/controller/background/e' \
-              'com/x/media/playback/background/a' \
-              'com/x/media/playback/pip/p' \
-              'com/google/android/gms/internal/mlkit_vision_face/t6' \
-              'com/x/broadcast/k3'; do
-              find jadx-out/sources -type f -path "*${pattern}*" -print
-            done
-          } > evidence/media-symbol-report.txt
-
-          while IFS= read -r file; do
-            {
-              echo
-              echo "===== $file ====="
-              sed -n '1,420p' "$file"
-            } >> evidence/media-source-excerpts.txt
-          done < evidence/media-class-list.txt
+          # Also preserve all native string markers for discovering renamed classes.
+          unzip -p "$BASE_APK" classes.dex | strings | grep -iE \
+            'BackgroundPlayback|MediaPlaybackService|MediaSession|backgroundAudio|PiP|PictureInPicture' \
+            | head -n 1200 > evidence/media-dex-strings.txt || true
 
           {
             echo "X 12.54.4 source analysis"
