@@ -394,13 +394,14 @@ val ibrahimBufferControlPatch =
                     (backgroundComposeMethod.p0Register until
                         (backgroundComposeMethod.p0Register +
                             backgroundComposeMethod.numberOfParameterRegisters)).toList() +
-                        nativeControllerRegister + pipFlowRegister,
+                        backgroundComposeMethod.p0Register + nativeControllerRegister + pipFlowRegister,
                 relocateBranchTargets = false,
             ) {
                 invokeStatic(
                     methodReference(
-                        "$BUFFER_CONTROL_CLASS->captureBackgroundPlaybackContext(Ljava/lang/Object;Ljava/lang/Object;)V",
+                        "$BUFFER_CONTROL_CLASS->captureBackgroundPlaybackContext(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)V",
                     ),
+                    backgroundComposeMethod.p0Register,
                     nativeControllerRegister,
                     pipFlowRegister,
                 )
@@ -444,10 +445,20 @@ val ibrahimBufferControlPatch =
                 if (result.opcode != Opcode.MOVE_RESULT) {
                     throw PatchException("X background threshold getInt result is not a scalar")
                 }
-                backgroundSettingsMethod.addInstructions(
-                    index + 2,
-                    "const/4 v${result.registerA}, 0x${value.toString(16)}",
-                )
+                if (value == 1) {
+                    backgroundSettingsMethod.addInstructions(
+                        index + 2,
+                        """
+                            invoke-static {}, $BUFFER_CONTROL_CLASS->getNativeBackgroundMinDurationSeconds()I
+                            move-result v${result.registerA}
+                        """.trimIndent(),
+                    )
+                } else {
+                    backgroundSettingsMethod.addInstructions(
+                        index + 2,
+                        "const/4 v${result.registerA}, 0x0",
+                    )
+                }
             }
 
         }
