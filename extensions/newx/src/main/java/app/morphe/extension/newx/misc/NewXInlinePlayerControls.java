@@ -37,6 +37,7 @@ public final class NewXInlinePlayerControls {
     private static final long REFRESH_MS = 350L;
     private static final long TIME_UNSET = -9223372036854775807L;
     private static final Map<Object, String> APPLIED_PROFILES = new WeakHashMap<>();
+    private static final Map<Object, BufferState> ORIGINAL_BUFFER_PROFILES = new WeakHashMap<>();
 
     private NewXInlinePlayerControls() {
     }
@@ -145,12 +146,8 @@ public final class NewXInlinePlayerControls {
      * are already stored in microseconds, after Media3's ms-to-us conversion.
      */
     private static void applyBufferProfile(Object player) {
-        if (!isBufferEnabled() || player == null) return;
-        float speed = readSpeed(player);
-        if (!Float.isFinite(speed) || speed <= 0f) speed = 1f;
-        String profile = selectedBufferProfile(speed);
+        if (player == null) return;
         synchronized (APPLIED_PROFILES) {
-            if (profile.equals(APPLIED_PROFILES.get(player))) return;
             try {
                 Field internalField = findField(player.getClass(), "l");
                 if (internalField == null) return;
@@ -165,6 +162,25 @@ public final class NewXInlinePlayerControls {
                 if (loadControl == null || !"androidx.media3.exoplayer.i".equals(loadControl.getClass().getName())) {
                     return;
                 }
+
+                BufferState original = ORIGINAL_BUFFER_PROFILES.get(player);
+                if (original == null || original.loadControl != loadControl) {
+                    original = BufferState.capture(loadControl);
+                    if (original != null) ORIGINAL_BUFFER_PROFILES.put(player, original);
+                }
+
+                if (!isBufferEnabled()) {
+                    if (original != null && original.loadControl == loadControl) {
+                        original.restore();
+                        APPLIED_PROFILES.remove(player);
+                    }
+                    return;
+                }
+
+                float speed = readSpeed(player);
+                if (!Float.isFinite(speed) || speed <= 0f) speed = 1f;
+                String profile = selectedBufferProfile(speed);
+                if (profile.equals(APPLIED_PROFILES.get(player))) return;
 
                 int min;
                 int max;
@@ -193,6 +209,38 @@ public final class NewXInlinePlayerControls {
                 APPLIED_PROFILES.put(player, profile);
             } catch (ReflectiveOperationException | RuntimeException ignored) {
                 // Never interrupt playback if a future X/Media3 build changes its internals.
+            }
+        }
+    }
+
+    private static final class BufferState {
+        final Object loadControl;
+        final long[] values;
+
+        private BufferState(Object loadControl, long[] values) {
+            this.loadControl = loadControl;
+            this.values = values;
+        }
+
+        static BufferState capture(Object loadControl) throws ReflectiveOperationException {
+            String[] names = {"d", "e", "f", "g", "h", "i", "j", "k"};
+            long[] values = new long[names.length];
+            for (int i = 0; i < names.length; i++) {
+                Field field = findField(loadControl.getClass(), names[i]);
+                if (field == null || field.getType() != long.class) return null;
+                field.setAccessible(true);
+                values[i] = field.getLong(loadControl);
+            }
+            return new BufferState(loadControl, values);
+        }
+
+        void restore() {
+            String[] names = {"d", "e", "f", "g", "h", "i", "j", "k"};
+            try {
+                for (int i = 0; i < names.length; i++) {
+                    setLongField(loadControl, names[i], values[i]);
+                }
+            } catch (ReflectiveOperationException | RuntimeException ignored) {
             }
         }
     }
