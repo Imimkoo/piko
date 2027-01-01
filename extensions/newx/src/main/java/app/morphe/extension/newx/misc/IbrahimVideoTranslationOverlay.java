@@ -6,6 +6,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.TypedValue;
+import android.util.LruCache;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -13,11 +14,10 @@ import android.widget.FrameLayout;
 import android.widget.TextView;
 
 import java.lang.reflect.Method;
+import java.lang.ref.WeakReference;
 import java.util.Collections;
 import java.util.Map;
 import java.util.WeakHashMap;
-
-import app.morphe.extension.newx.translation.AutoTranslate;
 
 /**
  * Displays the already-resolved X translation over the active Media3 video surface.
@@ -25,10 +25,28 @@ import app.morphe.extension.newx.translation.AutoTranslate;
  */
 public final class IbrahimVideoTranslationOverlay {
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
-    private static final Map<View, TextView> OVERLAYS =
+    private static final LruCache<String, String> TRANSLATIONS = new LruCache<>(128);
+    private static final Map<View, WeakReference<TextView>> OVERLAYS =
             Collections.synchronizedMap(new WeakHashMap<>());
 
     private IbrahimVideoTranslationOverlay() { }
+
+    /** Called by X's native presenter hook when the translated model is available. */
+    public static void cacheTranslation(Object rawPostId, String translatedText) {
+        if (rawPostId == null || translatedText == null) return;
+        String id = String.valueOf(rawPostId).trim();
+        String value = translatedText.trim();
+        if (!id.matches("\\d{8,25}") || value.isEmpty()) return;
+        TRANSLATIONS.put(id, value);
+    }
+
+    private static String getCachedTranslation(String postId) {
+        if (postId == null) return "";
+        String id = postId.trim();
+        if (!id.matches("\\d{8,25}")) return "";
+        String value = TRANSLATIONS.get(id);
+        return value == null ? "" : value;
+    }
 
     public static void update(View playerView, String postId) {
         if (playerView == null) return;
@@ -40,10 +58,11 @@ public final class IbrahimVideoTranslationOverlay {
         ViewGroup host = resolveHost(playerView);
         if (host == null) return;
 
-        TextView overlay = OVERLAYS.get(playerView);
+        WeakReference<TextView> reference = OVERLAYS.get(playerView);
+        TextView overlay = reference == null ? null : reference.get();
         if (overlay == null) {
             overlay = createTextView(playerView.getContext());
-            OVERLAYS.put(playerView, overlay);
+            OVERLAYS.put(playerView, new WeakReference<>(overlay));
         }
         if (overlay.getParent() instanceof ViewGroup && overlay.getParent() != host) {
             ((ViewGroup) overlay.getParent()).removeView(overlay);
@@ -61,7 +80,7 @@ public final class IbrahimVideoTranslationOverlay {
             host.addView(overlay, params);
         }
 
-        String translation = AutoTranslate.getCachedTranslation(postId);
+        String translation = getCachedTranslation(postId);
         if (translation == null || translation.trim().isEmpty()) {
             overlay.setVisibility(View.GONE);
             overlay.setText("");
@@ -79,7 +98,8 @@ public final class IbrahimVideoTranslationOverlay {
             MAIN.post(() -> clear(playerView));
             return;
         }
-        TextView overlay = OVERLAYS.get(playerView);
+        WeakReference<TextView> reference = OVERLAYS.get(playerView);
+        TextView overlay = reference == null ? null : reference.get();
         if (overlay != null) {
             overlay.setVisibility(View.GONE);
             overlay.setText("");
