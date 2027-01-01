@@ -51,8 +51,6 @@ private const val COMPOSER_DESCRIPTOR = "Landroidx/compose/runtime/Composer;"
 private const val GROK_PACKAGE = "Lcom/x/urt/items/post/translate/grok/"
 private const val POST_AUTO_TRANSLATION_FEATURE_FLAG = "grok_translations_post_auto_translation_is_enabled"
 private const val AUTO_TRANSLATOR_DESCRIPTOR = "Lapp/morphe/extension/newx/translation/AutoTranslate;"
-private const val VIDEO_TRANSLATION_OVERLAY_DESCRIPTOR =
-    "Lapp/morphe/extension/newx/misc/IbrahimVideoTranslationOverlay;"
 
 internal data class ResolvedAutomaticTranslationPath(
     val quoteCompose: MutableMethod,
