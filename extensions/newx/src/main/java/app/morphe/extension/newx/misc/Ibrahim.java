@@ -21,6 +21,7 @@ import java.util.Map;
 import java.util.WeakHashMap;
 
 import app.morphe.extension.shared.Utils;
+import app.morphe.extension.newx.bookmarks.BookmarkFolders;
 
 /**
  * Ibrahim's native X playback wiring.
@@ -69,6 +70,9 @@ public final class Ibrahim {
 
         Application application = (Application) applicationContext;
         appContext = applicationContext;
+        // Create or reuse the user's Piko folder once; no watch-history list or
+        // additional setting needs to be configured.
+        BookmarkFolders.ensureVideoHistoryFolder(applicationContext);
         registerScreenReceiver(application);
 
         application.registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
