@@ -577,13 +577,4 @@
     <string name="save_video">تنزيل الفيديو</string>
     <string name="piko_newx_ibrahim_watch_history_title">السجل</string>
     <string name="piko_newx_ibrahim_watch_history_summary">يحفظ أي فيديو يبدأ تشغيله فورًا داخل مجلد السجل في مكتبة Piko المحلية، مع دعم النسخ الاحتياطي والاستعادة.</string>
-
-    <string name="piko_newx_ibrahim_auto_pip_title">نافذة الفيديو العائمة عند الخروج</string>
-    <string name="piko_newx_ibrahim_auto_pip_summary">يفتح الفيديو تلقائيًا في نافذة عائمة عند مغادرة التطبيق، ويواصل التشغيل دون انقطاع.</string>
-    <string name="piko_newx_ibrahim_screen_off_audio_only_title">صوت فقط عند قفل الشاشة</string>
-    <string name="piko_newx_ibrahim_screen_off_audio_only_summary">يوقف مسار الصورة عند قفل الشاشة مع استمرار الصوت، ثم يستعيد إعدادات الفيديو الأصلية عند تشغيل الشاشة.</string>
-    <string name="piko_newx_ibrahim_watch_history_auto_title">تسجيل المشاهدة تلقائيًا</string>
-    <string name="piko_newx_ibrahim_watch_history_auto_summary">يسجل الفيديو في السجل فور بدء تشغيله، أينما ظهر داخل X.</string>
-    <string name="piko_newx_ibrahim_translation_overlay_title">عرض الترجمة فوق الفيديو</string>
-    <string name="piko_newx_ibrahim_translation_overlay_summary">يعرض الترجمة العربية فوق الفيديو بدلًا من سطر الترجمة الإنجليزي في المشغّل.</string>
 </resources>
