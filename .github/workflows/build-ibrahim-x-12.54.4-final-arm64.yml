@@ -148,6 +148,20 @@ jobs:
           grep -Fq "setMaxVideoSize" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimBufferControl.java
           grep -Fq "addOnPictureInPictureModeChangedListener" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimBufferControl.java
           grep -Fq "TRIM_MEMORY_UI_HIDDEN" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimBufferControl.java
+          grep -Fq "recordWatchedVideo" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimWatchHistory.java
+          grep -Fq "addListener" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimWatchHistory.java
+          grep -Fq "onIsPlayingChanged" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimWatchHistory.java
+          ! grep -Fq "postDelayed" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimWatchHistory.java
+          ! grep -Fq "Handler" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimWatchHistory.java
+          ! grep -Fq "postDelayed" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimBufferControl.java
+          ! grep -Fq "Handler MAIN" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimBufferControl.java
+          grep -Fq 'Lcom/x/media/playback/pip/g;' patches/src/main/kotlin/app/crimera/patches/newx/misc/ibrahimbuffer/IbrahimBufferControlPatch.kt
+          grep -Fq 'Lcom/x/media/playback/pip/d;' patches/src/main/kotlin/app/crimera/patches/newx/misc/ibrahimbuffer/IbrahimBufferControlPatch.kt
+          grep -Fq 'setAutoEnterEnabled' patches/src/main/kotlin/app/crimera/patches/newx/misc/ibrahimbuffer/IbrahimBufferControlPatch.kt
+          ! grep -Fq "patchVideoTranslationCache" patches/src/main/kotlin/app/crimera/patches/newx/translation/TranslatorPatch.kt
+          ! grep -Fq "VIDEO_TRANSLATION_OVERLAY_DESCRIPTOR" patches/src/main/kotlin/app/crimera/patches/newx/translation/AutomaticTranslationHooks.kt
+          ! test -e extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimVideoTranslationOverlay.java
+          ! test -e patches/src/main/kotlin/app/crimera/patches/newx/translation/IbrahimVideoTranslationOverlayPatch.kt
           ./gradlew --no-daemon clean buildAndroid
 
           mkdir -p /tmp/ibrahim-buffer-policy-test/classes
