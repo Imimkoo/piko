@@ -246,10 +246,10 @@ jobs:
             --out "output/ibrahim-x-12.54.4-arm64.apk"
           )
           java -jar morphe-desktop.jar patch "${PATCH_ARGS[@]}" \
-            x-official-12.54.4.xapk 2>&1 | tee output/morphe-patch.log
-          test -s output/ibrahim-x-12.54.4-arm32.apk
-          unzip -tq output/ibrahim-x-12.54.4-arm32.apk
-          sha256sum output/ibrahim-x-12.54.4-arm32.apk | tee output/apk-sha256.txt
+            x-official-12.54.4-arm64.xapk 2>&1 | tee output/morphe-patch.log
+          test -s output/ibrahim-x-12.54.4-arm64.apk
+          unzip -tq output/ibrahim-x-12.54.4-arm64.apk
+          sha256sum output/ibrahim-x-12.54.4-arm64.apk | tee output/apk-sha256.txt
 
       - name: Preserve patched APK and Morphe log for diagnostics
         if: always()
@@ -257,7 +257,7 @@ jobs:
         with:
           name: Ibrahim-X-12.54.4-preverification-diagnostic
           path: |
-            output/ibrahim-x-12.54.4-arm32.apk
+            output/ibrahim-x-12.54.4-arm64.apk
             output/morphe-patch.log
             output/apk-sha256.txt
             x-badging.txt
@@ -269,7 +269,7 @@ jobs:
       - name: Verify Ibrahim X 12.54.4 APK integration
         run: |
           set -euo pipefail
-          APK="output/ibrahim-x-12.54.4-arm32.apk"
+          APK="output/ibrahim-x-12.54.4-arm64.apk"
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           AAPT2="$(command -v aapt2 || find "$SDK_ROOT/build-tools" -type f -name aapt2 -perm -u+x 2>/dev/null | sort -V | tail -n 1)"
           APKSIGNER="$(command -v apksigner || find "$SDK_ROOT/build-tools" -type f -name apksigner -perm -u+x 2>/dev/null | sort -V | tail -n 1)"
@@ -294,7 +294,7 @@ jobs:
 
           python - <<'PY'
           import zipfile
-          apk = "output/ibrahim-x-12.54.4-arm32.apk"
+          apk = "output/ibrahim-x-12.54.4-arm64.apk"
           with zipfile.ZipFile(apk) as z:
               names = z.namelist()
               dex = b"".join(z.read(n) for n in names if n.startswith("classes") and n.endswith(".dex"))
@@ -311,7 +311,8 @@ jobs:
                   b"NewXDownloader",
               ):
                   assert marker in dex, "Missing integration marker: " + marker.decode()
-              assert any("lib/armeabi-v7a/" in name for name in names), "ARM64 native libraries missing"
+              assert any("lib/arm64-v8a/" in name for name in names), "ARM64 native libraries missing"
+              assert not any("lib/armeabi-v7a/" in name for name in names), "Unexpected ARM32 native libraries in ARM64 build"
               print("Verified Ibrahim X 12.54.4 ARM64 payload.")
           PY
           grep -Fq "Applied: Ibrahim: Buffer Control" output/morphe-patch.log
@@ -339,9 +340,9 @@ jobs:
       - name: Upload Ibrahim X 12.54.4 build and evidence
         uses: actions/upload-artifact@v4
         with:
-          name: Ibrahim-X-12.54.4-ARM32-compatibility-build
+          name: Ibrahim-X-12.54.4-ARM64-build
           path: |
-            output/ibrahim-x-12.54.4-arm32.apk
+            output/ibrahim-x-12.54.4-arm64.apk
             output/apk-sha256.txt
             output/morphe-patch.log
             output/resources-dump.txt
