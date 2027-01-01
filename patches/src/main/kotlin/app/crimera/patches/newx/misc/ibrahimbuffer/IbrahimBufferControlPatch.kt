@@ -55,9 +55,6 @@ private const val CONTINUE_HOOK =
 private const val PLAYER_VIEW_CLASS = "Landroidx/media3/ui/PlayerView;"
 private const val ATTACH_PLAYER_HOOK =
     "$BUFFER_CONTROL_CLASS->attachPlayerView(Ljava/lang/Object;)V"
-private const val WATCH_HISTORY_CLASS = "Lapp/morphe/extension/newx/misc/IbrahimWatchHistory;"
-private const val ATTACH_HISTORY_HOOK =
-    "$WATCH_HISTORY_CLASS->attachPlayerView(Ljava/lang/Object;)V"
 
 private const val BUFFER_SETTINGS_ACTION_DESCRIPTOR =
     "Lapp/morphe/extension/newx/settings/IbrahimBufferSettingsAction;"
@@ -244,7 +241,6 @@ val ibrahimBufferControlPatch =
                         val viewCopy = scratchRegister(RegisterLimit.BYTE)
                         move(viewCopy, viewRegister, PLAYER_VIEW_CLASS)
                         invokeStatic(methodReference(ATTACH_PLAYER_HOOK), viewCopy)
-                        invokeStatic(methodReference(ATTACH_HISTORY_HOOK), viewCopy)
                     }
                     hookedPlayerViewCalls++
                 }
@@ -269,10 +265,7 @@ val ibrahimBufferControlPatch =
             returnIndices.forEach { index ->
                 applicationOnCreate.addInstructions(
                     index,
-                    """
-                        invoke-static {}, $BUFFER_CONTROL_CLASS->install()V
-                        invoke-static {}, $WATCH_HISTORY_CLASS->install()V
-                    """.trimIndent(),
+                    "invoke-static {}, $BUFFER_CONTROL_CLASS->install()V",
                 )
             }
 
