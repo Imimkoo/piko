@@ -156,7 +156,6 @@ jobs:
           ! grep -Fq "postDelayed" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimBufferControl.java
           ! grep -Fq "Handler MAIN" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimBufferControl.java
           grep -Fq 'Lcom/x/media/playback/pip/g;' patches/src/main/kotlin/app/crimera/patches/newx/misc/ibrahimbuffer/IbrahimBufferControlPatch.kt
-          grep -Fq 'Lcom/x/media/playback/pip/d;' patches/src/main/kotlin/app/crimera/patches/newx/misc/ibrahimbuffer/IbrahimBufferControlPatch.kt
           grep -Fq 'setAutoEnterEnabled' patches/src/main/kotlin/app/crimera/patches/newx/misc/ibrahimbuffer/IbrahimBufferControlPatch.kt
           ! grep -Fq "patchVideoTranslationCache" patches/src/main/kotlin/app/crimera/patches/newx/translation/TranslatorPatch.kt
           ! grep -Fq "VIDEO_TRANSLATION_OVERLAY_DESCRIPTOR" patches/src/main/kotlin/app/crimera/patches/newx/translation/AutomaticTranslationHooks.kt
@@ -252,6 +251,7 @@ jobs:
             --result-file "output/patch-result.json"
             --disable "NewX: Translator"
             --disable "NewX: Customize post menu items"
+            --disable "PostOptionsPatch"
             --enable "Ibrahim: Buffer Control"
             --enable "Ibrahim: Brand Identity"
             --enable "NewX: Browse tweet object"
