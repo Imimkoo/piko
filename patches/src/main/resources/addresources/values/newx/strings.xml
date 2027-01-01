@@ -607,13 +607,4 @@
     <string name="piko_newx_ibrahim_buffer_menu_action_title">Ibrahim Buffer settings</string>
     <string name="piko_newx_ibrahim_watch_history_title">Watch history</string>
     <string name="piko_newx_ibrahim_watch_history_summary">Videos you have watched recently, newest first.</string>
-
-    <string name="piko_newx_ibrahim_auto_pip_title">Open video in floating window on exit</string>
-    <string name="piko_newx_ibrahim_auto_pip_summary">Automatically enter Android Picture-in-Picture when leaving X while a video is playing.</string>
-    <string name="piko_newx_ibrahim_screen_off_audio_only_title">Audio only when screen is locked</string>
-    <string name="piko_newx_ibrahim_screen_off_audio_only_summary">Disable the video track while the screen is off and restore the original video selection when the screen turns on.</string>
-    <string name="piko_newx_ibrahim_watch_history_auto_title">Automatically record watched videos</string>
-    <string name="piko_newx_ibrahim_watch_history_auto_summary">Add a video to local watch history as soon as playback starts, wherever it appears in X.</string>
-    <string name="piko_newx_ibrahim_translation_overlay_title">Show translation over the video</string>
-    <string name="piko_newx_ibrahim_translation_overlay_summary">Show the Arabic translation over the video in place of the English caption line.</string>
 </resources>
