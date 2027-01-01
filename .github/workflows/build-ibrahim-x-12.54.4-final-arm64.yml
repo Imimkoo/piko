@@ -144,12 +144,18 @@ jobs:
           ! grep -Fq "setVideoTrackDisabled" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimBufferControl.java
           ! grep -Fq "pauseForBackgroundPolicy" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimBufferControl.java
           grep -Fq "getNativeBackgroundMinDurationSeconds" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimBufferControl.java
+          grep -Fq "setAutoEnterEnabled(autoEnter)" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimBufferControl.java
+          grep -Fq "setTrackTypeDisabled" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimBufferControl.java
+          grep -Fq "SCREEN_OFF_AUDIO_ONLY_SETTING_ID" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimBufferControl.java
           grep -Fq "SystemClock.elapsedRealtime()" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimWatchHistory.java
-          grep -Fq "track.watchedMs += elapsed" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimWatchHistory.java
+          grep -Fq "MIN_WATCHED_MS = 0L" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimWatchHistory.java
+          grep -Fq "watch_history_enabled" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimWatchHistory.java
           grep -Fq "IbrahimVideoTranslationOverlay.update" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimWatchHistory.java
           grep -Fq "cacheTranslation(Object rawPostId" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimVideoTranslationOverlay.java
           grep -Fq "String translation = getCachedTranslation(postId)" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimVideoTranslationOverlay.java
-          grep -Fq "patchVideoTranslationCache(path, automaticPath)" patches/src/main/kotlin/app/crimera/patches/newx/translation/TranslatorPatch.kt
+          grep -Fq "cacheTranslation(Object rawPostId" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimVideoTranslationOverlay.java
+          grep -Fq "translation_overlay" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimVideoTranslationOverlay.java
+          grep -Fq "ibrahimVideoTranslationOverlayPatch" patches/src/main/kotlin/app/crimera/patches/newx/translation/IbrahimVideoTranslationOverlayPatch.kt
           ./gradlew --no-daemon clean buildAndroid
 
           mkdir -p /tmp/ibrahim-buffer-policy-test/classes
@@ -247,7 +253,7 @@ jobs:
             --enable "NewX: Show sensitive media"
             --enable "NewX: Inline download button"
             --enable "NewX: Unlock downloads"
-            --enable "NewX: Translator"
+            --enable "Ibrahim: Video Translation Overlay"
             --enable "NewX: Client-side bookmark folders"
             -OpackageName=com.twitter.android.ibrahim
             "-OappName=إبراهيم X"
@@ -318,7 +324,11 @@ jobs:
                   b"IbrahimVideoMenuOption",
                   b"IbrahimBufferSettingsMenuAction",
                   b"getNativeBackgroundMinDurationSeconds",
+                  b"setAutoEnterEnabled",
+                  b"setTrackTypeDisabled",
+                  b"applyScreenOffAudioOnly",
                   b"IbrahimWatchHistory",
+                  b"recordWatchedVideo",
                   b"IbrahimVideoTranslationOverlay",
                   b"getCachedTranslation",
                   b"cacheTranslation",
@@ -343,7 +353,7 @@ jobs:
           grep -Fq "Applied: NewX: Show sensitive media" output/morphe-patch.log
           grep -Fq "Applied: NewX: Inline download button" output/morphe-patch.log
           grep -Fq "Applied: NewX: Unlock downloads" output/morphe-patch.log
-          grep -Fq "Applied: NewX: Translator" output/morphe-patch.log
+          grep -Fq "Applied: Ibrahim: Video Translation Overlay" output/morphe-patch.log
           grep -Fq "Applied: NewX: Client-side bookmark folders" output/morphe-patch.log
           grep -Fq "Applied: NewX: Crash logs" output/morphe-patch.log
           grep -Fq "Applied: NewX: Customize navigation bar" output/morphe-patch.log
