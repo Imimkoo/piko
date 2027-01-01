@@ -391,8 +391,9 @@ val ibrahimBufferControlPatch =
             // enter flag on that same native parameter object instead of creating a
             // second Ibrahim-owned PiP implementation.
             listOf(
+                // In X 12.54.4 only class g builds the PictureInPictureParams.
+                // Class d is a PiP controller and has no setAutoEnterEnabled call.
                 "Lcom/x/media/playback/pip/g;",
-                "Lcom/x/media/playback/pip/d;",
             ).forEach { pipClassDescriptor ->
                 val pipClass = mutableClassDefBy(pipClassDescriptor)
                 val paramsBuilder = requireExactlyOne(
