@@ -63,6 +63,7 @@ import app.morphe.patcher.resource.resourceId
 import app.morphe.patcher.string
 import app.morphe.patcher.util.getReference
 import app.morphe.patcher.util.p0Register
+import app.morphe.patcher.util.numberOfParameterRegisters
 import app.morphe.patcher.util.proxy.mutableTypes.MutableClass
 import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
 import app.morphe.patcher.util.registersUsed
@@ -84,6 +85,10 @@ private const val LIST_DESCRIPTOR = "Ljava/util/List;"
 private const val CONTEXT_DESCRIPTOR = "Landroid/content/Context;"
 private const val FUNCTION0_DESCRIPTOR = "Lkotlin/jvm/functions/Function0;"
 private const val ESSENTY_BACK_HANDLER_PACKAGE = "Lcom/arkivanov/essenty/backhandler/"
+private const val PLAYER_VIEW_CLASS = "Landroidx/media3/ui/PlayerView;"
+private const val WATCH_HISTORY_CLASS = "Lapp/morphe/extension/newx/misc/IbrahimWatchHistory;"
+private const val ATTACH_WATCH_HISTORY_HOOK =
+    "$WATCH_HISTORY_CLASS->attachPlayerView(Ljava/lang/Object;)V"
 private const val KSERIALIZER_DESCRIPTOR = "Lkotlinx/serialization/KSerializer;"
 private const val NAV_BAR_CATALOG_DESCRIPTOR = "Lapp/morphe/extension/newx/misc/NavBarCatalog;"
 private const val NAV_BAR_REPLACEMENT_DESCRIPTOR = "Lapp/morphe/extension/newx/misc/NavBarReplacement;"
