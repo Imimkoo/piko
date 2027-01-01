@@ -5,7 +5,7 @@ on:
     branches:
       - ibrahim/x-12.54.4-history-backup-arm64
     paths:
-      - .github/workflows/build-ibrahim-x-12.54.4.yml
+      - .github/workflows/build-ibrahim-x-12.54.4-history-backup.yml
       - patches/src/main/kotlin/app/crimera/patches/newx/misc/ibrahimbuffer/**
       - extensions/newx/src/main/java/app/morphe/extension/newx/misc/Ibrahim**
       - extensions/newx/src/main/java/app/morphe/extension/newx/settings/IbrahimWatchHistorySettingsAction.java
