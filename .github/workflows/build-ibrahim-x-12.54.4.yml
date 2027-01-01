@@ -1,15 +1,18 @@
-name: Build Ibrahim X 12.54.4 — full Ibrahim feature pack
+name: Build Ibrahim X 12.54.4 — Piko full feature pack (Arabic)
 
 on:
   push:
     branches:
-      - ibrahim/x-12.54.4-full-ibrahim-suite
+      - ibrahim/x-12.54.4-piko-full-arabic
     paths:
       - .github/workflows/build-ibrahim-x-12.54.4.yml
       - patches/src/main/kotlin/app/crimera/patches/newx/misc/ibrahimbuffer/**
       - extensions/newx/src/main/java/app/morphe/extension/newx/misc/Ibrahim**
       - extensions/newx/src/main/java/app/morphe/extension/newx/settings/IbrahimWatchHistorySettingsAction.java
       - patches/src/main/kotlin/app/crimera/patches/newx/**
+      - extensions/newx/src/main/java/app/morphe/extension/newx/**
+      - patches/src/main/resources/addresources/values-ar/**
+      - patches/src/main/resources/addresources/values-ar-rSA/**
   workflow_dispatch:
 
 permissions:
@@ -28,7 +31,7 @@ jobs:
       - name: Checkout Ibrahim X 12.54.4 source
         uses: actions/checkout@v7
         with:
-          ref: ibrahim/x-12.54.4-full-ibrahim-suite
+          ref: ibrahim/x-12.54.4-piko-full-arabic
           persist-credentials: false
 
       - name: Setup Java 17 for Piko
@@ -179,7 +182,6 @@ jobs:
           mkdir -p output
           PATCH_ARGS=(
             --patches "$MPP_PATH"
-            --exclusive
             --enable "Ibrahim: Buffer Control"
             --enable "NewX: Clone"
             --enable "NewX: Remove ads"
@@ -188,7 +190,7 @@ jobs:
             --enable "NewX: Unlock downloads"
             --enable "NewX: Translator"
             -OpackageName=com.twitter.android.ibrahim
-            "-OappName=X"
+            "-OappName=إبراهيم X"
             --keystore ibrahim-release.p12
             --keystore-password "$IBRAHIM_SIGNING_STORE_PASSWORD"
             --keystore-entry-alias "$IBRAHIM_SIGNING_KEY_ALIAS"
@@ -230,7 +232,7 @@ jobs:
           PACKAGE="$("$AAPT2" dump packagename "$APK")"
           echo "APK package name: $PACKAGE"
           test "$PACKAGE" = "com.twitter.android.ibrahim"
-          grep -F "application-label:'X'" output/patched-badging.txt
+          grep -F "application-label:'إبراهيم X'" output/patched-badging.txt
           "$AAPT2" dump resources "$APK" > output/resources-dump.txt
           grep -Fq "piko_newx_ibrahim_buffer_menu_action_title" output/resources-dump.txt
           grep -Fq "piko_newx_ibrahim_background_audio_title" output/resources-dump.txt
@@ -271,6 +273,11 @@ jobs:
           grep -Fq "Applied: NewX: Inline download button" output/morphe-patch.log
           grep -Fq "Applied: NewX: Unlock downloads" output/morphe-patch.log
           grep -Fq "Applied: NewX: Translator" output/morphe-patch.log
+          grep -Fq "Applied: NewX: Client-side bookmark folders" output/morphe-patch.log
+          grep -Fq "Applied: NewX: Crash logs" output/morphe-patch.log
+          grep -Fq "Applied: NewX: Customize navigation bar" output/morphe-patch.log
+          grep -Fq "Applied: NewX: Feature switch overrides" output/morphe-patch.log
+          grep -Fq "Applied: NewX: Theme" output/morphe-patch.log
           echo "X 12.54.4 Ibrahim patch and APK integration verified."
 
       - name: Upload Ibrahim X 12.54.4 build and evidence
