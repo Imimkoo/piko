@@ -250,6 +250,14 @@ final class BookmarkFoldersScreen {
         show(activity, null);
     }
 
+    static void showFolder(Activity activity, String folderId) {
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
+        new BookmarkFoldersScreen(
+                activity,
+                new SavedViewState(ROUTE_FOLDER, folderId, "", 0, 0)
+        );
+    }
+
     static void show(Activity activity, @Nullable SavedViewState restoredState) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
         new BookmarkFoldersScreen(activity, restoredState);
