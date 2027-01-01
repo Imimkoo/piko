@@ -1,26 +1,15 @@
 package app.morphe.extension.newx.misc;
 
 import android.app.Activity;
-import android.app.Application;
-import android.app.LocaleManager;
 import android.content.Context;
-import android.content.res.Configuration;
-import android.graphics.Rect;
-import android.os.Build;
-import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
-import android.os.LocaleList;
-import android.os.SystemClock;
 import android.util.Log;
 import android.view.View;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
-import java.util.ArrayList;
+import java.lang.reflect.Proxy;
+import java.lang.ref.WeakReference;
 import java.util.Collections;
-import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.WeakHashMap;
 import java.util.concurrent.ExecutorService;
@@ -29,21 +18,14 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import app.morphe.extension.newx.bookmarks.BookmarkFolders;
-import app.morphe.extension.crimera.settings.SettingsRegistry;
 import app.morphe.extension.shared.Utils;
 
 /**
- * Automatic watch history backed by Piko's local bookmark-folder JSON store.
- * Each Media3 PlayerView is tracked independently of Ibrahim Buffer Control.
- * A visible, non-ad video is saved on its first observed playing sample.
+ * Event-driven watch history using X's own Media3 player events and Piko's existing
+ * local bookmark-folder store. No timer, view-tree scan, polling, or network request.
  */
 public final class IbrahimWatchHistory {
     private static final String TAG = "IbrahimWatchHistory";
-    private static final long MIN_WATCHED_MS = 0L;
-    private static final long SCAN_INTERVAL_MS = 300L;
-    private static final String WATCH_HISTORY_SETTING_ID =
-            "newx.post_actions_media.ibrahim_buffer.watch_history_enabled";
-    private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final ExecutorService STORAGE = Executors.newSingleThreadExecutor(r -> {
         Thread thread = new Thread(r, "Ibrahim-Watch-History");
         thread.setDaemon(true);
@@ -51,10 +33,6 @@ public final class IbrahimWatchHistory {
     });
     private static final Map<Object, PlayerTrack> PLAYERS =
             Collections.synchronizedMap(new WeakHashMap<>());
-    private static volatile Application application;
-    private static volatile Activity resumedActivity;
-    private static volatile boolean installed;
-    private static volatile boolean scanScheduled;
 
     private static final Pattern STATUS_PATH = Pattern.compile(
             "(?:ext_tw_video|amplify_video|tweet_video|/status/)/?(\\d{8,25})",
@@ -65,46 +43,20 @@ public final class IbrahimWatchHistory {
             Pattern.CASE_INSENSITIVE
     );
 
-    private static final Runnable SCAN = new Runnable() {
-        @Override public void run() {
-            scanScheduled = false;
-            Activity activity = resumedActivity;
-            if (!isUsable(activity)) return;
-
-            List<Object> players;
-            synchronized (PLAYERS) {
-                players = new ArrayList<>(PLAYERS.keySet());
-            }
-            for (Object player : players) {
-                if (player == null) continue;
-                PlayerTrack track = PLAYERS.get(player);
-                if (track == null) continue;
-                View view = track.view.get();
-                if (view == null || !view.isAttachedToWindow()) {
-                    PLAYERS.remove(player);
-                    continue;
-                }
-                long now = SystemClock.elapsedRealtime();
-                if (!view.isShown() || invoke(view, "getPlayer") != player) {
-                    track.lastSampleElapsedMs = now;
-                    continue;
-                }
-                Rect visible = new Rect();
-                if (!view.getGlobalVisibleRect(visible) || visible.isEmpty()) {
-                    track.lastSampleElapsedMs = now;
-                    continue;
-                }
-                recordIfQualified(player, track, now);
-            }
-            scheduleScan();
-        }
-    };
+    private static volatile Context appContext;
 
     private IbrahimWatchHistory() { }
 
-    /** Called after X's Media3 PlayerView.setPlayer receives its player. */
+    /** Called once from Piko's existing application initialization hook. */
+    public static void install() {
+        Context context = Utils.getContext();
+        if (context == null) return;
+        Context application = context.getApplicationContext();
+        appContext = application != null ? application : context;
+    }
+
+    /** Called directly after X binds a Media3 PlayerView to its player. */
     public static void attachPlayerView(Object rawView) {
-        if (!installed) install();
         if (!(rawView instanceof View)) return;
         View view = (View) rawView;
         Object player = invoke(view, "getPlayer");
@@ -115,66 +67,63 @@ public final class IbrahimWatchHistory {
             track = new PlayerTrack();
             PLAYERS.put(player, track);
         }
-        track.view = new java.lang.ref.WeakReference<>(view);
-        scheduleScan();
+        track.view = new WeakReference<>(view);
+
+        if (track.listener == null) {
+            attachPlayerEvents(player, track);
+        }
+
+        // A player can already be active when X attaches the view.
+        recordCurrentPlayback(player, track);
     }
 
-    /** Initializes Arabic locale and a scanner independent of Ibrahim Buffer Control. */
-    public static synchronized void install() {
-        if (installed) return;
-        Context context = Utils.getContext();
-        if (context == null) return;
-        Context appContext = context.getApplicationContext();
-        if (!(appContext instanceof Application)) return;
-
-        Application app = (Application) appContext;
-        application = app;
-        setArabicAsDefault(app);
-        app.registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
-            @Override public void onActivityCreated(Activity activity, Bundle state) { }
-            @Override public void onActivityStarted(Activity activity) { }
-            @Override public void onActivityResumed(Activity activity) {
-                resumedActivity = activity;
-                scheduleScan();
-            }
-            @Override public void onActivityPaused(Activity activity) {
-                if (activity.isInPictureInPictureMode()) {
-                    resumedActivity = activity;
-                } else if (resumedActivity == activity) {
-                    resumedActivity = null;
-                }
-            }
-            @Override public void onActivityStopped(Activity activity) { }
-            @Override public void onActivitySaveInstanceState(Activity activity, Bundle state) { }
-            @Override public void onActivityDestroyed(Activity activity) {
-                if (resumedActivity == activity) resumedActivity = null;
-            }
-        });
-        installed = true;
-        STORAGE.execute(() -> BookmarkFolders.ensureWatchHistoryFolder(app));
-    }
-
-    /** Opens the Piko folder screen directly at the automatically maintained history folder. */
-    public static void show(Activity activity) {
-        BookmarkFolders.openWatchHistory(activity);
-    }
-
-    private static void scheduleScan() {
-        if (resumedActivity == null || scanScheduled) return;
-        scanScheduled = true;
-        MAIN.postDelayed(SCAN, SCAN_INTERVAL_MS);
-    }
-
-    private static void recordIfQualified(Object player, PlayerTrack track, long now) {
+    private static void attachPlayerEvents(Object player, PlayerTrack track) {
         try {
+            ClassLoader loader = player.getClass().getClassLoader();
+            Class<?> listenerClass = Class.forName(
+                    "androidx.media3.common.Player$Listener", false, loader);
+            WeakReference<Object> playerReference = new WeakReference<>(player);
+
+            Object listener = Proxy.newProxyInstance(
+                    loader,
+                    new Class<?>[]{listenerClass},
+                    (proxy, method, args) -> {
+                        String name = method.getName();
+                        if ("onIsPlayingChanged".equals(name)) {
+                            if (args != null && args.length > 0 && Boolean.TRUE.equals(args[0])) {
+                                Object current = playerReference.get();
+                                if (current != null) recordCurrentPlayback(current, track);
+                            }
+                        } else if ("onMediaItemTransition".equals(name)
+                                || "onPlaybackStateChanged".equals(name)
+                                || "onEvents".equals(name)) {
+                            Object current = playerReference.get();
+                            if (current != null) recordCurrentPlayback(current, track);
+                        }
+
+                        if (method.getDeclaringClass() == Object.class) {
+                            if ("toString".equals(name)) return "IbrahimWatchHistoryListener";
+                            if ("hashCode".equals(name)) return System.identityHashCode(proxy);
+                            if ("equals".equals(name)) return proxy == (args == null ? null : args[0]);
+                        }
+                        return defaultValue(method.getReturnType());
+                    });
+
+            Method addListener = player.getClass().getMethod("addListener", listenerClass);
+            addListener.invoke(player, listener);
+            track.listener = listener;
+        } catch (Throwable error) {
+            Log.w(TAG, "Could not attach the native Media3 playback listener", error);
+        }
+    }
+
+    private static void recordCurrentPlayback(Object player, PlayerTrack track) {
+        try {
+            if (!Boolean.TRUE.equals(invoke(player, "isPlaying"))) return;
+            if (Boolean.TRUE.equals(invoke(player, "isPlayingAd"))) return;
+
             Object mediaItem = invoke(player, "getCurrentMediaItem");
-            if (mediaItem == null) {
-                track.lastSampleElapsedMs = now;
-                track.wasPlaying = false;
-                track.savedThisPlayback = false;
-                IbrahimVideoTranslationOverlay.clear(track.view.get());
-                return;
-            }
+            if (mediaItem == null) return;
 
             Object metadata = property(mediaItem, "mediaMetadata");
             Object localConfiguration = property(mediaItem, "localConfiguration");
@@ -187,56 +136,25 @@ public final class IbrahimWatchHistory {
                     asString(property(metadata, "subtitle"))
             );
             String postId = extractPostId(mediaId, mediaUri, metadataText);
-            View playerView = track.view.get();
-            if (postId.isEmpty()) {
-                track.lastSampleElapsedMs = now;
-                track.wasPlaying = false;
-                track.savedThisPlayback = false;
-                IbrahimVideoTranslationOverlay.clear(playerView);
-                return;
-            }
+            if (postId.isEmpty()) return;
 
-            IbrahimVideoTranslationOverlay.update(playerView, postId);
-
-            if (Boolean.TRUE.equals(invoke(player, "isPlayingAd"))) {
-                track.lastSampleElapsedMs = now;
-                track.wasPlaying = false;
-                track.savedThisPlayback = false;
-                IbrahimVideoTranslationOverlay.clear(playerView);
-                return;
-            }
-            if (!Boolean.TRUE.equals(invoke(player, "isPlaying"))) {
-                track.lastSampleElapsedMs = now;
-                track.wasPlaying = false;
-                return;
-            }
-
-            if (!postId.equals(track.currentPostId)) {
-                track.currentPostId = postId;
-                track.watchedMs = 0L;
-                track.savedThisPlayback = false;
-                track.wasPlaying = false;
-                track.lastSampleElapsedMs = now;
-            }
-            if (!track.wasPlaying) {
-                track.wasPlaying = true;
-                track.savedThisPlayback = false;
-                track.watchedMs = 0L;
-                track.lastSampleElapsedMs = now;
-            } else {
-                long previous = track.lastSampleElapsedMs;
-                long elapsed = previous <= 0L ? 0L : now - previous;
-                // The scanner normally ticks every 300 ms. Ignore long gaps rather than
-                // counting time spent paused, hidden, or stalled as watched time.
-                if (elapsed > 0L && elapsed <= SCAN_INTERVAL_MS * 2L) {
-                    track.watchedMs += elapsed;
+            synchronized (track) {
+                if (!postId.equals(track.currentPostId)) {
+                    track.currentPostId = postId;
+                    track.savedThisPlayback = false;
+                    track.pendingPostId = "";
                 }
-                track.lastSampleElapsedMs = now;
+                if (track.savedThisPlayback || postId.equals(track.pendingPostId)) return;
+                track.pendingPostId = postId;
             }
 
-            if (track.watchedMs < MIN_WATCHED_MS) return;
-            if (!SettingsRegistry.getBooleanOrDefault(WATCH_HISTORY_SETTING_ID, true)) return;
-            if (track.savedThisPlayback || postId.equals(track.pendingPostId)) return;
+            Context context = appContext != null ? appContext : Utils.getContext();
+            if (context == null) {
+                synchronized (track) { track.pendingPostId = ""; }
+                return;
+            }
+            Context savedContext = context.getApplicationContext() != null
+                    ? context.getApplicationContext() : context;
 
             String title = firstNonEmpty(
                     asString(property(metadata, "title")),
@@ -248,39 +166,36 @@ public final class IbrahimWatchHistory {
             String artwork = clean(asString(property(metadata, "artworkUri")));
             if (!isHttpUrl(artwork)) artwork = "";
 
-            Context context = application != null ? application : Utils.getContext();
-            if (context == null) return;
-            Context savedContext = context.getApplicationContext() != null
-                    ? context.getApplicationContext() : context;
-
-            track.pendingPostId = postId;
             final String savedId = postId;
             final String savedTitle = title;
             final String savedArtwork = artwork;
             STORAGE.execute(() -> {
-                boolean saved = false;
+                boolean stored = false;
                 try {
-                    saved = BookmarkFolders.recordWatchedVideo(
-                            savedContext, savedId, savedTitle, savedArtwork
-                    );
+                    // Piko writes only to its private JSON folder store; it does not
+                    // download the video, thumbnail, or any additional media.
+                    stored = BookmarkFolders.recordWatchedVideo(
+                            savedContext, savedId, savedTitle, savedArtwork);
                 } catch (Throwable error) {
-                    Log.w(TAG, "Could not add video to Piko watch history", error);
+                    Log.w(TAG, "Could not save the video to Piko watch history", error);
                 }
-                final boolean stored = saved;
-                MAIN.post(() -> {
-                    PlayerTrack current = PLAYERS.get(player);
-                    if (current == track && savedId.equals(current.pendingPostId)) {
-                        current.pendingPostId = "";
-                        if (stored) {
-                            current.savedPostId = savedId;
-                            current.savedThisPlayback = true;
+                synchronized (track) {
+                    if (savedId.equals(track.pendingPostId)) {
+                        track.pendingPostId = "";
+                        if (stored && savedId.equals(track.currentPostId)) {
+                            track.savedThisPlayback = true;
                         }
                     }
-                });
+                }
             });
         } catch (Throwable error) {
-            Log.w(TAG, "Could not inspect the current X video", error);
+            Log.w(TAG, "Could not read the active X media item", error);
         }
+    }
+
+    /** Opens the existing Piko-generated 'السجل' folder. */
+    public static void show(Activity activity) {
+        BookmarkFolders.openWatchHistory(activity);
     }
 
     private static String extractPostId(String mediaId, String mediaUri, String metadataText) {
@@ -310,33 +225,6 @@ public final class IbrahimWatchHistory {
 
     private static boolean isHttpUrl(String value) {
         return value != null && (value.startsWith("https://") || value.startsWith("http://"));
-    }
-
-    private static void setArabicAsDefault(Application app) {
-        try {
-            Locale arabic = Locale.forLanguageTag("ar");
-            Locale.setDefault(arabic);
-            Configuration configuration = app.getResources().getConfiguration();
-            if (!"ar".equals(configuration.getLocales().get(0).getLanguage())) {
-                configuration.setLocales(new LocaleList(arabic));
-                app.getResources().updateConfiguration(configuration, app.getResources().getDisplayMetrics());
-            }
-            if (Build.VERSION.SDK_INT >= 33) {
-                LocaleManager manager = app.getSystemService(LocaleManager.class);
-                if (manager != null) {
-                    LocaleList current = manager.getApplicationLocales();
-                    if (current.isEmpty() || !"ar".equals(current.get(0).getLanguage())) {
-                        manager.setApplicationLocales(LocaleList.forLanguageTags("ar"));
-                    }
-                }
-            }
-        } catch (Throwable error) {
-            Log.w(TAG, "Could not force Arabic app locale", error);
-        }
-    }
-
-    private static boolean isUsable(Activity activity) {
-        return activity != null && !activity.isFinishing() && !activity.isDestroyed();
     }
 
     private static Object property(Object target, String name) {
@@ -384,6 +272,15 @@ public final class IbrahimWatchHistory {
         throw new NoSuchMethodException(name);
     }
 
+    private static Object defaultValue(Class<?> type) {
+        if (type == boolean.class) return false;
+        if (type == int.class) return 0;
+        if (type == long.class) return 0L;
+        if (type == float.class) return 0f;
+        if (type == double.class) return 0d;
+        return null;
+    }
+
     private static String asString(Object value) {
         return value == null ? "" : String.valueOf(value);
     }
@@ -392,18 +289,11 @@ public final class IbrahimWatchHistory {
         return value == null ? "" : value.trim();
     }
 
-    private static long number(Object value, long fallback) {
-        return value instanceof Number ? ((Number) value).longValue() : fallback;
-    }
-
     private static final class PlayerTrack {
-        java.lang.ref.WeakReference<View> view = new java.lang.ref.WeakReference<>(null);
+        WeakReference<View> view = new WeakReference<>(null);
+        Object listener;
         String currentPostId = "";
-        String savedPostId = "";
         String pendingPostId = "";
-        boolean wasPlaying;
         boolean savedThisPlayback;
-        long watchedMs;
-        long lastSampleElapsedMs;
     }
 }
