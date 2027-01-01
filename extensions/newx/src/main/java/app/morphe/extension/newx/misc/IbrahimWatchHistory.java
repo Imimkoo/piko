@@ -29,6 +29,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import app.morphe.extension.newx.bookmarks.BookmarkFolders;
+import app.morphe.extension.crimera.settings.SettingsRegistry;
 import app.morphe.extension.shared.Utils;
 
 /**
@@ -38,8 +39,10 @@ import app.morphe.extension.shared.Utils;
  */
 public final class IbrahimWatchHistory {
     private static final String TAG = "IbrahimWatchHistory";
-    private static final long MIN_WATCHED_MS = 2_000L;
+    private static final long MIN_WATCHED_MS = 0L;
     private static final long SCAN_INTERVAL_MS = 300L;
+    private static final String WATCH_HISTORY_SETTING_ID =
+            "newx.post_actions_media.ibrahim_buffer.watch_history_enabled";
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final ExecutorService STORAGE = Executors.newSingleThreadExecutor(r -> {
         Thread thread = new Thread(r, "Ibrahim-Watch-History");
@@ -198,11 +201,20 @@ public final class IbrahimWatchHistory {
             }
             if (!Boolean.TRUE.equals(invoke(player, "isPlaying"))) {
                 track.lastSampleElapsedMs = now;
+                track.wasPlaying = false;
                 return;
             }
 
             if (!postId.equals(track.currentPostId)) {
                 track.currentPostId = postId;
+                track.watchedMs = 0L;
+                track.savedThisPlayback = false;
+                track.wasPlaying = false;
+                track.lastSampleElapsedMs = now;
+            }
+            if (!track.wasPlaying) {
+                track.wasPlaying = true;
+                track.savedThisPlayback = false;
                 track.watchedMs = 0L;
                 track.lastSampleElapsedMs = now;
             } else {
@@ -217,7 +229,8 @@ public final class IbrahimWatchHistory {
             }
 
             if (track.watchedMs < MIN_WATCHED_MS) return;
-            if (postId.equals(track.savedPostId) || postId.equals(track.pendingPostId)) return;
+            if (!SettingsRegistry.getBooleanOrDefault(WATCH_HISTORY_SETTING_ID, true)) return;
+            if (track.savedThisPlayback || postId.equals(track.pendingPostId)) return;
 
             String title = firstNonEmpty(
                     asString(property(metadata, "title")),
@@ -252,7 +265,10 @@ public final class IbrahimWatchHistory {
                     PlayerTrack current = PLAYERS.get(player);
                     if (current == track && savedId.equals(current.pendingPostId)) {
                         current.pendingPostId = "";
-                        if (stored) current.savedPostId = savedId;
+                        if (stored) {
+                            current.savedPostId = savedId;
+                            current.savedThisPlayback = true;
+                        }
                     }
                 });
             });
@@ -379,6 +395,8 @@ public final class IbrahimWatchHistory {
         String currentPostId = "";
         String savedPostId = "";
         String pendingPostId = "";
+        boolean wasPlaying;
+        boolean savedThisPlayback;
         long watchedMs;
         long lastSampleElapsedMs;
     }
