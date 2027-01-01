@@ -356,8 +356,18 @@ public final class IbrahimBufferControl {
                 || getNativeBackgroundMinDurationSeconds() <= 0) {
             return;
         }
-        Object player = getActivePlayer();
-        if (player != null) disableVideoTrackForAudioOnly(player);
+        ArrayDeque<Object> players;
+        synchronized (PLAYER_VIEWS) {
+            players = new ArrayDeque<>(PLAYER_VIEWS.keySet());
+        }
+        for (Object player : players) {
+            if (isPlaybackRequested(player)) disableVideoTrackForAudioOnly(player);
+        }
+    }
+
+    private static boolean isPlaybackRequested(Object player) {
+        return Boolean.TRUE.equals(invoke(player, "isPlaying"))
+                || Boolean.TRUE.equals(invoke(player, "getPlayWhenReady"));
     }
 
     private static void disableVideoTrackForAudioOnly(Object player) {
@@ -419,7 +429,7 @@ public final class IbrahimBufferControl {
                 Object player = entry.getKey();
                 View view = entry.getValue() == null ? null : entry.getValue().get();
                 if (player == null || view == null || !view.isAttachedToWindow()) continue;
-                if (Boolean.TRUE.equals(invoke(player, "isPlaying"))) {
+                if (isPlaybackRequested(player)) {
                     playingView = view;
                     break;
                 }
