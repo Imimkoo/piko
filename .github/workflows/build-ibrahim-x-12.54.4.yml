@@ -182,6 +182,7 @@ jobs:
           mkdir -p output
           PATCH_ARGS=(
             --patches "$MPP_PATH"
+            --continue-on-error
             --enable "Ibrahim: Buffer Control"
             --enable "NewX: Clone"
             --enable "NewX: Remove ads"
@@ -273,6 +274,11 @@ jobs:
           grep -Fq "Applied: NewX: Inline download button" output/morphe-patch.log
           grep -Fq "Applied: NewX: Unlock downloads" output/morphe-patch.log
           grep -Fq "Applied: NewX: Translator" output/morphe-patch.log
+          grep -Fq "Applied: NewX: Client-side bookmark folders" output/morphe-patch.log
+          grep -Fq "Applied: NewX: Crash logs" output/morphe-patch.log
+          grep -Fq "Applied: NewX: Customize navigation bar" output/morphe-patch.log
+          grep -Fq "Applied: NewX: Feature switch overrides" output/morphe-patch.log
+          grep -Fq "Applied: NewX: Theme" output/morphe-patch.log
           grep -Fq "Applied: NewX: Client-side bookmark folders" output/morphe-patch.log
           grep -Fq "Applied: NewX: Crash logs" output/morphe-patch.log
           grep -Fq "Applied: NewX: Customize navigation bar" output/morphe-patch.log
