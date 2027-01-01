@@ -88,10 +88,22 @@ private const val KSERIALIZER_DESCRIPTOR = "Lkotlinx/serialization/KSerializer;"
 private const val NAV_BAR_CATALOG_DESCRIPTOR = "Lapp/morphe/extension/newx/misc/NavBarCatalog;"
 private const val NAV_BAR_REPLACEMENT_DESCRIPTOR = "Lapp/morphe/extension/newx/misc/NavBarReplacement;"
 private const val DRAWER_SHORTCUT_BOOKMARK_FOLDERS = "DRAWER_SHORTCUT_BOOKMARK_FOLDERS"
+private const val IBRAHIM_WATCH_HISTORY_ACTION_DESCRIPTOR =
+    "Lapp/morphe/extension/newx/settings/IbrahimWatchHistorySettingsAction;"
 private const val NAV_BAR_DESTINATION_BOOKMARK_FOLDERS = "BOOKMARK_FOLDERS"
 
 private val STATIC_INVOKES = setOf(Opcode.INVOKE_STATIC, Opcode.INVOKE_STATIC_RANGE)
 private val DIRECT_INVOKES = setOf(Opcode.INVOKE_DIRECT, Opcode.INVOKE_DIRECT_RANGE)
+
+private val PLAYER_VIEW_BINDING_FINGERPRINT =
+    Fingerprint(
+        filters = listOf(
+            methodCall(
+                definingClass = PLAYER_VIEW_CLASS,
+                name = "setPlayer",
+            ),
+        ),
+    )
 
 private const val DID_LONG_CLICK_INLINE_ACTION_LABEL = "DidLongClickInlineActionEntry(inlineActionEntry="
 
@@ -204,6 +216,15 @@ val newXBookmarkFoldersPatch =
                         defaultValue = true,
                     )
                     action(
+                        id = "newx.bookmarks.watch_history",
+                        strings = settingStrings(
+                            "piko_newx_ibrahim_watch_history_title",
+                            summary = "piko_newx_ibrahim_watch_history_summary",
+                        ),
+                        order = 275,
+                        handlerClassDescriptor = IBRAHIM_WATCH_HISTORY_ACTION_DESCRIPTOR,
+                    )
+                    action(
                         id = "newx.bookmarks.open_folders",
                         strings = settingStrings("piko_newx_open_bookmark_folders_title", summary = "piko_newx_open_bookmark_folders_summary"),
                         order = 300,
@@ -221,6 +242,51 @@ val newXBookmarkFoldersPatch =
             val bridgeClass = mutableClassDefBy(BOOKMARK_FOLDERS_DESCRIPTOR)
 
             hookApplicationInit()
+
+            // Watch history follows every Media3 PlayerView, not Ibrahim's buffer settings.
+            val playerViewMethods =
+                PLAYER_VIEW_BINDING_FINGERPRINT
+                    .scopedMatchAll()
+                    .distinctBy { match ->
+                        val method = match.originalMethod
+                        "${method.definingClass}->${method.name}(${method.parameterTypes.joinToString("")})"
+                    }
+            if (playerViewMethods.isEmpty()) {
+                throw PatchException("No Media3 PlayerView.setPlayer call sites were found in X")
+            }
+            var hookedWatchHistoryCalls = 0
+            playerViewMethods.forEach { match ->
+                val method = match.method
+                val setPlayerIndices =
+                    method.instructions.mapIndexedNotNull { index, instruction ->
+                        val reference = instruction.getReference<MethodReference>()
+                        if (reference?.definingClass == PLAYER_VIEW_CLASS &&
+                            reference.name == "setPlayer"
+                        ) index else null
+                    }
+                setPlayerIndices.sortedDescending().forEach { index ->
+                    val invoke = method.instructions[index]
+                    val viewRegister = invoke.registersUsed.firstOrNull()
+                        ?: throw PatchException("Could not identify PlayerView receiver register in $method")
+                    method.insertHook(
+                        index = index + 1,
+                        excludedRegisters = (
+                            (method.p0Register until
+                                (method.p0Register + method.numberOfParameterRegisters)).toList() +
+                                viewRegister
+                            ).distinct(),
+                        relocateBranchTargets = false,
+                    ) {
+                        val viewCopy = scratchRegister(RegisterLimit.BYTE)
+                        move(viewCopy, viewRegister, PLAYER_VIEW_CLASS)
+                        invokeStatic(methodReference(ATTACH_WATCH_HISTORY_HOOK), viewCopy)
+                    }
+                    hookedWatchHistoryCalls++
+                }
+            }
+            if (hookedWatchHistoryCalls == 0) {
+                throw PatchException("Media3 PlayerView.setPlayer hook scan returned no instructions")
+            }
 
             val postActionDispatch = resolvePostActionDispatch(postModels, inlineActionModels)
             val postActionRepoDescriptor = postActionDispatch.parameterTypes[0].toString()
@@ -391,6 +457,7 @@ private fun hookApplicationInit() {
             methodReference("$BOOKMARK_FOLDERS_DESCRIPTOR->init($CONTEXT_DESCRIPTOR)V"),
             applicationOnCreate.p0Register,
         )
+        invokeStatic(methodReference("$WATCH_HISTORY_CLASS->install()V"))
     }
 }
 
