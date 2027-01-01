@@ -26,6 +26,7 @@ public final class AutoTranslate {
     // Provider caches already retain successful text. This small cache shares native result states
     // between presenters of the same post without retaining a presenter or a Compose callback.
     private static final LruCache<String, Object> CACHE = new LruCache<>(32);
+    private static final LruCache<String, String> VIDEO_TRANSLATIONS = new LruCache<>(128);
 
     private AutoTranslate() {}
 
@@ -44,11 +45,19 @@ public final class AutoTranslate {
         String selection = PostTranslator.automaticSelection();
         String source = PostTranslator.readSourceLanguage(presenter);
         String text = PostTranslator.visibleText(model, PostTranslator.readText(presenter));
-        if (!eligible(text, source, PostTranslator.resolveTargetLanguage())
-                || hasNativeTranslation(model)) {
+        String postId = String.valueOf(readIdentity(model));
+        if (!eligible(text, source, PostTranslator.resolveTargetLanguage())) {
             if (previous != null) {
                 previous.cancel();
-                // Clear only content installed by this binding before returning to the native path.
+                render(previous.state, previous.shown, presenter, composer, previous, false);
+                BINDINGS.remove(presenter);
+            }
+            return null;
+        }
+        if (hasNativeTranslation(model)) {
+            cacheVideoTranslation(postId, readNativeTranslationText(model));
+            if (previous != null) {
+                previous.cancel();
                 render(previous.state, previous.shown, presenter, composer, previous, false);
                 BINDINGS.remove(presenter);
             }
@@ -65,6 +74,32 @@ public final class AutoTranslate {
         Object result = render(binding.state, binding.shown, presenter, composer, binding, true);
         UI_STATES.put(result, binding);
         return result;
+    }
+
+    /** Returns the cached native or automatic translation for a post, if it has been rendered. */
+    public static String getCachedTranslation(String postId) {
+        if (postId == null) return "";
+        String key = postId.trim();
+        if (!key.matches("\\d{8,25}")) return "";
+        String value = VIDEO_TRANSLATIONS.get(key);
+        return value == null ? "" : value;
+    }
+
+    private static void cacheVideoTranslation(String postId, String translatedText) {
+        if (postId == null || translatedText == null) return;
+        String id = postId.trim();
+        String text = translatedText.trim();
+        if (!id.matches("\\d{8,25}") || text.isEmpty()) return;
+        VIDEO_TRANSLATIONS.put(id, text);
+    }
+
+    private static String postIdFromRequestKey(String key) {
+        if (key == null) return "";
+        int first = key.indexOf('\\0');
+        if (first < 0) return "";
+        int second = key.indexOf('\\0', first + 1);
+        if (second < 0) return "";
+        return key.substring(first + 1, second).trim();
     }
 
     private static String requestKey(Object presenter, String selection) {
@@ -203,7 +238,10 @@ public final class AutoTranslate {
         public Object invoke(Object value) {
             boolean terminal = isError(value) || isCompleted(value);
             if (terminal) REQUESTS.remove(key, this);
-            if (isCompleted(value)) CACHE.put(key, value);
+            if (isCompleted(value)) {
+                CACHE.put(key, value);
+                cacheVideoTranslation(postIdFromRequestKey(key), readCompletedText(value));
+            }
             for (WeakReference<Binding> reference : listeners) {
                 Binding binding = reference.get();
                 if (binding != null) binding.accept(value);
@@ -238,6 +276,14 @@ public final class AutoTranslate {
     }
 
     private static boolean isCompleted(Object state) {
+        throw unpatched();
+    }
+
+    private static String readCompletedText(Object state) {
+        throw unpatched();
+    }
+
+    private static String readNativeTranslationText(Object model) {
         throw unpatched();
     }
 
