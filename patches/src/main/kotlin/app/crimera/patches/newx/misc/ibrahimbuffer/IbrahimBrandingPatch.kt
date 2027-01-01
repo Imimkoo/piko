@@ -13,7 +13,7 @@ import app.morphe.patcher.patch.resourceXmlOrNull
 val ibrahimBrandingPatch =
     patch(
         name = "Ibrahim: Brand Identity",
-        description = "Changes the launcher identity to Ibrahim X without changing X's package or sign-in flow.",
+        description = "Sets the launcher identity to Ibrahim X 64 for the side-by-side ARM64 build.",
         default = false,
     ) {
         unsupportedOnMount(default = false)
@@ -31,7 +31,7 @@ val ibrahimBrandingPatch =
             resourceXml("AndroidManifest.xml").use { document ->
                 val application = document.elements("application").firstOrNull()
                     ?: throw IllegalStateException("X application manifest node was not found")
-                application.setAttribute("android:label", "إبراهيم X")
+                application.setAttribute("android:label", "إبراهيم X 64")
                 application.setAttribute("android:icon", "@+mipmap/ibrahim_x_icon")
                 application.setAttribute("android:roundIcon", "@+mipmap/ibrahim_x_icon_round")
             }
