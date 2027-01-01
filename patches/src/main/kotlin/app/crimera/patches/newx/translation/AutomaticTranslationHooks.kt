@@ -234,61 +234,6 @@ internal fun Block.readAutomaticModel(path: ResolvedTranslationPath, automatic: 
     label("model_ready")
 }
 
-/**
- * Cache X's native translated-post model whenever its presenter recomposes.
- * The video overlay reads this local cache; the native translator and request lifecycle
- * remain untouched.
- */
-internal fun patchVideoTranslationCache(
-    path: ResolvedTranslationPath,
-    automatic: ResolvedAutomaticTranslationPath,
-) {
-    val idType = automatic.postIdGetter.reference.returnType
-    if (!idType.startsWith("L") && !idType.startsWith("[")) {
-        throw PatchException("NewX post ID getter must return an object for video translation cache: $idType")
-    }
-    val cacheMethod = methodReference(
-        "$VIDEO_TRANSLATION_OVERLAY_DESCRIPTOR->cacheTranslation($OBJECT_DESCRIPTOR$STRING_DESCRIPTOR)V",
-    )
-
-    fun hook(method: MutableMethod, owner: String, modelField: FieldReference) {
-        val parameterRegisters =
-            (method.p0Register until method.p0Register + method.numberOfParameterRegisters).toSet()
-        method.insertHook(
-            index = 0,
-            excludedRegisters = parameterRegisters,
-            relocateBranchTargets = false,
-        ) {
-            val presenter = scratchRegister(RegisterLimit.FOUR_BIT)
-            val model = scratchRegister(RegisterLimit.FOUR_BIT)
-            val postId = scratchRegister(RegisterLimit.FOUR_BIT)
-            val nativeValue = scratchRegister(RegisterLimit.FOUR_BIT)
-            val isTranslated = scratchRegister(RegisterLimit.FOUR_BIT)
-            val translatedPost = scratchRegister(RegisterLimit.FOUR_BIT)
-            val text = scratchRegister(RegisterLimit.FOUR_BIT)
-
-            move(presenter, method.p0Register, OBJECT_DESCRIPTOR)
-            checkCast(presenter, owner)
-            iget(model, presenter, modelField)
-            invokeGetter(automatic.postIdGetter, model)
-            moveResult(postId, idType)
-            invokeGetter(automatic.nativeTranslationGetter, model)
-            moveResult(nativeValue, OBJECT_DESCRIPTOR)
-            ifEqz(nativeValue, Target.Original)
-            instanceOf(isTranslated, nativeValue, automatic.nativeTranslatedType)
-            ifEqz(isTranslated, Target.Original)
-            checkCast(nativeValue, automatic.nativeTranslatedType)
-            invokeStatic(automatic.nativeAdapter, nativeValue)
-            moveResult(translatedPost, automatic.nativeAdapter.returnType)
-            iget(text, translatedPost, automatic.translatedTextField)
-            invokeStatic(cacheMethod, postId, text)
-        }
-    }
-
-    hook(path.presenterComposeMethod, path.presenterDescriptor, path.presenterModelField)
-    hook(automatic.quoteCompose, automatic.quoteCompose.definingClass, automatic.quoteModel)
-}
-
 internal fun patchAutomaticTranslation(path: ResolvedTranslationPath, automatic: ResolvedAutomaticTranslationPath) {
     val extension = mutableClassDefBy(AUTO_TRANSLATOR_DESCRIPTOR)
     fun bridge(name: String, params: String, result: String, locals: Int = 1) =
