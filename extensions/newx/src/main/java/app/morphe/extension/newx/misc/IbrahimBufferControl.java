@@ -143,8 +143,10 @@ public final class IbrahimBufferControl {
                     applyPlaybackPolicy();
                 }
                 @Override public void onActivityPaused(Activity activity) {
-                    if (activity.isInPictureInPictureMode()) pipActive = true;
+                    pipActive = activity.isInPictureInPictureMode();
+                    if (pipActive) appUiHidden = false;
                     if (resumedActivity == activity) resumedActivity = null;
+                    applyPlaybackPolicy();
                 }
                 @Override public void onActivityStopped(Activity activity) {
                     if (activity.isInPictureInPictureMode()) {
