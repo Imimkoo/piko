@@ -125,7 +125,7 @@ internal fun resolveAutomaticTranslationPath(path: ResolvedTranslationPath): Res
             ins.opcode in setOf(Opcode.INVOKE_STATIC, Opcode.INVOKE_STATIC_RANGE) && ref.returnType == translatedType &&
                 ref.parameterTypes.size == 1
         } }
-    }.distinctBy { it.toString() })
+    }.distinctBy { it.toString() }).also { exposeMethod(it) }
     val nativeType = nativeAdapter.parameterTypes.single().toString()
     val nativeGetter = requireExactlyOne("NewX original translation model read", constructors.flatMap { ctor ->
         val instructions = ctor.instructions.toList()
