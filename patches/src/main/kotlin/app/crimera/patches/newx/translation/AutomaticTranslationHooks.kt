@@ -51,6 +51,8 @@ private const val COMPOSER_DESCRIPTOR = "Landroidx/compose/runtime/Composer;"
 private const val GROK_PACKAGE = "Lcom/x/urt/items/post/translate/grok/"
 private const val POST_AUTO_TRANSLATION_FEATURE_FLAG = "grok_translations_post_auto_translation_is_enabled"
 private const val AUTO_TRANSLATOR_DESCRIPTOR = "Lapp/morphe/extension/newx/translation/AutoTranslate;"
+private const val VIDEO_TRANSLATION_OVERLAY_DESCRIPTOR =
+    "Lapp/morphe/extension/newx/misc/IbrahimVideoTranslationOverlay;"
 
 internal data class ResolvedAutomaticTranslationPath(
     val quoteCompose: MutableMethod,
@@ -230,6 +232,59 @@ internal fun Block.readAutomaticModel(path: ResolvedTranslationPath, automatic: 
     label("model_ready")
 }
 
+/**
+ * Cache X's native translated-post model whenever its presenter recomposes.
+ * The video overlay reads this local cache; the native translator and request lifecycle
+ * remain untouched.
+ */
+internal fun patchVideoTranslationCache(
+    path: ResolvedTranslationPath,
+    automatic: ResolvedAutomaticTranslationPath,
+) {
+    val idType = automatic.postIdGetter.reference.returnType
+    if (!idType.startsWith("L") && !idType.startsWith("[")) {
+        throw PatchException("NewX post ID getter must return an object for video translation cache: $idType")
+    }
+    val cacheMethod = methodReference(
+        "$VIDEO_TRANSLATION_OVERLAY_DESCRIPTOR->cacheTranslation($OBJECT_DESCRIPTOR$STRING_DESCRIPTOR)V",
+    )
+
+    fun hook(method: MutableMethod, owner: String, modelField: FieldReference) {
+        val parameterRegisters =
+            (method.p0Register until method.p0Register + method.numberOfParameterRegisters).toSet()
+        method.insertHook(
+            index = 0,
+            excludedRegisters = parameterRegisters,
+            relocateBranchTargets = false,
+        ) {
+            val presenter = scratchRegister(RegisterLimit.FOUR_BIT)
+            val model = scratchRegister(RegisterLimit.FOUR_BIT)
+            val postId = scratchRegister(RegisterLimit.FOUR_BIT)
+            val translated = scratchRegister(RegisterLimit.FOUR_BIT)
+            val isTranslated = scratchRegister(RegisterLimit.FOUR_BIT)
+            val text = scratchRegister(RegisterLimit.FOUR_BIT)
+
+            move(presenter, method.p0Register, OBJECT_DESCRIPTOR)
+            checkCast(presenter, owner)
+            iget(model, presenter, modelField)
+            invokeGetter(automatic.postIdGetter, model)
+            moveResult(postId, idType)
+            invokeGetter(automatic.nativeTranslationGetter, model)
+            moveResult(translated, OBJECT_DESCRIPTOR)
+            ifEqz(translated, Target.Original)
+            instanceOf(isTranslated, translated, automatic.nativeTranslatedType)
+            ifEqz(isTranslated, Target.Original)
+            checkCast(translated, automatic.nativeTranslatedType)
+            invokeGetter(automatic.translatedTextGetter, translated)
+            moveResult(text, STRING_DESCRIPTOR)
+            invokeStatic(cacheMethod, postId, text)
+        }
+    }
+
+    hook(path.presenterComposeMethod, path.presenterDescriptor, path.presenterModelField)
+    hook(automatic.quoteCompose, automatic.quoteCompose.definingClass, automatic.quoteModel)
+}
+
 internal fun patchAutomaticTranslation(path: ResolvedTranslationPath, automatic: ResolvedAutomaticTranslationPath) {
     val extension = mutableClassDefBy(AUTO_TRANSLATOR_DESCRIPTOR)
     fun bridge(name: String, params: String, result: String, locals: Int = 1) =
@@ -276,29 +331,6 @@ internal fun patchAutomaticTranslation(path: ResolvedTranslationPath, automatic:
         moveResult(0, OBJECT_DESCRIPTOR)
         instanceOf(0, 0, automatic.nativeTranslatedType)
         returnValue(0)
-    }
-    val nativeText = bridge("readNativeTranslationText", OBJECT_DESCRIPTOR, STRING_DESCRIPTOR)
-    nativeText.patchBridge {
-        checkCast(nativeText.p0Register, path.presenterModelField.type)
-        invokeGetter(automatic.nativeTranslationGetter, nativeText.p0Register)
-        moveResult(0, OBJECT_DESCRIPTOR)
-        ifEqz(0, Target.Local("no_native_translation"))
-        checkCast(0, automatic.nativeTranslatedType)
-        invokeGetter(automatic.translatedTextGetter, 0)
-        moveResult(0, STRING_DESCRIPTOR)
-        returnObject(0)
-        label("no_native_translation")
-        constInt(0, 0)
-        returnObject(0)
-    }
-    val completedText = bridge("readCompletedText", OBJECT_DESCRIPTOR, STRING_DESCRIPTOR)
-    completedText.patchBridge {
-        checkCast(completedText.p0Register, path.completedConstructor.definingClass)
-        iget(completedText.p0Register, completedText.p0Register, automatic.completedContent)
-        checkCast(completedText.p0Register, automatic.translatedTextGetter.reference.definingClass)
-        invokeGetter(automatic.translatedTextGetter, completedText.p0Register)
-        moveResult(0, STRING_DESCRIPTOR)
-        returnObject(0)
     }
     val event = bridge("eventKind", OBJECT_DESCRIPTOR, "I")
     event.patchBridge {
