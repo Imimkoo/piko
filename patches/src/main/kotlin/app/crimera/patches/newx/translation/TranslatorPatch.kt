@@ -288,7 +288,6 @@ val newXTranslatorPatch =
             // The custom AutoTranslate Compose replacement cannot safely call the
             // suspend request handler because its Continuation contract differs.
             patchTranslationBridges(path, automaticPath)
-            patchVideoTranslationCache(path, automaticPath)
             patchInlineRequest(path)
             patchVisibility(path)
         }
@@ -494,7 +493,7 @@ private fun Method.resolveNotePostBodyTextField(): FieldReference {
     return requireExactlyOne("NewX note post body text field in $this", candidates)
 }
 
-internal fun resolveTranslationPath(): ResolvedTranslationPath {
+private fun resolveTranslationPath(): ResolvedTranslationPath {
     val requestClass = GrokTranslateRequestFingerprint.requireSingle("Grok translation request model").originalClassDef
     val requestConstructor = requireExactlyOne(
         "NewX Grok translation request constructor",
