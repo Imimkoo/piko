@@ -494,7 +494,7 @@ private fun Method.resolveNotePostBodyTextField(): FieldReference {
     return requireExactlyOne("NewX note post body text field in $this", candidates)
 }
 
-private fun resolveTranslationPath(): ResolvedTranslationPath {
+internal fun resolveTranslationPath(): ResolvedTranslationPath {
     val requestClass = GrokTranslateRequestFingerprint.requireSingle("Grok translation request model").originalClassDef
     val requestConstructor = requireExactlyOne(
         "NewX Grok translation request constructor",
