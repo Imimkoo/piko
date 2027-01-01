@@ -85,30 +85,14 @@ private const val LIST_DESCRIPTOR = "Ljava/util/List;"
 private const val CONTEXT_DESCRIPTOR = "Landroid/content/Context;"
 private const val FUNCTION0_DESCRIPTOR = "Lkotlin/jvm/functions/Function0;"
 private const val ESSENTY_BACK_HANDLER_PACKAGE = "Lcom/arkivanov/essenty/backhandler/"
-private const val PLAYER_VIEW_CLASS = "Landroidx/media3/ui/PlayerView;"
-private const val WATCH_HISTORY_CLASS = "Lapp/morphe/extension/newx/misc/IbrahimWatchHistory;"
-private const val ATTACH_WATCH_HISTORY_HOOK =
-    "$WATCH_HISTORY_CLASS->attachPlayerView(Ljava/lang/Object;)V"
 private const val KSERIALIZER_DESCRIPTOR = "Lkotlinx/serialization/KSerializer;"
 private const val NAV_BAR_CATALOG_DESCRIPTOR = "Lapp/morphe/extension/newx/misc/NavBarCatalog;"
 private const val NAV_BAR_REPLACEMENT_DESCRIPTOR = "Lapp/morphe/extension/newx/misc/NavBarReplacement;"
 private const val DRAWER_SHORTCUT_BOOKMARK_FOLDERS = "DRAWER_SHORTCUT_BOOKMARK_FOLDERS"
-private const val IBRAHIM_WATCH_HISTORY_ACTION_DESCRIPTOR =
-    "Lapp/morphe/extension/newx/settings/IbrahimWatchHistorySettingsAction;"
 private const val NAV_BAR_DESTINATION_BOOKMARK_FOLDERS = "BOOKMARK_FOLDERS"
 
 private val STATIC_INVOKES = setOf(Opcode.INVOKE_STATIC, Opcode.INVOKE_STATIC_RANGE)
 private val DIRECT_INVOKES = setOf(Opcode.INVOKE_DIRECT, Opcode.INVOKE_DIRECT_RANGE)
-
-private val PLAYER_VIEW_BINDING_FINGERPRINT =
-    Fingerprint(
-        filters = listOf(
-            methodCall(
-                definingClass = PLAYER_VIEW_CLASS,
-                name = "setPlayer",
-            ),
-        ),
-    )
 
 private const val DID_LONG_CLICK_INLINE_ACTION_LABEL = "DidLongClickInlineActionEntry(inlineActionEntry="
 
@@ -221,15 +205,6 @@ val newXBookmarkFoldersPatch =
                         defaultValue = true,
                     )
                     action(
-                        id = "newx.bookmarks.watch_history",
-                        strings = settingStrings(
-                            "piko_newx_ibrahim_watch_history_title",
-                            summary = "piko_newx_ibrahim_watch_history_summary",
-                        ),
-                        order = 275,
-                        handlerClassDescriptor = IBRAHIM_WATCH_HISTORY_ACTION_DESCRIPTOR,
-                    )
-                    action(
                         id = "newx.bookmarks.open_folders",
                         strings = settingStrings("piko_newx_open_bookmark_folders_title", summary = "piko_newx_open_bookmark_folders_summary"),
                         order = 300,
@@ -247,51 +222,6 @@ val newXBookmarkFoldersPatch =
             val bridgeClass = mutableClassDefBy(BOOKMARK_FOLDERS_DESCRIPTOR)
 
             hookApplicationInit()
-
-            // Watch history follows every Media3 PlayerView, not Ibrahim's buffer settings.
-            val playerViewMethods =
-                PLAYER_VIEW_BINDING_FINGERPRINT
-                    .scopedMatchAll()
-                    .distinctBy { match ->
-                        val method = match.originalMethod
-                        "${method.definingClass}->${method.name}(${method.parameterTypes.joinToString("")})"
-                    }
-            if (playerViewMethods.isEmpty()) {
-                throw PatchException("No Media3 PlayerView.setPlayer call sites were found in X")
-            }
-            var hookedWatchHistoryCalls = 0
-            playerViewMethods.forEach { match ->
-                val method = match.method
-                val setPlayerIndices =
-                    method.instructions.mapIndexedNotNull { index, instruction ->
-                        val reference = instruction.getReference<MethodReference>()
-                        if (reference?.definingClass == PLAYER_VIEW_CLASS &&
-                            reference.name == "setPlayer"
-                        ) index else null
-                    }
-                setPlayerIndices.sortedDescending().forEach { index ->
-                    val invoke = method.instructions[index]
-                    val viewRegister = invoke.registersUsed.firstOrNull()
-                        ?: throw PatchException("Could not identify PlayerView receiver register in $method")
-                    method.insertHook(
-                        index = index + 1,
-                        excludedRegisters = (
-                            (method.p0Register until
-                                (method.p0Register + method.numberOfParameterRegisters)).toList() +
-                                viewRegister
-                            ).distinct(),
-                        relocateBranchTargets = false,
-                    ) {
-                        val viewCopy = scratchRegister(RegisterLimit.BYTE)
-                        move(viewCopy, viewRegister, PLAYER_VIEW_CLASS)
-                        invokeStatic(methodReference(ATTACH_WATCH_HISTORY_HOOK), viewCopy)
-                    }
-                    hookedWatchHistoryCalls++
-                }
-            }
-            if (hookedWatchHistoryCalls == 0) {
-                throw PatchException("Media3 PlayerView.setPlayer hook scan returned no instructions")
-            }
 
             val postActionDispatch = resolvePostActionDispatch(postModels, inlineActionModels)
             val postActionRepoDescriptor = postActionDispatch.parameterTypes[0].toString()
@@ -426,7 +356,11 @@ val newXBookmarkFoldersPatch =
                 presenterClass.instanceFields.filter { it.type == postActionRepoDescriptor },
             )
 
-            hookPresenterNavigator(presenterDescriptor, navigatorInterface)
+            hookPresenterNavigator(
+                presenterDescriptor = presenterDescriptor,
+                navigatorInterface = navigatorInterface,
+                contextualPostDescriptor = postModels.contextualPostDescriptor,
+            )
             patchHandleLongPressEntryBridge(
                 bridgeClass = bridgeClass,
                 inlineActionModels = inlineActionModels,
@@ -462,7 +396,7 @@ private fun hookApplicationInit() {
             methodReference("$BOOKMARK_FOLDERS_DESCRIPTOR->init($CONTEXT_DESCRIPTOR)V"),
             applicationOnCreate.p0Register,
         )
-        invokeStatic(methodReference("$WATCH_HISTORY_CLASS->install()V"))
+        invokeStatic(methodReference("Lapp/morphe/extension/newx/misc/Ibrahim;->install($CONTEXT_DESCRIPTOR)V"), applicationOnCreate.p0Register)
     }
 }
 
@@ -1355,6 +1289,7 @@ private fun resolveInlineActionEventHandler(longClickEventDescriptor: String): M
 private fun hookPresenterNavigator(
     presenterDescriptor: String,
     navigatorInterface: String,
+    contextualPostDescriptor: String,
 ) {
     val presenterClass = mutableClassDefBy(presenterDescriptor)
     val ctor = requireExactlyOne(
@@ -1369,6 +1304,11 @@ private fun hookPresenterNavigator(
         params.indices.filter { params[it] == navigatorInterface },
     )
     val navParamReg = ctor.parameterRegister(navParamIndex)
+    val postParamIndex = requireExactlyOne(
+        "NewX inline action presenter contextual-post parameter in $ctor",
+        params.indices.filter { params[it] == contextualPostDescriptor },
+    )
+    val postParamReg = ctor.parameterRegister(postParamIndex)
     val superClass = presenterClass.superclass
         ?: throw PatchException("NewX inline action presenter has no superclass: $presenterDescriptor")
     val superInitIndex = requireExactlyOne(
@@ -1380,17 +1320,29 @@ private fun hookPresenterNavigator(
             ref.definingClass == superClass && ref.name == "<init>" && insn.registersUsed.firstOrNull() == ctor.p0Register
         },
     )
-    ctor.insertHook(superInitIndex + 1, relocateBranchTargets = true) {
-        val reg =
-            if (navParamReg <= 15) {
-                navParamReg
-            } else {
-                scratchRegister(RegisterLimit.FOUR_BIT).also { move(it, navParamReg, navigatorInterface) }
-            }
+    ctor.insertHook(
+        superInitIndex + 1,
+        excludedRegisters = listOf(navParamReg, postParamReg),
+        relocateBranchTargets = true,
+    ) {
+        val navigator = scratchRegister(RegisterLimit.FOUR_BIT)
+        move(navigator, navParamReg, navigatorInterface)
         invokeStatic(
             methodReference("$BOOKMARK_FOLDERS_DESCRIPTOR->trackNavigator($OBJECT_DESCRIPTOR)V"),
-            reg,
+            navigator,
         )
+
+        // This presenter is created as X composes a post's inline action bar.
+        // Record the native post model immediately, without waiting for playback or
+        // running a timer over the timeline.
+        val post = scratchRegister(RegisterLimit.FOUR_BIT)
+        move(post, postParamReg, contextualPostDescriptor)
+        invokeStatic(
+            methodReference("$BOOKMARK_FOLDERS_DESCRIPTOR->recordVisibleVideoPost($OBJECT_DESCRIPTOR)Z"),
+            post,
+        )
+        val ignored = scratchRegister(RegisterLimit.FOUR_BIT)
+        moveResult(ignored, "Z")
     }
 }
 
