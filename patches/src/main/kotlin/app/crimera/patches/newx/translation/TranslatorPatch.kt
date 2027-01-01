@@ -288,6 +288,7 @@ val newXTranslatorPatch =
             // The custom AutoTranslate Compose replacement cannot safely call the
             // suspend request handler because its Continuation contract differs.
             patchTranslationBridges(path, automaticPath)
+            patchVideoTranslationCache(path, automaticPath)
             patchInlineRequest(path)
             patchVisibility(path)
         }
