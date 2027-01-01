@@ -63,6 +63,7 @@ internal data class ResolvedAutomaticTranslationPath(
     val initial: FieldReference,
     val nativeTranslationGetter: ResolvedGetter,
     val nativeTranslatedType: String,
+    val nativeAdapter: MethodReference,
     val startGroup: MethodReference,
     val endGroup: MethodReference,
     val publishContent: MethodReference,
@@ -214,7 +215,7 @@ internal fun resolveAutomaticTranslationPath(path: ResolvedTranslationPath): Res
         Fingerprint(definingClass = GROK_PACKAGE, name = "toString", returnType = STRING_DESCRIPTOR,
             parameters = emptyList(), filters = listOf(string(label))).scopedMatchAllOrNull().orEmpty()).originalClassDef.type
     return ResolvedAutomaticTranslationPath(quoteCompose, quoteModel, stateFactory, stateGetter, stateSetter, initial,
-        nativeGetter, nativeType, start, end, publishContent, idGetter, repository(presenter, compose), repository(quoteClass, quoteCompose),
+        nativeGetter, nativeType, nativeAdapter, start, end, publishContent, idGetter, repository(presenter, compose), repository(quoteClass, quoteCompose),
         completedContent, translatedTextGetter, uiConstructor, event("HideTranslation"), event("RequestTranslation"))
 }
 
@@ -260,8 +261,9 @@ internal fun patchVideoTranslationCache(
             val presenter = scratchRegister(RegisterLimit.FOUR_BIT)
             val model = scratchRegister(RegisterLimit.FOUR_BIT)
             val postId = scratchRegister(RegisterLimit.FOUR_BIT)
-            val translated = scratchRegister(RegisterLimit.FOUR_BIT)
+            val nativeValue = scratchRegister(RegisterLimit.FOUR_BIT)
             val isTranslated = scratchRegister(RegisterLimit.FOUR_BIT)
+            val translatedPost = scratchRegister(RegisterLimit.FOUR_BIT)
             val text = scratchRegister(RegisterLimit.FOUR_BIT)
 
             move(presenter, method.p0Register, OBJECT_DESCRIPTOR)
@@ -270,12 +272,14 @@ internal fun patchVideoTranslationCache(
             invokeGetter(automatic.postIdGetter, model)
             moveResult(postId, idType)
             invokeGetter(automatic.nativeTranslationGetter, model)
-            moveResult(translated, OBJECT_DESCRIPTOR)
-            ifEqz(translated, Target.Original)
-            instanceOf(isTranslated, translated, automatic.nativeTranslatedType)
+            moveResult(nativeValue, OBJECT_DESCRIPTOR)
+            ifEqz(nativeValue, Target.Original)
+            instanceOf(isTranslated, nativeValue, automatic.nativeTranslatedType)
             ifEqz(isTranslated, Target.Original)
-            checkCast(translated, automatic.nativeTranslatedType)
-            invokeGetter(automatic.translatedTextGetter, translated)
+            checkCast(nativeValue, automatic.nativeTranslatedType)
+            invokeStatic(automatic.nativeAdapter, nativeValue)
+            moveResult(translatedPost, automatic.nativeAdapter.returnType)
+            invokeGetter(automatic.translatedTextGetter, translatedPost)
             moveResult(text, STRING_DESCRIPTOR)
             invokeStatic(cacheMethod, postId, text)
         }
