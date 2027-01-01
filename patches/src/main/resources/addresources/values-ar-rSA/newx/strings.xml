@@ -582,5 +582,5 @@
     <string name="save_video">تنزيل الفيديو</string>
     <string name="piko_newx_ibrahim_buffer_menu_action_title">إعدادات بفر إبراهيم</string>
     <string name="piko_newx_ibrahim_watch_history_title">السجل</string>
-    <string name="piko_newx_ibrahim_watch_history_summary">الفيديوهات التي شاهدتها مؤخرًا، مرتبة من الأحدث إلى الأقدم.</string>
+    <string name="piko_newx_ibrahim_watch_history_summary">يحفظ أي فيديو يبدأ تشغيله لمدة ثانيتين تلقائيًا داخل مجلد السجل في مكتبة Piko المحلية، مع دعم النسخ الاحتياطي والاستعادة.</string>
 </resources>
