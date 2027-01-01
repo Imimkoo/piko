@@ -44,7 +44,8 @@ public final class BookmarkFolders {
     private static volatile WeakReference<Object> activeNavigator = new WeakReference<>(null);
 
     private static final int MAX_LIVE_POST_CACHE = 64;
-    private static final String WATCH_HISTORY_FOLDER_NAME = "السجل";
+    private static final String WATCH_HISTORY_FOLDER_NAME = "سجل الفيديوهات";
+    private static final String LEGACY_WATCH_HISTORY_FOLDER_NAME = "السجل";
     private static final int MAX_WATCH_HISTORY_ITEMS = 2000;
 
     private static final FolderReturn<BookmarkFoldersScreen.SavedViewState> MEDIA_GALLERY_RETURN =
@@ -171,7 +172,17 @@ public final class BookmarkFolders {
         if (context == null) return null;
         BookmarkFolderStore store = BookmarkFolderStore.shared();
         for (BookmarkFolderStore.BookmarkFolder folder : store.folders(context)) {
-            if (WATCH_HISTORY_FOLDER_NAME.equalsIgnoreCase(folder.getName().trim())) {
+            String name = folder.getName() == null ? "" : folder.getName().trim();
+            if (WATCH_HISTORY_FOLDER_NAME.equalsIgnoreCase(name)) {
+                return folder.getId();
+            }
+        }
+        // Keep the history already written by previous Ibrahim builds and give it the
+        // requested name instead of creating a second empty folder.
+        for (BookmarkFolderStore.BookmarkFolder folder : store.folders(context)) {
+            String name = folder.getName() == null ? "" : folder.getName().trim();
+            if (LEGACY_WATCH_HISTORY_FOLDER_NAME.equalsIgnoreCase(name)) {
+                store.renameFolder(context, folder.getId(), WATCH_HISTORY_FOLDER_NAME);
                 return folder.getId();
             }
         }
@@ -238,6 +249,66 @@ public final class BookmarkFolders {
             List<String> ids = updated.getPostIds();
             for (int i = ids.size() - 1; i >= MAX_WATCH_HISTORY_ITEMS; i--) {
                 store.removePostFromFolder(context, folderId, ids.get(i));
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Called once when X creates the inline-action presenter for a timeline post.
+     * The native ContextualPost model is inspected directly; only posts containing
+     * actual video media are saved. This uses Piko's existing local snapshot and folder
+     * store and performs no network request or media download.
+     */
+    public static boolean recordVisibleVideoPost(@Nullable Object post) {
+        if (post == null) return false;
+        Context context = Utils.getContext();
+        if (context == null) return false;
+
+        final long numericId;
+        try {
+            numericId = extractPostId(post);
+        } catch (Throwable ignored) {
+            return false;
+        }
+        if (numericId <= 0L) return false;
+        String postId = Long.toString(numericId);
+
+        String folderId = ensureWatchHistoryFolder(context);
+        if (folderId == null) return false;
+        BookmarkFolderStore store = BookmarkFolderStore.shared();
+        BookmarkFolderStore.BookmarkFolder folder = store.folder(context, folderId);
+        if (folder == null || folder.getPostIds().contains(postId)) return false;
+
+        boolean containsVideo = false;
+        try {
+            Iterable<?> media = extractPostMedia(post);
+            if (media != null) {
+                for (Object item : media) {
+                    if (item != null && extractMediaKind(item) == 1) {
+                        containsVideo = true;
+                        break;
+                    }
+                }
+            }
+        } catch (Throwable throwable) {
+            NewXLogger.printException(
+                    () -> "Could not inspect media for automatic video history " + postId,
+                    throwable
+            );
+            return false;
+        }
+        if (!containsVideo) return false;
+
+        BookmarkFolderStore.SavedPost snapshot = snapshotOf(post);
+        if (snapshot == null || !postId.equals(snapshot.getId())) return false;
+        if (!store.addPostToFolder(context, folderId, snapshot)) return false;
+
+        BookmarkFolderStore.BookmarkFolder updated = store.folder(context, folderId);
+        if (updated != null) {
+            List<String> ids = updated.getPostIds();
+            for (int index = ids.size() - 1; index >= MAX_WATCH_HISTORY_ITEMS; index--) {
+                store.removePostFromFolder(context, folderId, ids.get(index));
             }
         }
         return true;
