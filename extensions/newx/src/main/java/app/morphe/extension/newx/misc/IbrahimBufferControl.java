@@ -53,7 +53,6 @@ import java.util.Collections;
 import java.util.Locale;
 import java.util.Map;
 import java.util.WeakHashMap;
-import java.util.function.Consumer;
 
 /**
  * Ibrahim X's player-integrated buffer control.
@@ -95,7 +94,7 @@ public final class IbrahimBufferControl {
     private static final Map<Object, Boolean> PLAYER_IS_PLAYING = Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<Object, WeakReference<View>> PLAYER_VIEWS = Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<Object, Object> ORIGINAL_TRACK_SELECTION_PARAMETERS = Collections.synchronizedMap(new WeakHashMap<>());
-    private static final Map<Activity, Consumer<Object>> PIP_MODE_LISTENERS = Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<Activity, Object> PIP_MODE_LISTENERS = Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<Object, String> PLAYER_CODECS = Collections.synchronizedMap(new WeakHashMap<>());
 
     private static volatile Activity resumedActivity;
@@ -180,20 +179,46 @@ public final class IbrahimBufferControl {
         applyPlaybackPolicy();
     }
 
-    /** X's own ComponentActivity reports PiP transitions; no timer or view scan is used. */
+    /** X's own ComponentActivity reports PiP transitions; resolve its actual listener type. */
     private static void registerPiPModeListener(Activity activity) {
         if (activity == null || Build.VERSION.SDK_INT < 26 || PIP_MODE_LISTENERS.containsKey(activity)) return;
         try {
-            Consumer<Object> listener = info -> {
-                pipActive = Boolean.TRUE.equals(invoke(info, "isInPictureInPictureMode"));
-                if (pipActive) appUiHidden = false;
-                applyPlaybackPolicy();
-            };
-            Method add = activity.getClass().getMethod("addOnPictureInPictureModeChangedListener", Consumer.class);
+            Method add = null;
+            for (Method candidate : activity.getClass().getMethods()) {
+                if ("addOnPictureInPictureModeChangedListener".equals(candidate.getName())
+                        && candidate.getParameterTypes().length == 1
+                        && candidate.getParameterTypes()[0].isInterface()) {
+                    add = candidate;
+                    break;
+                }
+            }
+            if (add == null) {
+                Log.w(TAG, "X native PiP mode listener method was not found");
+                return;
+            }
+
+            Class<?> callbackType = add.getParameterTypes()[0];
+            Object listener = Proxy.newProxyInstance(
+                    callbackType.getClassLoader(),
+                    new Class<?>[]{callbackType},
+                    (proxy, method, args) -> {
+                        if ("accept".equals(method.getName()) && args != null && args.length > 0) {
+                            pipActive = Boolean.TRUE.equals(invoke(args[0], "isInPictureInPictureMode"));
+                            if (pipActive) appUiHidden = false;
+                            applyPlaybackPolicy();
+                            return null;
+                        }
+                        if (method.getDeclaringClass() == Object.class) {
+                            if ("toString".equals(method.getName())) return "IbrahimPiPModeListener";
+                            if ("hashCode".equals(method.getName())) return System.identityHashCode(proxy);
+                            if ("equals".equals(method.getName())) return proxy == (args == null ? null : args[0]);
+                        }
+                        return null;
+                    });
             add.invoke(activity, listener);
             PIP_MODE_LISTENERS.put(activity, listener);
         } catch (Throwable error) {
-            Log.w(TAG, "X native PiP mode listener is unavailable", error);
+            Log.w(TAG, "Could not attach X's native PiP mode listener", error);
         }
     }
 
