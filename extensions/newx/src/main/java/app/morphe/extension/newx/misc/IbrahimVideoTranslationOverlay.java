@@ -19,6 +19,8 @@ import java.util.Collections;
 import java.util.Map;
 import java.util.WeakHashMap;
 
+import app.morphe.extension.crimera.settings.SettingsRegistry;
+
 /**
  * Displays the already-resolved X translation over the active Media3 video surface.
  * It performs no network requests and does not intercept player gestures or controls.
@@ -26,6 +28,8 @@ import java.util.WeakHashMap;
 public final class IbrahimVideoTranslationOverlay {
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final LruCache<String, String> TRANSLATIONS = new LruCache<>(128);
+    private static final String TRANSLATION_OVERLAY_SETTING_ID =
+            "newx.post_actions_media.ibrahim_buffer.translation_overlay";
     private static final Map<View, WeakReference<TextView>> OVERLAYS =
             Collections.synchronizedMap(new WeakHashMap<>());
 
@@ -52,6 +56,11 @@ public final class IbrahimVideoTranslationOverlay {
         if (playerView == null) return;
         if (Looper.myLooper() != Looper.getMainLooper()) {
             MAIN.post(() -> update(playerView, postId));
+            return;
+        }
+
+        if (!SettingsRegistry.getBooleanOrDefault(TRANSLATION_OVERLAY_SETTING_ID, true)) {
+            clear(playerView);
             return;
         }
 
