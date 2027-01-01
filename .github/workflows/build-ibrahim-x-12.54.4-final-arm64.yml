@@ -147,7 +147,9 @@ jobs:
           grep -Fq "SystemClock.elapsedRealtime()" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimWatchHistory.java
           grep -Fq "track.watchedMs += elapsed" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimWatchHistory.java
           grep -Fq "IbrahimVideoTranslationOverlay.update" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimWatchHistory.java
-          grep -Fq "AutoTranslate.getCachedTranslation(postId)" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimVideoTranslationOverlay.java
+          grep -Fq "cacheTranslation(Object rawPostId" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimVideoTranslationOverlay.java
+          grep -Fq "String translation = getCachedTranslation(postId)" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimVideoTranslationOverlay.java
+          grep -Fq "patchVideoTranslationCache(path, automaticPath)" patches/src/main/kotlin/app/crimera/patches/newx/translation/TranslatorPatch.kt
           ./gradlew --no-daemon clean buildAndroid
 
           mkdir -p /tmp/ibrahim-buffer-policy-test/classes
@@ -319,8 +321,8 @@ jobs:
                   b"IbrahimWatchHistory",
                   b"IbrahimVideoTranslationOverlay",
                   b"getCachedTranslation",
-                  b"readCompletedText",
-                  b"readNativeTranslationText",
+                  b"cacheTranslation",
+                  b"getCachedTranslation",
                   b"recordIfQualified",
                   b"getNativeBackgroundMinDurationSeconds",
                   b"AutoTranslate",
