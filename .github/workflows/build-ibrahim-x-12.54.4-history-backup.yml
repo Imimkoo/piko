@@ -1,9 +1,9 @@
-name: Build Ibrahim X 12.54.4 — Watch History Backup/Restore (ARM32)
+name: Build Ibrahim X 12.54.4 — Automatic Piko Watch History (ARM32)
 
 on:
   push:
     branches:
-      - ibrahim/x-12.54.4-history-backup-arm64
+      - ibrahim/x-12.54.4-watch-history-auto-piko-arm32
     paths:
       - .github/workflows/build-ibrahim-x-12.54.4-history-backup.yml
       - patches/src/main/kotlin/app/crimera/patches/newx/misc/ibrahimbuffer/**
@@ -31,7 +31,7 @@ jobs:
       - name: Checkout Ibrahim X 12.54.4 source
         uses: actions/checkout@v7
         with:
-          ref: ibrahim/x-12.54.4-history-backup-arm64
+          ref: ibrahim/x-12.54.4-watch-history-auto-piko-arm32
           persist-credentials: false
 
       - name: Setup Java 17 for Piko
