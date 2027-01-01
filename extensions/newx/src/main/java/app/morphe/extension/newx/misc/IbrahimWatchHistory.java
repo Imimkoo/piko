@@ -11,6 +11,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.LocaleList;
+import android.os.SystemClock;
 import android.util.Log;
 import android.view.View;
 
@@ -80,10 +81,17 @@ public final class IbrahimWatchHistory {
                     PLAYERS.remove(player);
                     continue;
                 }
-                if (!view.isShown() || invoke(view, "getPlayer") != player) continue;
+                long now = SystemClock.elapsedRealtime();
+                if (!view.isShown() || invoke(view, "getPlayer") != player) {
+                    track.lastSampleElapsedMs = now;
+                    continue;
+                }
                 Rect visible = new Rect();
-                if (!view.getGlobalVisibleRect(visible) || visible.isEmpty()) continue;
-                recordIfQualified(player, track);
+                if (!view.getGlobalVisibleRect(visible) || visible.isEmpty()) {
+                    track.lastSampleElapsedMs = now;
+                    continue;
+                }
+                recordIfQualified(player, track, now);
             }
             scheduleScan();
         }
@@ -154,27 +162,70 @@ public final class IbrahimWatchHistory {
         MAIN.postDelayed(SCAN, SCAN_INTERVAL_MS);
     }
 
-    private static void recordIfQualified(Object player, PlayerTrack track) {
+    private static void recordIfQualified(Object player, PlayerTrack track, long now) {
         try {
-            if (!Boolean.TRUE.equals(invoke(player, "isPlaying"))) return;
-            if (Boolean.TRUE.equals(invoke(player, "isPlayingAd"))) return;
-
             Object mediaItem = invoke(player, "getCurrentMediaItem");
-            if (mediaItem == null) return;
+            if (mediaItem == null) {
+                track.lastSampleElapsedMs = now;
+                IbrahimVideoTranslationOverlay.clear(track.view.get());
+                return;
+            }
+
             Object metadata = property(mediaItem, "mediaMetadata");
             Object localConfiguration = property(mediaItem, "localConfiguration");
             String mediaId = clean(asString(property(mediaItem, "mediaId")));
             String mediaUri = clean(asString(property(localConfiguration, "uri")));
-            String postId = extractPostId(mediaId, mediaUri);
-            if (postId.isEmpty()) return;
+            String metadataText = firstNonEmpty(
+                    asString(property(metadata, "description")),
+                    asString(property(metadata, "title")),
+                    asString(property(metadata, "displayTitle")),
+                    asString(property(metadata, "subtitle"))
+            );
+            String postId = extractPostId(mediaId, mediaUri, metadataText);
+            View playerView = track.view.get();
+            if (postId.isEmpty()) {
+                track.lastSampleElapsedMs = now;
+                IbrahimVideoTranslationOverlay.clear(playerView);
+                return;
+            }
 
-            long position = number(invoke(player, "getCurrentPosition"), 0L);
-            if (position < MIN_WATCHED_MS) return;
+            IbrahimVideoTranslationOverlay.update(playerView, postId);
+
+            if (Boolean.TRUE.equals(invoke(player, "isPlayingAd"))) {
+                track.lastSampleElapsedMs = now;
+                IbrahimVideoTranslationOverlay.clear(playerView);
+                return;
+            }
+            if (!Boolean.TRUE.equals(invoke(player, "isPlaying"))) {
+                track.lastSampleElapsedMs = now;
+                return;
+            }
+
+            if (!postId.equals(track.currentPostId)) {
+                track.currentPostId = postId;
+                track.watchedMs = 0L;
+                track.lastSampleElapsedMs = now;
+            } else {
+                long previous = track.lastSampleElapsedMs;
+                long elapsed = previous <= 0L ? 0L : now - previous;
+                // The scanner normally ticks every 300 ms. Ignore long gaps rather than
+                // counting time spent paused, hidden, or stalled as watched time.
+                if (elapsed > 0L && elapsed <= SCAN_INTERVAL_MS * 2L) {
+                    track.watchedMs += elapsed;
+                }
+                track.lastSampleElapsedMs = now;
+            }
+
+            if (track.watchedMs < MIN_WATCHED_MS) return;
             if (postId.equals(track.savedPostId) || postId.equals(track.pendingPostId)) return;
 
-            String title = clean(asString(property(metadata, "title")));
-            if (title.isEmpty()) title = clean(asString(property(metadata, "displayTitle")));
-            if (title.isEmpty()) title = "فيديو شاهدته";
+            String title = firstNonEmpty(
+                    asString(property(metadata, "title")),
+                    asString(property(metadata, "displayTitle")),
+                    asString(property(metadata, "description")),
+                    asString(property(metadata, "subtitle")),
+                    "فيديو شاهدته"
+            );
             String artwork = clean(asString(property(metadata, "artworkUri")));
             if (!isHttpUrl(artwork)) artwork = "";
 
@@ -210,14 +261,24 @@ public final class IbrahimWatchHistory {
         }
     }
 
-    private static String extractPostId(String mediaId, String mediaUri) {
+    private static String extractPostId(String mediaId, String mediaUri, String metadataText) {
         if (isStatusId(mediaId)) return mediaId;
-        Matcher matcher = STATUS_PATH.matcher(mediaUri == null ? "" : mediaUri);
-        if (matcher.find()) return matcher.group(1);
-        matcher = STATUS_PATH.matcher(mediaId == null ? "" : mediaId);
-        if (matcher.find()) return matcher.group(1);
-        matcher = NAMED_STATUS_ID.matcher(mediaId == null ? "" : mediaId);
-        if (matcher.find()) return matcher.group(1);
+        String[] sources = {mediaUri, mediaId, metadataText};
+        for (String source : sources) {
+            if (isStatusId(source)) return source;
+            Matcher matcher = STATUS_PATH.matcher(source == null ? "" : source);
+            if (matcher.find()) return matcher.group(1);
+            matcher = NAMED_STATUS_ID.matcher(source == null ? "" : source);
+            if (matcher.find()) return matcher.group(1);
+        }
+        return "";
+    }
+
+    private static String firstNonEmpty(String... values) {
+        for (String value : values) {
+            String candidate = clean(value);
+            if (!candidate.isEmpty()) return candidate;
+        }
         return "";
     }
 
@@ -315,7 +376,10 @@ public final class IbrahimWatchHistory {
 
     private static final class PlayerTrack {
         java.lang.ref.WeakReference<View> view = new java.lang.ref.WeakReference<>(null);
+        String currentPostId = "";
         String savedPostId = "";
         String pendingPostId = "";
+        long watchedMs;
+        long lastSampleElapsedMs;
     }
 }
