@@ -150,14 +150,7 @@ public final class IbrahimBufferControl {
                         updateButton(button, playerView, player);
                     }
                 }
-                // Record active playback repeatedly; the first PlayerView bind often happens
-                // before the viewer has watched long enough to qualify for history.
-                synchronized (PLAYER_SPEED_LISTENERS) {
-                    for (Object player : PLAYER_SPEED_LISTENERS.keySet()) {
-                        if (player != null) IbrahimWatchHistory.record(player);
-                    }
-                }
-                synchronized (PLAYER_INLINE_SEEKBARS) {
+synchronized (PLAYER_INLINE_SEEKBARS) {
                     for (Map.Entry<View, SeekBar> entry : PLAYER_INLINE_SEEKBARS.entrySet()) {
                         View playerView = entry.getKey();
                         if (playerView == null || !playerView.isAttachedToWindow()) continue;
@@ -617,8 +610,7 @@ public final class IbrahimBufferControl {
             if (player != null) {
                 attachCodecListener(player);
                 attachSpeedListener(player);
-                IbrahimWatchHistory.record(player);
-            }
+}
             // Keep the timeline seek bar, but do not inject a second control into
             // X's speed/audio row. Ibrahim Buffer is available from the video's menu.
             attachInlineSeekBar(activity, view);
