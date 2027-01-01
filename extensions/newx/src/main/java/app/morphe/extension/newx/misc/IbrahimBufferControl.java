@@ -1,6 +1,11 @@
 package app.morphe.extension.newx.misc;
 
 import android.app.Activity;
+import android.app.PictureInPictureParams;
+import android.content.BroadcastReceiver;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.graphics.Rect;
 import android.media.AudioDeviceInfo;
 import android.media.AudioManager;
 import android.app.AlertDialog;
@@ -18,9 +23,11 @@ import android.os.Bundle;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PowerManager;
 
 import android.text.InputType;
 import android.util.Log;
+import android.util.Rational;
 
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -96,6 +103,10 @@ public final class IbrahimBufferControl {
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<Object, Boolean> PLAYER_IS_PLAYING =
             Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<Object, WeakReference<View>> PLAYER_VIEWS =
+            Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<Object, Object> ORIGINAL_TRACK_SELECTION_PARAMETERS =
+            Collections.synchronizedMap(new WeakHashMap<>());
 
     private static final Map<Object, String> PLAYER_CODECS =
             Collections.synchronizedMap(new WeakHashMap<>());
@@ -103,6 +114,13 @@ public final class IbrahimBufferControl {
     private static volatile Activity resumedActivity;
     private static volatile Context appContext;
     private static volatile boolean installed;
+    private static volatile boolean screenIsOff;
+    private static volatile boolean screenReceiverRegistered;
+    private static final String AUTO_PIP_SETTING_ID =
+            "newx.post_actions_media.ibrahim_buffer.auto_pip";
+    private static final String SCREEN_OFF_AUDIO_ONLY_SETTING_ID =
+            "newx.post_actions_media.ibrahim_buffer.screen_off_audio_only";
+    private static final int MEDIA3_TRACK_TYPE_VIDEO = 2;
     private static volatile String lastThresholdStatus = "بانتظار تطبيق القيم على مشغل الفيديو";
     private static volatile long lastForwardThresholdUs = -1L;
     private static volatile long lastResumeThresholdUs = -1L;
@@ -202,6 +220,7 @@ public final class IbrahimBufferControl {
         appContext = applicationContext;
         Application application = (Application) applicationContext;
         setArabicAsDefault(application);
+        registerScreenStateReceiver(application);
         application.registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
             @Override public void onActivityCreated(Activity activity, Bundle state) { }
 
@@ -210,6 +229,7 @@ public final class IbrahimBufferControl {
                 MAIN.removeCallbacks(SCAN);
                 lastTreeScan = 0L;
                 MAIN.post(SCAN);
+                if (!screenIsOff) MAIN.post(IbrahimBufferControl::restoreAllVideoTracks);
             }
 
             @Override public void onActivityPaused(Activity activity) {
@@ -228,6 +248,7 @@ public final class IbrahimBufferControl {
             }
         });
         installed = true;
+        if (screenIsOff) MAIN.post(IbrahimBufferControl::applyScreenOffAudioOnly);
 
         if (context instanceof Activity) {
             resumedActivity = (Activity) context;
