@@ -68,6 +68,7 @@ internal data class ResolvedAutomaticTranslationPath(
     val postRepository: FieldReference,
     val quoteRepository: FieldReference,
     val completedContent: FieldReference,
+    val translatedTextGetter: ResolvedGetter,
     val uiConstructor: MethodReference,
     val hideEvent: String,
     val showEvent: String,
@@ -193,6 +194,12 @@ internal fun resolveAutomaticTranslationPath(path: ResolvedTranslationPath): Res
     val completedContent = requireExactlyOne("NewX completed translation content label", completedClass.methods.filter {
         it.name == "toString" && it.hasString("Completed(content=")
     }).fieldForToStringLabel("Completed(content=").also { exposeField(it) }
+    val translatedTextGetter = requireExactlyOne(
+        "NewX translated-post text getter",
+        methodsForModel(path.translatedPostConstructor.definingClass).filter {
+            it.name == "getText" && it.parameterTypes.isEmpty() && it.returnType == STRING_DESCRIPTOR
+        },
+    ).toResolvedGetter().also { exposeGetter(it) }
     val uiConstructor = requireExactlyOne("NewX translation UI-state constructor", mutableClassDefBy(uiState).methods.filter {
         it.name == "<init>" && it.parameterTypes.map(CharSequence::toString) == listOf(
             "Z", stateInterface, "Z", STRING_DESCRIPTOR, "Z", path.presenterComposeMethod.returnType.let {
@@ -206,7 +213,7 @@ internal fun resolveAutomaticTranslationPath(path: ResolvedTranslationPath): Res
             parameters = emptyList(), filters = listOf(string(label))).scopedMatchAllOrNull().orEmpty()).originalClassDef.type
     return ResolvedAutomaticTranslationPath(quoteCompose, quoteModel, stateFactory, stateGetter, stateSetter, initial,
         nativeGetter, nativeType, start, end, publishContent, idGetter, repository(presenter, compose), repository(quoteClass, quoteCompose),
-        completedContent, uiConstructor, event("HideTranslation"), event("RequestTranslation"))
+        completedContent, translatedTextGetter, uiConstructor, event("HideTranslation"), event("RequestTranslation"))
 }
 
 /** Both native presenter kinds carry the same model contract. Unknown objects fail at the cast. */
@@ -269,6 +276,29 @@ internal fun patchAutomaticTranslation(path: ResolvedTranslationPath, automatic:
         moveResult(0, OBJECT_DESCRIPTOR)
         instanceOf(0, 0, automatic.nativeTranslatedType)
         returnValue(0)
+    }
+    val nativeText = bridge("readNativeTranslationText", OBJECT_DESCRIPTOR, STRING_DESCRIPTOR)
+    nativeText.patchBridge {
+        checkCast(nativeText.p0Register, path.presenterModelField.type)
+        invokeGetter(automatic.nativeTranslationGetter, nativeText.p0Register)
+        moveResult(0, OBJECT_DESCRIPTOR)
+        ifEqz(0, Target.Local("no_native_translation"))
+        checkCast(0, automatic.nativeTranslatedType)
+        invokeGetter(automatic.translatedTextGetter, 0)
+        moveResult(0, STRING_DESCRIPTOR)
+        returnObject(0)
+        label("no_native_translation")
+        constInt(0, 0)
+        returnObject(0)
+    }
+    val completedText = bridge("readCompletedText", OBJECT_DESCRIPTOR, STRING_DESCRIPTOR)
+    completedText.patchBridge {
+        checkCast(completedText.p0Register, path.completedConstructor.definingClass)
+        iget(completedText.p0Register, completedText.p0Register, automatic.completedContent)
+        checkCast(completedText.p0Register, automatic.translatedTextGetter.reference.definingClass)
+        invokeGetter(automatic.translatedTextGetter, completedText.p0Register)
+        moveResult(0, STRING_DESCRIPTOR)
+        returnObject(0)
     }
     val event = bridge("eventKind", OBJECT_DESCRIPTOR, "I")
     event.patchBridge {
