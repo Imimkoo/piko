@@ -243,6 +243,9 @@ jobs:
           PATCH_ARGS=(
             --patches "$MPP_PATH"
             --continue-on-error
+            --result-file "output/patch-result.json"
+            --disable "NewX: Translator"
+            --disable "NewX: Customize post menu items"
             --enable "Ibrahim: Buffer Control"
             --enable "Ibrahim: Brand Identity"
             --enable "NewX: Browse tweet object"
@@ -278,6 +281,8 @@ jobs:
           path: |
             output/ibrahim-x-12.54.4-final-arm64.apk
             output/morphe-patch.log
+            output/patch-result.json
+            morphe-data/logs/**
             output/apk-sha256.txt
             x-badging.txt
             x-splits.txt
@@ -378,6 +383,7 @@ jobs:
             output/configurations.txt
             output/manifest-dump.txt
             output/patched-badging.txt
+            output/patch-result.json
             x-badging.txt
             x-splits.txt
             x-signature-checks.txt
