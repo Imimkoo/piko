@@ -133,7 +133,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Build Ibrahim MPP, buffer regression test and translation overlays
+      - name: Build Ibrahim MPP and event-driven playback integration
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -144,18 +144,10 @@ jobs:
           ! grep -Fq "setVideoTrackDisabled" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimBufferControl.java
           ! grep -Fq "pauseForBackgroundPolicy" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimBufferControl.java
           grep -Fq "getNativeBackgroundMinDurationSeconds" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimBufferControl.java
-          grep -Fq "setAutoEnterEnabled(autoEnter)" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimBufferControl.java
           grep -Fq "setTrackTypeDisabled" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimBufferControl.java
-          grep -Fq "SCREEN_OFF_AUDIO_ONLY_SETTING_ID" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimBufferControl.java
-          grep -Fq "SystemClock.elapsedRealtime()" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimWatchHistory.java
-          grep -Fq "MIN_WATCHED_MS = 0L" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimWatchHistory.java
-          grep -Fq "watch_history_enabled" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimWatchHistory.java
-          grep -Fq "IbrahimVideoTranslationOverlay.update" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimWatchHistory.java
-          grep -Fq "cacheTranslation(Object rawPostId" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimVideoTranslationOverlay.java
-          grep -Fq "String translation = getCachedTranslation(postId)" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimVideoTranslationOverlay.java
-          grep -Fq "cacheTranslation(Object rawPostId" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimVideoTranslationOverlay.java
-          grep -Fq "translation_overlay" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimVideoTranslationOverlay.java
-          grep -Fq "ibrahimVideoTranslationOverlayPatch" patches/src/main/kotlin/app/crimera/patches/newx/translation/IbrahimVideoTranslationOverlayPatch.kt
+          grep -Fq "setMaxVideoSize" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimBufferControl.java
+          grep -Fq "addOnPictureInPictureModeChangedListener" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimBufferControl.java
+          grep -Fq "TRIM_MEMORY_UI_HIDDEN" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimBufferControl.java
           ./gradlew --no-daemon clean buildAndroid
 
           mkdir -p /tmp/ibrahim-buffer-policy-test/classes
@@ -257,7 +249,6 @@ jobs:
             --enable "NewX: Show sensitive media"
             --enable "NewX: Inline download button"
             --enable "NewX: Unlock downloads"
-            --enable "Ibrahim: Video Translation Overlay"
             --enable "NewX: Client-side bookmark folders"
             --keystore ibrahim-release.p12
             --keystore-password "$IBRAHIM_SIGNING_STORE_PASSWORD"
@@ -330,14 +321,10 @@ jobs:
                   b"getNativeBackgroundMinDurationSeconds",
                   b"setAutoEnterEnabled",
                   b"setTrackTypeDisabled",
-                  b"applyScreenOffAudioOnly",
+                  b"setMaxVideoSize",
+                  b"addOnPictureInPictureModeChangedListener",
                   b"IbrahimWatchHistory",
                   b"recordWatchedVideo",
-                  b"IbrahimVideoTranslationOverlay",
-                  b"getCachedTranslation",
-                  b"cacheTranslation",
-                  b"getCachedTranslation",
-                  b"recordIfQualified",
                   b"getNativeBackgroundMinDurationSeconds",
                   b"AutoTranslate",
                   b"PostTranslator",
@@ -357,7 +344,6 @@ jobs:
           grep -Fq "Applied: NewX: Show sensitive media" output/morphe-patch.log
           grep -Fq "Applied: NewX: Inline download button" output/morphe-patch.log
           grep -Fq "Applied: NewX: Unlock downloads" output/morphe-patch.log
-          grep -Fq "Applied: Ibrahim: Video Translation Overlay" output/morphe-patch.log
           grep -Fq "Applied: NewX: Client-side bookmark folders" output/morphe-patch.log
           grep -Fq "Applied: NewX: Crash logs" output/morphe-patch.log
           grep -Fq "Applied: NewX: Customize navigation bar" output/morphe-patch.log
