@@ -31,7 +31,7 @@ jobs:
       - name: Checkout Ibrahim X 12.54.4 source
         uses: actions/checkout@v7
         with:
-          ref: \${{ github.sha }}
+          ref: ${{ github.sha }}
           persist-credentials: false
 
       - name: Setup Java 17 for Piko
