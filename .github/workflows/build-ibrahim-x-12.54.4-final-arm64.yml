@@ -138,58 +138,26 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          # The previous custom audio-only policy changed Media3 tracks and paused X manually.
-          # The final build must use X's native MediaSession service without those mutations.
-          ! grep -Fq "applyAudioOnlyMode" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimBufferControl.java
-          ! grep -Fq "setVideoTrackDisabled" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimBufferControl.java
-          ! grep -Fq "pauseForBackgroundPolicy" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimBufferControl.java
-          grep -Fq "getNativeBackgroundMinDurationSeconds" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimBufferControl.java
-          grep -Fq "setTrackTypeDisabled" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimBufferControl.java
-          grep -Fq "setMaxVideoSize" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimBufferControl.java
-          grep -Fq "addOnPictureInPictureModeChangedListener" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimBufferControl.java
-          grep -Fq "TRIM_MEMORY_UI_HIDDEN" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimBufferControl.java
-          grep -Fq "recordWatchedVideo" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimWatchHistory.java
-          grep -Fq "addListener" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimWatchHistory.java
-          grep -Fq "onIsPlayingChanged" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimWatchHistory.java
-          ! grep -Fq "postDelayed" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimWatchHistory.java
-          ! grep -Fq "Handler" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimWatchHistory.java
-          ! grep -Fq "postDelayed" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimBufferControl.java
-          ! grep -Fq "Handler MAIN" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimBufferControl.java
-          grep -Fq 'Lcom/x/media/playback/pip/g;' patches/src/main/kotlin/app/crimera/patches/newx/misc/ibrahimbuffer/IbrahimBufferControlPatch.kt
-          grep -Fq 'setAutoEnterEnabled' patches/src/main/kotlin/app/crimera/patches/newx/misc/ibrahimbuffer/IbrahimBufferControlPatch.kt
-          ! grep -Fq "patchVideoTranslationCache" patches/src/main/kotlin/app/crimera/patches/newx/translation/TranslatorPatch.kt
-          ! grep -Fq "VIDEO_TRANSLATION_OVERLAY_DESCRIPTOR" patches/src/main/kotlin/app/crimera/patches/newx/translation/AutomaticTranslationHooks.kt
-          ! test -e extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimVideoTranslationOverlay.java
-          ! test -e patches/src/main/kotlin/app/crimera/patches/newx/translation/IbrahimVideoTranslationOverlayPatch.kt
+          IBRAHIM="extensions/newx/src/main/java/app/morphe/extension/newx/misc/Ibrahim.java"
+          BOOKMARKS="extensions/newx/src/main/java/app/morphe/extension/newx/bookmarks/BookmarkFolders.java"
+          BOOKMARK_PATCH="patches/src/main/kotlin/app/crimera/patches/newx/misc/bookmarks/BookmarkFoldersPatch.kt"
+          IBRAHIM_PATCH="patches/src/main/kotlin/app/crimera/patches/newx/misc/ibrahim/IbrahimPatch.kt"
+          grep -Fq "attachPlayerView" "$IBRAHIM"
+          grep -Fq "setTrackTypeDisabled" "$IBRAHIM"
+          grep -Fq "setMaxVideoSize" "$IBRAHIM"
+          grep -Fq "nativeBackgroundMinimumDurationSeconds" "$IBRAHIM"
+          grep -Fq "TRIM_MEMORY_UI_HIDDEN" "$IBRAHIM"
+          ! grep -Eq "postDelayed|Handler|scanTree|SystemClock" "$IBRAHIM"
+          grep -Fq "recordVisibleVideoPost" "$BOOKMARKS"
+          grep -Fq 'WATCH_HISTORY_FOLDER_NAME = "سجل الفيديوهات"' "$BOOKMARKS"
+          grep -Fq "extractMediaKind(item) == 1" "$BOOKMARKS"
+          grep -Fq "recordVisibleVideoPost" "$BOOKMARK_PATCH"
+          grep -Fq "setAutoEnterEnabled" "$IBRAHIM_PATCH"
+          grep -Fq "attachPlayerView" "$IBRAHIM_PATCH"
+          ! test -e extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimBufferControl.java
+          ! test -e extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimWatchHistory.java
+          ! test -e patches/src/main/kotlin/app/crimera/patches/newx/misc/ibrahimbuffer/IbrahimBufferControlPatch.kt
           ./gradlew --no-daemon clean buildAndroid
-
-          mkdir -p /tmp/ibrahim-buffer-policy-test/classes
-          cat > /tmp/ibrahim-buffer-policy-test/IbrahimBufferPolicySelfTest.java <<'JAVA'
-          package app.morphe.extension.newx.misc;
-          public final class IbrahimBufferPolicySelfTest {
-              private static void check(boolean value, String message) {
-                  if (!value) throw new AssertionError(message);
-              }
-              public static void main(String[] args) {
-                  IbrahimBufferPolicy policy = new IbrahimBufferPolicy();
-                  check(!policy.shouldThrottle(2_900_000L, 3, 2), "3/2 below forward limit");
-                  check(policy.shouldThrottle(3_000_000L, 3, 2), "3/2 stops at 3 seconds");
-                  check(policy.shouldThrottle(2_100_000L, 3, 2), "3/2 stays stopped above resume");
-                  check(!policy.shouldThrottle(2_000_000L, 3, 2), "3/2 resumes at 2 seconds");
-                  policy.reset();
-                  check(!policy.shouldThrottle(3_900_000L, 4, 3), "4/3 below forward limit");
-                  check(policy.shouldThrottle(4_000_000L, 4, 3), "4/3 stops at 4 seconds");
-                  check(policy.shouldThrottle(3_100_000L, 4, 3), "4/3 stays stopped above resume");
-                  check(!policy.shouldThrottle(3_000_000L, 4, 3), "4/3 resumes at 3 seconds");
-                  System.out.println("Ibrahim buffer hysteresis checks passed.");
-              }
-          }
-          JAVA
-          javac -d /tmp/ibrahim-buffer-policy-test/classes \
-            extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimBufferPolicy.java \
-            /tmp/ibrahim-buffer-policy-test/IbrahimBufferPolicySelfTest.java
-          java -cp /tmp/ibrahim-buffer-policy-test/classes app.morphe.extension.newx.misc.IbrahimBufferPolicySelfTest
-
           MPP="$(find patches/build/libs -maxdepth 1 -type f -name '*.mpp' -print -quit)"
           test -n "$MPP" && test -s "$MPP"
           unzip -tq "$MPP"
@@ -252,7 +220,7 @@ jobs:
             --disable "NewX: Translator"
             --disable "NewX: Customize post menu items"
             --disable "PostOptionsPatch"
-            --enable "Ibrahim: Buffer Control"
+            --enable "Ibrahim"
             --enable "Ibrahim: Brand Identity"
             --enable "NewX: Browse tweet object"
             --enable "NewX: Hide post dividers"
@@ -309,8 +277,6 @@ jobs:
           test "$PACKAGE" = "com.twitter.android.ibrahim64"
           grep -F "application-label:'إبراهيم X 64'" output/patched-badging.txt
           "$AAPT2" dump resources "$APK" > output/resources-dump.txt
-          grep -Fq "piko_newx_ibrahim_buffer_menu_action_title" output/resources-dump.txt
-          grep -Fq "piko_newx_ibrahim_background_audio_title" output/resources-dump.txt
           grep -Fq "piko_newx_ibrahim_watch_history_title" output/resources-dump.txt
           grep -Fq "piko_newx_show_sensitive_media_title" output/resources-dump.txt
           grep -Fq "piko_newx_translation_automatic_title" output/resources-dump.txt
@@ -327,29 +293,32 @@ jobs:
               names = z.namelist()
               dex = b"".join(z.read(n) for n in names if n.startswith("classes") and n.endswith(".dex"))
               for marker in (
-                  b"IbrahimBufferControl",
-                  b"shouldThrottle",
-                  b"beforeShouldStartPlayback",
-                  b"IbrahimVideoMenuOption",
-                  b"IbrahimBufferSettingsMenuAction",
-                  b"getNativeBackgroundMinDurationSeconds",
-                  b"setAutoEnterEnabled",
+                  b"Ibrahim",
+                  b"attachPlayerView",
+                  b"nativeBackgroundMinimumDurationSeconds",
                   b"setTrackTypeDisabled",
                   b"setMaxVideoSize",
-                  b"addOnPictureInPictureModeChangedListener",
-                  b"IbrahimWatchHistory",
-                  b"recordWatchedVideo",
-                  b"getNativeBackgroundMinDurationSeconds",
+                  b"recordVisibleVideoPost",
+                  b"BookmarkFolders",
+                  b"setAutoEnterEnabled",
                   b"AutoTranslate",
                   b"PostTranslator",
                   b"NewXDownloader",
               ):
                   assert marker in dex, "Missing integration marker: " + marker.decode()
+              for forbidden in (
+                  b"IbrahimBufferControl",
+                  b"IbrahimWatchHistory",
+                  b"IbrahimVideoMenuOption",
+                  b"beforeShouldStartPlayback",
+                  b"recordWatchedVideo",
+              ):
+                  assert forbidden not in dex, "Legacy experimental code still present: " + forbidden.decode()
               assert any("lib/arm64-v8a/" in name for name in names), "ARM64 native libraries missing"
-              assert not any("lib/armeabi-v7a/" in name for name in names), "Unexpected ARM32 native libraries in ARM64 build"
-              print("Verified Ibrahim X 12.54.4 ARM64 payload.")
+              assert not any("lib/armeabi-v7a/" in name for name in names), "Unexpected ARM32 native libraries"
+              print("Verified compact Ibrahim event-wiring ARM64 payload.")
           PY
-          grep -Fq "Applied: Ibrahim: Buffer Control" output/morphe-patch.log
+          grep -Fq "Applied: Ibrahim" output/morphe-patch.log
           grep -Fq "Applied: Ibrahim: Brand Identity" output/morphe-patch.log
           grep -Fq "Applied: NewX: Browse tweet object" output/morphe-patch.log
           grep -Fq "Applied: NewX: Hide post dividers" output/morphe-patch.log
