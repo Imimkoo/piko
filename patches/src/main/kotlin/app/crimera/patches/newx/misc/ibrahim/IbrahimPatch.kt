@@ -181,7 +181,7 @@ val ibrahimPatch =
                     val reference = instruction.getReference<MethodReference>()
                         ?: return@mapIndexedNotNull null
                     index.takeIf {
-                        reference.definingClass == "Landroid/app/PictureInPictureParams$Builder;" &&
+                        reference.definingClass == "Landroid/app/PictureInPictureParams\$Builder;" &&
                             reference.name == "setAutoEnterEnabled" &&
                             reference.parameterTypes.map(CharSequence::toString) == listOf("Z")
                     }
