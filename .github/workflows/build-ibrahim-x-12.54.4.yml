@@ -184,6 +184,10 @@ jobs:
             --patches "$MPP_PATH"
             --continue-on-error
             --enable "Ibrahim: Buffer Control"
+            --enable "Ibrahim: Brand Identity"
+            --enable "NewX: Browse tweet object"
+            --enable "NewX: Hide post dividers"
+            --enable "NewX: Server error logging"
             --enable "NewX: Clone"
             --enable "NewX: Remove ads"
             --enable "NewX: Show sensitive media"
@@ -269,6 +273,10 @@ jobs:
               print("Verified Ibrahim X 12.54.4 ARM32 payload.")
           PY
           grep -Fq "Applied: Ibrahim: Buffer Control" output/morphe-patch.log
+          grep -Fq "Applied: Ibrahim: Brand Identity" output/morphe-patch.log
+          grep -Fq "Applied: NewX: Browse tweet object" output/morphe-patch.log
+          grep -Fq "Applied: NewX: Hide post dividers" output/morphe-patch.log
+          grep -Fq "Applied: NewX: Server error logging" output/morphe-patch.log
           grep -Fq "Applied: NewX: Remove ads" output/morphe-patch.log
           grep -Fq "Applied: NewX: Show sensitive media" output/morphe-patch.log
           grep -Fq "Applied: NewX: Inline download button" output/morphe-patch.log
