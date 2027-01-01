@@ -911,6 +911,20 @@ public final class IbrahimBufferControl {
         }
     }
 
+    /** Refresh only on native Media3 player events; no recurring UI poll is used. */
+    private static void refreshPlayerUi(Object player) {
+        if (player == null) return;
+        WeakReference<View> reference = PLAYER_VIEWS.get(player);
+        View playerView = reference == null ? null : reference.get();
+        if (playerView == null || !playerView.isAttachedToWindow()) return;
+
+        TextView button = PLAYER_BUTTONS.get(playerView);
+        if (button != null) updateButton(button, playerView, player);
+
+        SeekBar bar = PLAYER_INLINE_SEEKBARS.get(playerView);
+        if (bar != null) updateInlineSeekBar(bar, playerView, player);
+    }
+
     private static long readBufferedAheadMs(Object player) {
         if (player == null) return 0L;
         try {
@@ -957,15 +971,26 @@ public final class IbrahimBufferControl {
                     "androidx.media3.common.Player$Listener", false, loader);
             Object listener = Proxy.newProxyInstance(loader, new Class<?>[]{listenerClass},
                     (proxy, method, args) -> {
-                        if ("onPlaybackParametersChanged".equals(method.getName())
+                        String event = method.getName();
+                        if ("onPlaybackParametersChanged".equals(event)
                                 && args != null && args.length >= 1 && args[0] != null) {
                             float speed = readSpeedFromParameters(args[0]);
                             resetThrottleStates();
                             applyCurrentPlayerSettings(player, speed);
+                            refreshPlayerUi(player);
                         }
-                        if ("onIsPlayingChanged".equals(method.getName())
+                        if ("onIsPlayingChanged".equals(event)
                                 && args != null && args.length >= 1 && args[0] instanceof Boolean) {
                             PLAYER_IS_PLAYING.put(player, (Boolean) args[0]);
+                            applyPlaybackPolicy();
+                            refreshPlayerUi(player);
+                        }
+                        if ("onPlaybackStateChanged".equals(event)
+                                || "onMediaItemTransition".equals(event)
+                                || "onPositionDiscontinuity".equals(event)
+                                || "onEvents".equals(event)) {
+                            applyPlaybackPolicy();
+                            refreshPlayerUi(player);
                         }
                         if (method.getReturnType() == boolean.class) return false;
                         if (method.getReturnType() == int.class) return 0;
