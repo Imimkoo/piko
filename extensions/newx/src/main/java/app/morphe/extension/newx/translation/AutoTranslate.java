@@ -95,9 +95,9 @@ public final class AutoTranslate {
 
     private static String postIdFromRequestKey(String key) {
         if (key == null) return "";
-        int first = key.indexOf('\\0');
+        int first = key.indexOf('\0');
         if (first < 0) return "";
-        int second = key.indexOf('\\0', first + 1);
+        int second = key.indexOf('\0', first + 1);
         if (second < 0) return "";
         return key.substring(first + 1, second).trim();
     }
