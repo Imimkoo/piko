@@ -1,17 +1,17 @@
 package app.morphe.extension.newx.misc;
 
 import android.app.Activity;
-import android.app.PictureInPictureParams;
 import android.content.BroadcastReceiver;
 import android.content.Intent;
 import android.content.IntentFilter;
-import android.graphics.Rect;
 import android.media.AudioDeviceInfo;
 import android.media.AudioManager;
 import android.app.AlertDialog;
 import android.app.Application;
 
 import android.content.Context;
+import android.content.ComponentCallbacks2;
+import android.content.res.Configuration;
 import android.content.res.ColorStateList;
 import android.content.ContextWrapper;
 
@@ -21,13 +21,10 @@ import android.graphics.drawable.GradientDrawable;
 
 import android.os.Bundle;
 import android.os.Build;
-import android.os.Handler;
-import android.os.Looper;
 import android.os.PowerManager;
 
 import android.text.InputType;
 import android.util.Log;
-import android.util.Rational;
 
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -56,6 +53,7 @@ import java.util.Collections;
 import java.util.Locale;
 import java.util.Map;
 import java.util.WeakHashMap;
+import java.util.function.Consumer;
 
 /**
  * Ibrahim X's player-integrated buffer control.
@@ -87,120 +85,35 @@ public final class IbrahimBufferControl {
     private static final Map<Object, ThrottleState> THROTTLE_STATES =
             Collections.synchronizedMap(new WeakHashMap<>());
 
-    private static final Handler MAIN = new Handler(Looper.getMainLooper());
-    private static final Map<View, TextView> PLAYER_BUTTONS =
-            Collections.synchronizedMap(new WeakHashMap<>());
-    private static final Map<View, SeekBar> PLAYER_INLINE_SEEKBARS =
-            Collections.synchronizedMap(new WeakHashMap<>());
-    private static final Map<View, Boolean> PLAYER_SEEKING =
-            Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<View, TextView> PLAYER_BUTTONS = Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<View, SeekBar> PLAYER_INLINE_SEEKBARS = Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<View, Boolean> PLAYER_SEEKING = Collections.synchronizedMap(new WeakHashMap<>());
     private static volatile WeakReference<View> activePlayerView = new WeakReference<>(null);
-    private static final Map<Object, Object> PLAYER_LISTENERS =
-            Collections.synchronizedMap(new WeakHashMap<>());
-    private static final Map<Object, Object> PLAYER_SPEED_LISTENERS =
-            Collections.synchronizedMap(new WeakHashMap<>());
-    private static final Map<Object, Object> PLAYER_IDS =
-            Collections.synchronizedMap(new WeakHashMap<>());
-    private static final Map<Object, Boolean> PLAYER_IS_PLAYING =
-            Collections.synchronizedMap(new WeakHashMap<>());
-    private static final Map<Object, WeakReference<View>> PLAYER_VIEWS =
-            Collections.synchronizedMap(new WeakHashMap<>());
-    private static final Map<Object, Object> ORIGINAL_TRACK_SELECTION_PARAMETERS =
-            Collections.synchronizedMap(new WeakHashMap<>());
-
-    private static final Map<Object, String> PLAYER_CODECS =
-            Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<Object, Object> PLAYER_LISTENERS = Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<Object, Object> PLAYER_SPEED_LISTENERS = Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<Object, Object> PLAYER_IDS = Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<Object, Boolean> PLAYER_IS_PLAYING = Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<Object, WeakReference<View>> PLAYER_VIEWS = Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<Object, Object> ORIGINAL_TRACK_SELECTION_PARAMETERS = Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<Activity, Consumer<Object>> PIP_MODE_LISTENERS = Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<Object, String> PLAYER_CODECS = Collections.synchronizedMap(new WeakHashMap<>());
 
     private static volatile Activity resumedActivity;
     private static volatile Context appContext;
     private static volatile boolean installed;
     private static volatile boolean screenIsOff;
     private static volatile boolean screenReceiverRegistered;
-    private static final String AUTO_PIP_SETTING_ID =
-            "newx.post_actions_media.ibrahim_buffer.auto_pip";
-    private static final String SCREEN_OFF_AUDIO_ONLY_SETTING_ID =
-            "newx.post_actions_media.ibrahim_buffer.screen_off_audio_only";
+    private static volatile boolean appUiHidden;
+    private static volatile boolean pipActive;
     private static final int MEDIA3_TRACK_TYPE_VIDEO = 2;
+    private static final int PIP_MAX_VIDEO_WIDTH = 640;
+    private static final int PIP_MAX_VIDEO_HEIGHT = 640;
+    private static final int PIP_MAX_VIDEO_BITRATE = 500_000;
     private static volatile String lastThresholdStatus = "بانتظار تطبيق القيم على مشغل الفيديو";
     private static volatile long lastForwardThresholdUs = -1L;
     private static volatile long lastResumeThresholdUs = -1L;
-    private static volatile long lastTreeScan;
-    private static final Runnable SCAN = new Runnable() {
-        @Override public void run() {
-            Activity activity = resumedActivity;
-            if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
-            try {
-                long now = android.os.SystemClock.uptimeMillis();
-                View decor = activity.getWindow() == null ? null : activity.getWindow().getDecorView();
-                if (decor != null && now - lastTreeScan >= 500L) {
-                    scanTree(activity, decor);
-                    lastTreeScan = now;
-                }
-                synchronized (PLAYER_BUTTONS) {
-                    for (Map.Entry<View, TextView> entry : PLAYER_BUTTONS.entrySet()) {
-                        View playerView = entry.getKey();
-                        TextView button = entry.getValue();
-                        if (playerView == null || button == null || !playerView.isAttachedToWindow()) continue;
-                        Object player = invoke(playerView, "getPlayer");
-                        if (player != null) {
-                            PLAYER_VIEWS.put(player, new WeakReference<>(playerView));
-                            attachCodecListener(player);
-                            attachSpeedListener(player);
-                        }
-                        updateButton(button, playerView, player);
-                    }
-                }
-                updatePictureInPictureParams(activity);
-                if (screenIsOff) applyScreenOffAudioOnly();
-
-                synchronized (PLAYER_INLINE_SEEKBARS) {
-                    for (Map.Entry<View, SeekBar> entry : PLAYER_INLINE_SEEKBARS.entrySet()) {
-                        View playerView = entry.getKey();
-                        if (playerView == null || !playerView.isAttachedToWindow()) continue;
-                        updateInlineSeekBar(entry.getValue(), playerView, invoke(playerView, "getPlayer"));
-                    }
-                }
-            } catch (Throwable error) {
-                Log.w(TAG, "Player scan failed", error);
-            }
-            MAIN.postDelayed(this, 250L);
-        }
-    };
 
     private IbrahimBufferControl() {
-    }
-
-    /** Keeps X's native Grok auto-translation target aligned with Arabic. */
-    private static void setArabicAsDefault(Application application) {
-        try {
-            Locale arabic = Locale.forLanguageTag("ar");
-            Locale.setDefault(arabic);
-            if (Build.VERSION.SDK_INT >= 33) {
-                Class<?> managerClass = Class.forName("android.app.LocaleManager");
-                Object manager = application.getSystemService(managerClass);
-                if (manager != null) {
-                    Object current = managerClass.getMethod("getApplicationLocales").invoke(manager);
-                    boolean alreadyArabic = false;
-                    if (current != null) {
-                        Object empty = current.getClass().getMethod("isEmpty").invoke(current);
-                        if (!Boolean.TRUE.equals(empty)) {
-                            Object first = current.getClass().getMethod("get", int.class).invoke(current, 0);
-                            alreadyArabic = first instanceof Locale
-                                    && "ar".equals(((Locale) first).getLanguage());
-                        }
-                    }
-                    if (!alreadyArabic) {
-                        Class<?> localeListClass = Class.forName("android.os.LocaleList");
-                        Object locales = localeListClass
-                                .getMethod("forLanguageTags", String.class).invoke(null, "ar");
-                        managerClass.getMethod("setApplicationLocales", localeListClass)
-                                .invoke(manager, locales);
-                    }
-                }
-            }
-        } catch (Throwable error) {
-            Log.w(TAG, "Could not set Arabic app locale for native X translation", error);
-        }
     }
 
     public static void install() {
@@ -208,63 +121,82 @@ public final class IbrahimBufferControl {
     }
 
     private static synchronized void installWithContext(Context context) {
-        if (installed) {
-            if (context instanceof Activity && resumedActivity != context) {
-                resumedActivity = (Activity) context;
-                MAIN.removeCallbacks(SCAN);
-                lastTreeScan = 0L;
-                MAIN.post(SCAN);
-            }
-            return;
-        }
         if (context == null) return;
         Context applicationContext = context.getApplicationContext();
         if (!(applicationContext instanceof Application)) return;
-
-        appContext = applicationContext;
         Application application = (Application) applicationContext;
-        setArabicAsDefault(application);
+        appContext = applicationContext;
         registerScreenStateReceiver(application);
-        application.registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
-            @Override public void onActivityCreated(Activity activity, Bundle state) { }
 
-            @Override public void onActivityResumed(Activity activity) {
-                resumedActivity = activity;
-                MAIN.removeCallbacks(SCAN);
-                lastTreeScan = 0L;
-                MAIN.post(SCAN);
-                if (!screenIsOff) MAIN.post(IbrahimBufferControl::restoreAllVideoTracks);
-            }
-
-            @Override public void onActivityPaused(Activity activity) {
-                if (resumedActivity == activity) {
-                    resumedActivity = null;
-                    MAIN.removeCallbacks(SCAN);
+        if (!installed) {
+            application.registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
+                @Override public void onActivityCreated(Activity activity, Bundle state) {
+                    registerPiPModeListener(activity);
                 }
-            }
-
-            @Override public void onActivityStarted(Activity activity) { }
-            @Override public void onActivityStopped(Activity activity) { }
-            @Override public void onActivitySaveInstanceState(Activity activity, Bundle state) { }
-
-            @Override public void onActivityDestroyed(Activity activity) {
-                if (resumedActivity == activity) resumedActivity = null;
-            }
-        });
-        installed = true;
-        if (screenIsOff) MAIN.post(IbrahimBufferControl::applyScreenOffAudioOnly);
-
+                @Override public void onActivityStarted(Activity activity) {
+                    registerPiPModeListener(activity);
+                }
+                @Override public void onActivityResumed(Activity activity) {
+                    resumedActivity = activity;
+                    registerPiPModeListener(activity);
+                    pipActive = activity.isInPictureInPictureMode();
+                    appUiHidden = false;
+                    applyPlaybackPolicy();
+                }
+                @Override public void onActivityPaused(Activity activity) {
+                    if (activity.isInPictureInPictureMode()) pipActive = true;
+                    if (resumedActivity == activity) resumedActivity = null;
+                }
+                @Override public void onActivityStopped(Activity activity) {
+                    if (activity.isInPictureInPictureMode()) {
+                        pipActive = true;
+                        appUiHidden = false;
+                        applyPlaybackPolicy();
+                    }
+                }
+                @Override public void onActivitySaveInstanceState(Activity activity, Bundle state) { }
+                @Override public void onActivityDestroyed(Activity activity) {
+                    if (resumedActivity == activity) resumedActivity = null;
+                }
+            });
+            application.registerComponentCallbacks(new ComponentCallbacks2() {
+                @Override public void onTrimMemory(int level) {
+                    if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
+                        appUiHidden = true;
+                        if (!pipActive) applyPlaybackPolicy();
+                    }
+                }
+                @Override public void onConfigurationChanged(Configuration configuration) { }
+                @Override public void onLowMemory() { }
+            });
+            installed = true;
+        }
         if (context instanceof Activity) {
             resumedActivity = (Activity) context;
-            MAIN.removeCallbacks(SCAN);
-            lastTreeScan = 0L;
-            MAIN.post(SCAN);
+            registerPiPModeListener((Activity) context);
+            pipActive = ((Activity) context).isInPictureInPictureMode();
+            appUiHidden = false;
+        }
+        applyPlaybackPolicy();
+    }
+
+    /** X's own ComponentActivity reports PiP transitions; no timer or view scan is used. */
+    private static void registerPiPModeListener(Activity activity) {
+        if (activity == null || Build.VERSION.SDK_INT < 26 || PIP_MODE_LISTENERS.containsKey(activity)) return;
+        try {
+            Consumer<Object> listener = info -> {
+                pipActive = Boolean.TRUE.equals(invoke(info, "isInPictureInPictureMode"));
+                if (pipActive) appUiHidden = false;
+                applyPlaybackPolicy();
+            };
+            Method add = activity.getClass().getMethod("addOnPictureInPictureModeChangedListener", Consumer.class);
+            add.invoke(activity, listener);
+            PIP_MODE_LISTENERS.put(activity, listener);
+        } catch (Throwable error) {
+            Log.w(TAG, "X native PiP mode listener is unavailable", error);
         }
     }
 
-
-
-    
     /** Opens the same Ibrahim buffer panel from X's native immersive-video options sheet. */
     private static final String BACKGROUND_MODE_SETTING_ID =
             "newx.post_actions_media.ibrahim_buffer.background_mode";
@@ -314,11 +246,10 @@ public final class IbrahimBufferControl {
             String action = intent.getAction();
             if (Intent.ACTION_SCREEN_OFF.equals(action)) {
                 screenIsOff = true;
-                MAIN.post(IbrahimBufferControl::applyScreenOffAudioOnly);
-            } else if (Intent.ACTION_SCREEN_ON.equals(action)
-                    || Intent.ACTION_USER_PRESENT.equals(action)) {
+                applyPlaybackPolicy();
+            } else if (Intent.ACTION_SCREEN_ON.equals(action) || Intent.ACTION_USER_PRESENT.equals(action)) {
                 screenIsOff = false;
-                MAIN.post(IbrahimBufferControl::restoreAllVideoTracks);
+                applyPlaybackPolicy();
             }
         }
     };
@@ -331,9 +262,7 @@ public final class IbrahimBufferControl {
             filter.addAction(Intent.ACTION_SCREEN_ON);
             filter.addAction(Intent.ACTION_USER_PRESENT);
             if (Build.VERSION.SDK_INT >= 33) {
-                application.registerReceiver(
-                        SCREEN_STATE_RECEIVER, filter, Context.RECEIVER_NOT_EXPORTED
-                );
+                application.registerReceiver(SCREEN_STATE_RECEIVER, filter, Context.RECEIVER_NOT_EXPORTED);
             } else {
                 application.registerReceiver(SCREEN_STATE_RECEIVER, filter);
             }
@@ -346,45 +275,73 @@ public final class IbrahimBufferControl {
     }
 
     /**
-     * Keeps X's current Media3 player and native MediaSession alive, while removing
-     * only the video track when the user locks the display. The original track
-     * parameters are restored unchanged when the display becomes interactive.
+     * Apply policy only on lifecycle, screen, and native PiP events:
+     * hidden/locked = audio-only; PiP = limited-resolution video; foreground = restore.
      */
-    private static void applyScreenOffAudioOnly() {
-        if (!screenIsOff
-                || !SettingsRegistry.getBooleanOrDefault(SCREEN_OFF_AUDIO_ONLY_SETTING_ID, true)
-                || getNativeBackgroundMinDurationSeconds() <= 0) {
-            return;
+    private static void applyPlaybackPolicy() {
+        if (screenIsOff || (appUiHidden && !pipActive)) {
+            applyAudioOnlyToAllPlayers();
+        } else if (pipActive) {
+            applyPiPLowQualityToAllPlayers();
+        } else {
+            restoreAllVideoTracks();
         }
-        ArrayDeque<Object> players;
+    }
+
+    private static ArrayDeque<Object> currentPlayers() {
         synchronized (PLAYER_VIEWS) {
-            players = new ArrayDeque<>(PLAYER_VIEWS.keySet());
+            return new ArrayDeque<>(PLAYER_VIEWS.keySet());
         }
-        for (Object player : players) {
-            if (isPlaybackRequested(player)) disableVideoTrackForAudioOnly(player);
+    }
+
+    private static Object originalTrackParameters(Object player) {
+        Object original = ORIGINAL_TRACK_SELECTION_PARAMETERS.get(player);
+        if (original != null) return original;
+        original = invoke(player, "getTrackSelectionParameters");
+        if (original != null) ORIGINAL_TRACK_SELECTION_PARAMETERS.put(player, original);
+        return original;
+    }
+
+    private static void applyAudioOnlyToAllPlayers() {
+        if (getNativeBackgroundMinDurationSeconds() <= 0) return;
+        for (Object player : currentPlayers()) {
+            if (isPlaybackRequested(player)) setVideoPolicy(player, true, false);
+        }
+    }
+
+    private static void applyPiPLowQualityToAllPlayers() {
+        for (Object player : currentPlayers()) {
+            if (isPlaybackRequested(player)) setVideoPolicy(player, false, true);
+        }
+    }
+
+    private static void setVideoPolicy(Object player, boolean audioOnly, boolean lowQuality) {
+        if (player == null) return;
+        try {
+            Object original = originalTrackParameters(player);
+            if (original == null) return;
+            Object builder = invoke(original, "buildUpon");
+            if (builder == null) return;
+            invokeArguments(builder, "setTrackTypeDisabled", MEDIA3_TRACK_TYPE_VIDEO, audioOnly);
+            if (lowQuality) {
+                invokeArguments(builder, "setMaxVideoSize", PIP_MAX_VIDEO_WIDTH, PIP_MAX_VIDEO_HEIGHT);
+                try {
+                    invokeArguments(builder, "setMaxVideoBitrate", PIP_MAX_VIDEO_BITRATE);
+                } catch (NoSuchMethodException ignored) {
+                    // Resolution cap remains effective if the Media3 version lacks a bitrate setter.
+                }
+            }
+            Object selected = invoke(builder, "build");
+            if (selected != null) invokeArguments(player, "setTrackSelectionParameters", selected);
+        } catch (Throwable error) {
+            Log.w(TAG, audioOnly ? "Could not switch to audio-only playback"
+                    : "Could not cap video quality for PiP", error);
         }
     }
 
     private static boolean isPlaybackRequested(Object player) {
         return Boolean.TRUE.equals(invoke(player, "isPlaying"))
                 || Boolean.TRUE.equals(invoke(player, "getPlayWhenReady"));
-    }
-
-    private static void disableVideoTrackForAudioOnly(Object player) {
-        if (player == null || ORIGINAL_TRACK_SELECTION_PARAMETERS.containsKey(player)) return;
-        try {
-            Object original = invoke(player, "getTrackSelectionParameters");
-            if (original == null) return;
-            Object builder = invoke(original, "buildUpon");
-            if (builder == null) return;
-            invokeArguments(builder, "setTrackTypeDisabled", MEDIA3_TRACK_TYPE_VIDEO, true);
-            Object audioOnly = invoke(builder, "build");
-            if (audioOnly == null) return;
-            invokeArguments(player, "setTrackSelectionParameters", audioOnly);
-            ORIGINAL_TRACK_SELECTION_PARAMETERS.put(player, original);
-        } catch (Throwable error) {
-            Log.w(TAG, "Could not switch the locked-screen player to audio-only", error);
-        }
     }
 
     private static void restoreAllVideoTracks() {
@@ -402,7 +359,7 @@ public final class IbrahimBufferControl {
         try {
             invokeArguments(player, "setTrackSelectionParameters", original);
         } catch (Throwable error) {
-            Log.w(TAG, "Could not restore the original video-track selection", error);
+            Log.w(TAG, "Could not restore original video-track selection", error);
         }
     }
 
@@ -415,51 +372,6 @@ public final class IbrahimBufferControl {
      * Android 12+ auto-enter PiP keeps X's existing video activity alive when the
      * user swipes Home or switches apps. X continues to own playback and MediaSession.
      */
-    private static void updatePictureInPictureParams(Activity activity) {
-        if (activity == null || Build.VERSION.SDK_INT < 31
-                || activity.isFinishing() || activity.isDestroyed()
-                || activity.isInPictureInPictureMode()) {
-            return;
-        }
-
-        boolean autoEnter = SettingsRegistry.getBooleanOrDefault(AUTO_PIP_SETTING_ID, true);
-        View playingView = null;
-        synchronized (PLAYER_VIEWS) {
-            for (Map.Entry<Object, WeakReference<View>> entry : PLAYER_VIEWS.entrySet()) {
-                Object player = entry.getKey();
-                View view = entry.getValue() == null ? null : entry.getValue().get();
-                if (player == null || view == null || !view.isAttachedToWindow()) continue;
-                if (isPlaybackRequested(player)) {
-                    playingView = view;
-                    break;
-                }
-            }
-        }
-        autoEnter = autoEnter && playingView != null;
-
-        try {
-            PictureInPictureParams.Builder builder =
-                    new PictureInPictureParams.Builder().setAutoEnterEnabled(autoEnter);
-            if (playingView != null) {
-                Rect visible = new Rect();
-                if (playingView.getGlobalVisibleRect(visible) && !visible.isEmpty()) {
-                    builder.setSourceRectHint(visible);
-                }
-                int width = playingView.getWidth();
-                int height = playingView.getHeight();
-                if (width > 0 && height > 0) {
-                    float ratio = width / (float) height;
-                    if (ratio >= 0.418f && ratio <= 2.39f) {
-                        builder.setAspectRatio(new Rational(width, height));
-                    }
-                }
-            }
-            activity.setPictureInPictureParams(builder.build());
-        } catch (Throwable error) {
-            Log.w(TAG, "Could not update automatic PiP parameters", error);
-        }
-    }
-
     /** Reflection bridge for Media3's typed TrackSelectionParameters methods. */
     private static Object invokeArguments(Object target, String methodName, Object... arguments)
             throws Exception {
@@ -536,24 +448,18 @@ public final class IbrahimBufferControl {
         Activity activity = findActivity(playerView.getContext());
         if (activity == null) return;
         installWithContext(activity);
-        try {
-            if (isPlayerView(playerView)) {
-                activePlayerView = new WeakReference<>(playerView);
-                Object player = invoke(playerView, "getPlayer");
-                if (player != null) {
-                    PLAYER_VIEWS.put(player, new WeakReference<>(playerView));
-                    attachCodecListener(player);
-                    attachSpeedListener(player);
-                    updatePictureInPictureParams(activity);
-                    if (screenIsOff) disableVideoTrackForAudioOnly(player);
-                }
-                attachInlineSeekBar(activity, playerView);
-            }
-            View decor = activity.getWindow() == null ? null : activity.getWindow().getDecorView();
-            if (decor != null) scanTree(activity, decor);
-        } catch (Throwable error) {
-            Log.w(TAG, "Could not initialize Ibrahim's native speed menu", error);
+        activePlayerView = new WeakReference<>(playerView);
+        Object player = invoke(playerView, "getPlayer");
+        if (player != null) {
+            PLAYER_VIEWS.put(player, new WeakReference<>(playerView));
+            attachCodecListener(player);
+            attachSpeedListener(player);
         }
+        // One local layout event replaces the former 250 ms Activity-wide scan.
+        playerView.post(() -> {
+            if (playerView.isAttachedToWindow()) scanTree(activity, playerView);
+            applyPlaybackPolicy();
+        });
     }
 
     private static Activity findActivity(Context context) {
@@ -589,8 +495,6 @@ public final class IbrahimBufferControl {
                 PLAYER_VIEWS.put(player, new WeakReference<>(view));
                 attachCodecListener(player);
                 attachSpeedListener(player);
-                updatePictureInPictureParams(activity);
-                if (screenIsOff) disableVideoTrackForAudioOnly(player);
             }
             // Ibrahim's compact buffer control is attached beside X's native speed control.
             View bufferAnchor = findBufferAnchor(activity, view);
