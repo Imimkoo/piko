@@ -71,7 +71,7 @@ internal data class ResolvedAutomaticTranslationPath(
     val postRepository: FieldReference,
     val quoteRepository: FieldReference,
     val completedContent: FieldReference,
-    val translatedTextGetter: ResolvedGetter,
+    val translatedTextField: FieldReference,
     val uiConstructor: MethodReference,
     val hideEvent: String,
     val showEvent: String,
@@ -197,12 +197,13 @@ internal fun resolveAutomaticTranslationPath(path: ResolvedTranslationPath): Res
     val completedContent = requireExactlyOne("NewX completed translation content label", completedClass.methods.filter {
         it.name == "toString" && it.hasString("Completed(content=")
     }).fieldForToStringLabel("Completed(content=").also { exposeField(it) }
-    val translatedTextGetter = requireExactlyOne(
-        "NewX translated-post text getter",
-        methodsForModel(path.translatedPostConstructor.definingClass).filter {
-            it.name == "getText" && it.parameterTypes.isEmpty() && it.returnType == STRING_DESCRIPTOR
+    val translatedPostClass = mutableClassDefBy(path.translatedPostConstructor.definingClass)
+    val translatedTextField = requireExactlyOne(
+        "NewX translated-post text field",
+        translatedPostClass.methods.filter {
+            it.name == "toString" && it.hasString("TranslatedPost(text=")
         },
-    ).toResolvedGetter().also { exposeGetter(it) }
+    ).fieldForToStringLabel("TranslatedPost(text=").also { exposeField(it) }
     val uiConstructor = requireExactlyOne("NewX translation UI-state constructor", mutableClassDefBy(uiState).methods.filter {
         it.name == "<init>" && it.parameterTypes.map(CharSequence::toString) == listOf(
             "Z", stateInterface, "Z", STRING_DESCRIPTOR, "Z", path.presenterComposeMethod.returnType.let {
@@ -216,7 +217,7 @@ internal fun resolveAutomaticTranslationPath(path: ResolvedTranslationPath): Res
             parameters = emptyList(), filters = listOf(string(label))).scopedMatchAllOrNull().orEmpty()).originalClassDef.type
     return ResolvedAutomaticTranslationPath(quoteCompose, quoteModel, stateFactory, stateGetter, stateSetter, initial,
         nativeGetter, nativeType, nativeAdapter, start, end, publishContent, idGetter, repository(presenter, compose), repository(quoteClass, quoteCompose),
-        completedContent, translatedTextGetter, uiConstructor, event("HideTranslation"), event("RequestTranslation"))
+        completedContent, translatedTextField, uiConstructor, event("HideTranslation"), event("RequestTranslation"))
 }
 
 /** Both native presenter kinds carry the same model contract. Unknown objects fail at the cast. */
@@ -279,8 +280,7 @@ internal fun patchVideoTranslationCache(
             checkCast(nativeValue, automatic.nativeTranslatedType)
             invokeStatic(automatic.nativeAdapter, nativeValue)
             moveResult(translatedPost, automatic.nativeAdapter.returnType)
-            invokeGetter(automatic.translatedTextGetter, translatedPost)
-            moveResult(text, STRING_DESCRIPTOR)
+            iget(text, translatedPost, automatic.translatedTextField)
             invokeStatic(cacheMethod, postId, text)
         }
     }
