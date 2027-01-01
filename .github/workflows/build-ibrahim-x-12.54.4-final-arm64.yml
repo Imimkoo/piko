@@ -252,14 +252,13 @@ jobs:
             --enable "NewX: Hide post dividers"
             --enable "NewX: Server error logging"
             --enable "NewX: Clone"
+            -OpackageName=com.twitter.android.ibrahim64
             --enable "NewX: Remove ads"
             --enable "NewX: Show sensitive media"
             --enable "NewX: Inline download button"
             --enable "NewX: Unlock downloads"
             --enable "Ibrahim: Video Translation Overlay"
             --enable "NewX: Client-side bookmark folders"
-            -OpackageName=com.twitter.android.ibrahim64
-            "-OappName=إبراهيم X 64"
             --keystore ibrahim-release.p12
             --keystore-password "$IBRAHIM_SIGNING_STORE_PASSWORD"
             --keystore-entry-alias "$IBRAHIM_SIGNING_KEY_ALIAS"
