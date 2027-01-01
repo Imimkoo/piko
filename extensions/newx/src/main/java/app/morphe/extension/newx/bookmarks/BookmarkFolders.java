@@ -211,7 +211,7 @@ public final class BookmarkFolders {
         if (numericId <= 0L) return false;
         String postId = Long.toString(numericId);
 
-        String folderId = ensureWatchHistoryFolder(context);
+        String folderId = ensureVideoHistoryFolder(context);
         if (folderId == null) return false;
         BookmarkFolderStore store = BookmarkFolderStore.shared();
         BookmarkFolderStore.BookmarkFolder folder = store.folder(context, folderId);
