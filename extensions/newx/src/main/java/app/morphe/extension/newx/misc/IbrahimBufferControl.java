@@ -143,12 +143,16 @@ public final class IbrahimBufferControl {
                         if (playerView == null || button == null || !playerView.isAttachedToWindow()) continue;
                         Object player = invoke(playerView, "getPlayer");
                         if (player != null) {
+                            PLAYER_VIEWS.put(player, new WeakReference<>(playerView));
                             attachCodecListener(player);
                             attachSpeedListener(player);
                         }
                         updateButton(button, playerView, player);
                     }
                 }
+                updatePictureInPictureParams(activity);
+                if (screenIsOff) applyScreenOffAudioOnly();
+
                 synchronized (PLAYER_INLINE_SEEKBARS) {
                     for (Map.Entry<View, SeekBar> entry : PLAYER_INLINE_SEEKBARS.entrySet()) {
                         View playerView = entry.getKey();
@@ -304,6 +308,205 @@ public final class IbrahimBufferControl {
         return false;
     }
 
+    private static final BroadcastReceiver SCREEN_STATE_RECEIVER = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            if (intent == null) return;
+            String action = intent.getAction();
+            if (Intent.ACTION_SCREEN_OFF.equals(action)) {
+                screenIsOff = true;
+                MAIN.post(IbrahimBufferControl::applyScreenOffAudioOnly);
+            } else if (Intent.ACTION_SCREEN_ON.equals(action)
+                    || Intent.ACTION_USER_PRESENT.equals(action)) {
+                screenIsOff = false;
+                MAIN.post(IbrahimBufferControl::restoreAllVideoTracks);
+            }
+        }
+    };
+
+    private static void registerScreenStateReceiver(Application application) {
+        if (screenReceiverRegistered || application == null) return;
+        try {
+            IntentFilter filter = new IntentFilter();
+            filter.addAction(Intent.ACTION_SCREEN_OFF);
+            filter.addAction(Intent.ACTION_SCREEN_ON);
+            filter.addAction(Intent.ACTION_USER_PRESENT);
+            if (Build.VERSION.SDK_INT >= 33) {
+                application.registerReceiver(
+                        SCREEN_STATE_RECEIVER, filter, Context.RECEIVER_NOT_EXPORTED
+                );
+            } else {
+                application.registerReceiver(SCREEN_STATE_RECEIVER, filter);
+            }
+            PowerManager power = application.getSystemService(PowerManager.class);
+            screenIsOff = power != null && !power.isInteractive();
+            screenReceiverRegistered = true;
+        } catch (Throwable error) {
+            Log.w(TAG, "Could not register screen-state receiver", error);
+        }
+    }
+
+    /**
+     * Keeps X's current Media3 player and native MediaSession alive, while removing
+     * only the video track when the user locks the display. The original track
+     * parameters are restored unchanged when the display becomes interactive.
+     */
+    private static void applyScreenOffAudioOnly() {
+        if (!screenIsOff
+                || !SettingsRegistry.getBooleanOrDefault(SCREEN_OFF_AUDIO_ONLY_SETTING_ID, true)
+                || getNativeBackgroundMinDurationSeconds() <= 0) {
+            return;
+        }
+        Object player = getActivePlayer();
+        if (player != null) disableVideoTrackForAudioOnly(player);
+    }
+
+    private static void disableVideoTrackForAudioOnly(Object player) {
+        if (player == null || ORIGINAL_TRACK_SELECTION_PARAMETERS.containsKey(player)) return;
+        try {
+            Object original = invoke(player, "getTrackSelectionParameters");
+            if (original == null) return;
+            Object builder = invoke(original, "buildUpon");
+            if (builder == null) return;
+            invokeArguments(builder, "setTrackTypeDisabled", MEDIA3_TRACK_TYPE_VIDEO, true);
+            Object audioOnly = invoke(builder, "build");
+            if (audioOnly == null) return;
+            invokeArguments(player, "setTrackSelectionParameters", audioOnly);
+            ORIGINAL_TRACK_SELECTION_PARAMETERS.put(player, original);
+        } catch (Throwable error) {
+            Log.w(TAG, "Could not switch the locked-screen player to audio-only", error);
+        }
+    }
+
+    private static void restoreAllVideoTracks() {
+        ArrayDeque<Object> players;
+        synchronized (ORIGINAL_TRACK_SELECTION_PARAMETERS) {
+            players = new ArrayDeque<>(ORIGINAL_TRACK_SELECTION_PARAMETERS.keySet());
+        }
+        for (Object player : players) restoreVideoTrack(player);
+    }
+
+    private static void restoreVideoTrack(Object player) {
+        if (player == null) return;
+        Object original = ORIGINAL_TRACK_SELECTION_PARAMETERS.remove(player);
+        if (original == null) return;
+        try {
+            invokeArguments(player, "setTrackSelectionParameters", original);
+        } catch (Throwable error) {
+            Log.w(TAG, "Could not restore the original video-track selection", error);
+        }
+    }
+
+    private static Object getActivePlayer() {
+        View view = activePlayerView == null ? null : activePlayerView.get();
+        return view == null ? null : invoke(view, "getPlayer");
+    }
+
+    /**
+     * Android 12+ auto-enter PiP keeps X's existing video activity alive when the
+     * user swipes Home or switches apps. X continues to own playback and MediaSession.
+     */
+    private static void updatePictureInPictureParams(Activity activity) {
+        if (activity == null || Build.VERSION.SDK_INT < 31
+                || activity.isFinishing() || activity.isDestroyed()
+                || activity.isInPictureInPictureMode()) {
+            return;
+        }
+
+        boolean autoEnter = SettingsRegistry.getBooleanOrDefault(AUTO_PIP_SETTING_ID, true);
+        View playingView = null;
+        synchronized (PLAYER_VIEWS) {
+            for (Map.Entry<Object, WeakReference<View>> entry : PLAYER_VIEWS.entrySet()) {
+                Object player = entry.getKey();
+                View view = entry.getValue() == null ? null : entry.getValue().get();
+                if (player == null || view == null || !view.isAttachedToWindow()) continue;
+                if (Boolean.TRUE.equals(invoke(player, "isPlaying"))) {
+                    playingView = view;
+                    break;
+                }
+            }
+        }
+        autoEnter = autoEnter && playingView != null;
+
+        try {
+            PictureInPictureParams.Builder builder =
+                    new PictureInPictureParams.Builder().setAutoEnterEnabled(autoEnter);
+            if (playingView != null) {
+                Rect visible = new Rect();
+                if (playingView.getGlobalVisibleRect(visible) && !visible.isEmpty()) {
+                    builder.setSourceRectHint(visible);
+                }
+                int width = playingView.getWidth();
+                int height = playingView.getHeight();
+                if (width > 0 && height > 0) {
+                    float ratio = width / (float) height;
+                    if (ratio >= 0.418f && ratio <= 2.39f) {
+                        builder.setAspectRatio(new Rational(width, height));
+                    }
+                }
+            }
+            activity.setPictureInPictureParams(builder.build());
+        } catch (Throwable error) {
+            Log.w(TAG, "Could not update automatic PiP parameters", error);
+        }
+    }
+
+    /** Reflection bridge for Media3's typed TrackSelectionParameters methods. */
+    private static Object invokeArguments(Object target, String methodName, Object... arguments)
+            throws Exception {
+        if (target == null) throw new NoSuchMethodException(methodName);
+        Method selected = null;
+        for (Method method : target.getClass().getMethods()) {
+            if (!method.getName().equals(methodName)
+                    || method.getParameterTypes().length != arguments.length) continue;
+            Class<?>[] parameters = method.getParameterTypes();
+            boolean compatible = true;
+            for (int index = 0; index < parameters.length; index++) {
+                if (!isCompatibleParameter(parameters[index], arguments[index])) {
+                    compatible = false;
+                    break;
+                }
+            }
+            if (compatible) {
+                selected = method;
+                break;
+            }
+        }
+        if (selected == null) {
+            for (Class<?> type = target.getClass(); type != null && selected == null;
+                 type = type.getSuperclass()) {
+                for (Method method : type.getDeclaredMethods()) {
+                    if (!method.getName().equals(methodName)
+                            || method.getParameterTypes().length != arguments.length) continue;
+                    Class<?>[] parameters = method.getParameterTypes();
+                    boolean compatible = true;
+                    for (int index = 0; index < parameters.length; index++) {
+                        if (!isCompatibleParameter(parameters[index], arguments[index])) {
+                            compatible = false;
+                            break;
+                        }
+                    }
+                    if (compatible) {
+                        selected = method;
+                        break;
+                    }
+                }
+            }
+        }
+        if (selected == null) throw new NoSuchMethodException(methodName);
+        selected.setAccessible(true);
+        return selected.invoke(target, arguments);
+    }
+
+    private static boolean isCompatibleParameter(Class<?> parameter, Object argument) {
+        if (argument == null) return !parameter.isPrimitive();
+        if (!parameter.isPrimitive()) return parameter.isAssignableFrom(argument.getClass());
+        return (parameter == int.class && argument instanceof Integer)
+                || (parameter == boolean.class && argument instanceof Boolean)
+                || (parameter == long.class && argument instanceof Long)
+                || (parameter == float.class && argument instanceof Float)
+                || (parameter == double.class && argument instanceof Double);
+    }
+
     public static void showBufferSettingsFromVideoMenu() {
         Activity activity = resumedActivity;
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
@@ -328,8 +531,11 @@ public final class IbrahimBufferControl {
                 activePlayerView = new WeakReference<>(playerView);
                 Object player = invoke(playerView, "getPlayer");
                 if (player != null) {
+                    PLAYER_VIEWS.put(player, new WeakReference<>(playerView));
                     attachCodecListener(player);
                     attachSpeedListener(player);
+                    updatePictureInPictureParams(activity);
+                    if (screenIsOff) disableVideoTrackForAudioOnly(player);
                 }
                 attachInlineSeekBar(activity, playerView);
             }
@@ -370,8 +576,11 @@ public final class IbrahimBufferControl {
             activePlayerView = new WeakReference<>(view);
             Object player = invoke(view, "getPlayer");
             if (player != null) {
+                PLAYER_VIEWS.put(player, new WeakReference<>(view));
                 attachCodecListener(player);
                 attachSpeedListener(player);
+                updatePictureInPictureParams(activity);
+                if (screenIsOff) disableVideoTrackForAudioOnly(player);
             }
             // Ibrahim's compact buffer control is attached beside X's native speed control.
             View bufferAnchor = findBufferAnchor(activity, view);
