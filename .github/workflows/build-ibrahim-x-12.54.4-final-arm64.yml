@@ -1,4 +1,4 @@
-name: Build Ibrahim X 12.54.4 — Final video translation, automatic Piko history and native background (ARM64)
+name: Build Ibrahim X 12.54.4 — Native PiP, audio-only background and automatic Piko video history (ARM64)
 
 on:
   push:
@@ -226,7 +226,7 @@ jobs:
             --enable "NewX: Hide post dividers"
             --enable "NewX: Server error logging"
             --enable "NewX: Clone"
-            -OpackageName=com.twitter.android.ibrahim64
+            -OpackageName=com.twitter.android.ibrahim64.native
             --enable "NewX: Remove ads"
             --enable "NewX: Show sensitive media"
             --enable "NewX: Inline download button"
@@ -274,7 +274,7 @@ jobs:
           "$AAPT2" dump badging "$APK" | tee output/patched-badging.txt
           PACKAGE="$("$AAPT2" dump packagename "$APK")"
           echo "APK package name: $PACKAGE"
-          test "$PACKAGE" = "com.twitter.android.ibrahim64"
+          test "$PACKAGE" = "com.twitter.android.ibrahim64.native"
           grep -F "application-label:'إبراهيم X 64'" output/patched-badging.txt
           "$AAPT2" dump resources "$APK" > output/resources-dump.txt
           grep -Fq "piko_newx_ibrahim_watch_history_title" output/resources-dump.txt
