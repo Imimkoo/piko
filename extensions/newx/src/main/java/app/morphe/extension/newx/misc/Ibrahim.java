@@ -261,13 +261,17 @@ public final class Ibrahim {
     }
 
     private static void applyPolicyToPlayer(Object player) {
-        if (player == null || !playbackRequested(player)) return;
+        if (player == null) return;
+        // Foreground restoration must also run while the player is paused.
+        if (!screenIsOff && !appUiHidden && !pipActive) {
+            restoreVideoTracks(player);
+            return;
+        }
+        if (!playbackRequested(player)) return;
         if (screenIsOff || (appUiHidden && !pipActive)) {
             setVideoPolicy(player, true, false);
         } else if (pipActive) {
             setVideoPolicy(player, false, true);
-        } else {
-            restoreVideoTracks(player);
         }
     }
 
