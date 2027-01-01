@@ -93,6 +93,7 @@ public final class IbrahimWatchHistory {
 
     /** Called after X's Media3 PlayerView.setPlayer receives its player. */
     public static void attachPlayerView(Object rawView) {
+        if (!installed) install();
         if (!(rawView instanceof View)) return;
         View view = (View) rawView;
         Object player = invoke(view, "getPlayer");
