@@ -168,7 +168,7 @@ public final class BookmarkFolders {
 
     /** Ensures the automatic history uses Piko's existing local folder store. */
     @Nullable
-    public static String ensureWatchHistoryFolder(@Nullable Context context) {
+    public static String ensureVideoHistoryFolder(@Nullable Context context) {
         if (context == null) return null;
         BookmarkFolderStore store = BookmarkFolderStore.shared();
         for (BookmarkFolderStore.BookmarkFolder folder : store.folders(context)) {
@@ -189,69 +189,6 @@ public final class BookmarkFolders {
         BookmarkFolderStore.BookmarkFolder created =
                 store.createFolder(context, WATCH_HISTORY_FOLDER_NAME);
         return created == null ? null : created.getId();
-    }
-
-    /**
-     * Saves a video into the Piko folder named "السجل". This writes only to the app's
-     * private JSON store; it does not fetch the post, thumbnail, or media from the network.
-     */
-    public static boolean recordWatchedVideo(
-            @Nullable Context context,
-            @Nullable String rawPostId,
-            @Nullable String rawTitle,
-            @Nullable String rawThumbnailUrl
-    ) {
-        if (context == null) return false;
-        String postId = rawPostId == null ? "" : rawPostId.trim();
-        if (!postId.matches("\\d{8,25}")) return false;
-
-        String folderId = ensureWatchHistoryFolder(context);
-        if (folderId == null) return false;
-
-        String title = rawTitle == null || rawTitle.trim().isEmpty()
-                ? "فيديو شاهدته" : rawTitle.trim();
-        String thumbnail = rawThumbnailUrl == null ? "" : rawThumbnailUrl.trim();
-        if (!(thumbnail.startsWith("https://") || thumbnail.startsWith("http://"))) {
-            thumbnail = "";
-        }
-        List<BookmarkFolderStore.MediaItem> media = new ArrayList<>();
-        if (!thumbnail.isEmpty()) {
-            media.add(new BookmarkFolderStore.MediaItem(
-                    thumbnail, BookmarkFolderStore.MediaItem.KIND_VIDEO
-            ));
-        }
-
-        BookmarkFolderStore store = BookmarkFolderStore.shared();
-        BookmarkFolderStore.BookmarkFolder folder = store.folder(context, folderId);
-        if (folder == null) return false;
-
-        // Re-watching an item moves the same post to the top instead of creating duplicates.
-        if (folder.getPostIds().contains(postId)) {
-            store.removePostFromFolder(context, folderId, postId);
-        }
-
-        BookmarkFolderStore.SavedPost snapshot = new BookmarkFolderStore.SavedPost(
-                postId,
-                title,
-                null,
-                null,
-                null,
-                null,
-                System.currentTimeMillis(),
-                thumbnail.isEmpty() ? null : thumbnail,
-                media,
-                null
-        );
-        store.addPostToFolder(context, folderId, snapshot);
-
-        BookmarkFolderStore.BookmarkFolder updated = store.folder(context, folderId);
-        if (updated != null) {
-            List<String> ids = updated.getPostIds();
-            for (int i = ids.size() - 1; i >= MAX_WATCH_HISTORY_ITEMS; i--) {
-                store.removePostFromFolder(context, folderId, ids.get(i));
-            }
-        }
-        return true;
     }
 
     /**
@@ -312,14 +249,6 @@ public final class BookmarkFolders {
             }
         }
         return true;
-    }
-
-    /** Opens the existing Piko folders screen directly on the automatic history folder. */
-    public static void openWatchHistory(@Nullable Activity activity) {
-        if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
-        String folderId = ensureWatchHistoryFolder(activity);
-        if (folderId == null) return;
-        NewXUtils.runOnUiThread(() -> BookmarkFoldersScreen.showFolder(activity, folderId));
     }
 
     public static void openFolders() {
