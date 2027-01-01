@@ -125,13 +125,49 @@ val ibrahimBufferControlPatch =
                             choice("off", "piko_newx_ibrahim_background_mode_off"),
                         ),
                     )
+                    toggle(
+                        id = "newx.post_actions_media.ibrahim_buffer.auto_pip",
+                        strings = settingStrings(
+                            "piko_newx_ibrahim_auto_pip_title",
+                            summary = "piko_newx_ibrahim_auto_pip_summary",
+                        ),
+                        order = 160,
+                        defaultValue = true,
+                    )
+                    toggle(
+                        id = "newx.post_actions_media.ibrahim_buffer.screen_off_audio_only",
+                        strings = settingStrings(
+                            "piko_newx_ibrahim_screen_off_audio_only_title",
+                            summary = "piko_newx_ibrahim_screen_off_audio_only_summary",
+                        ),
+                        order = 170,
+                        defaultValue = true,
+                    )
+                    toggle(
+                        id = "newx.post_actions_media.ibrahim_buffer.watch_history_enabled",
+                        strings = settingStrings(
+                            "piko_newx_ibrahim_watch_history_auto_title",
+                            summary = "piko_newx_ibrahim_watch_history_auto_summary",
+                        ),
+                        order = 180,
+                        defaultValue = true,
+                    )
+                    toggle(
+                        id = "newx.post_actions_media.ibrahim_buffer.translation_overlay",
+                        strings = settingStrings(
+                            "piko_newx_ibrahim_translation_overlay_title",
+                            summary = "piko_newx_ibrahim_translation_overlay_summary",
+                        ),
+                        order = 190,
+                        defaultValue = true,
+                    )
                     action(
                         id = "newx.post_actions_media.ibrahim_buffer.open_settings",
                         strings = settingStrings(
                             "piko_newx_ibrahim_buffer_open_title",
                             summary = "piko_newx_ibrahim_buffer_open_summary",
                         ),
-                        order = 200,
+                        order = 300,
                         handlerClassDescriptor = BUFFER_SETTINGS_ACTION_DESCRIPTOR,
                     )
                 }
