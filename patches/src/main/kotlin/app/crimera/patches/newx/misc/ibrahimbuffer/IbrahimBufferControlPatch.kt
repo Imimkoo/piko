@@ -125,42 +125,6 @@ val ibrahimBufferControlPatch =
                             choice("off", "piko_newx_ibrahim_background_mode_off"),
                         ),
                     )
-                    toggle(
-                        id = "newx.post_actions_media.ibrahim_buffer.auto_pip",
-                        strings = settingStrings(
-                            "piko_newx_ibrahim_auto_pip_title",
-                            summary = "piko_newx_ibrahim_auto_pip_summary",
-                        ),
-                        order = 160,
-                        defaultValue = true,
-                    )
-                    toggle(
-                        id = "newx.post_actions_media.ibrahim_buffer.screen_off_audio_only",
-                        strings = settingStrings(
-                            "piko_newx_ibrahim_screen_off_audio_only_title",
-                            summary = "piko_newx_ibrahim_screen_off_audio_only_summary",
-                        ),
-                        order = 170,
-                        defaultValue = true,
-                    )
-                    toggle(
-                        id = "newx.post_actions_media.ibrahim_buffer.watch_history_enabled",
-                        strings = settingStrings(
-                            "piko_newx_ibrahim_watch_history_auto_title",
-                            summary = "piko_newx_ibrahim_watch_history_auto_summary",
-                        ),
-                        order = 180,
-                        defaultValue = true,
-                    )
-                    toggle(
-                        id = "newx.post_actions_media.ibrahim_buffer.translation_overlay",
-                        strings = settingStrings(
-                            "piko_newx_ibrahim_translation_overlay_title",
-                            summary = "piko_newx_ibrahim_translation_overlay_summary",
-                        ),
-                        order = 190,
-                        defaultValue = true,
-                    )
                     action(
                         id = "newx.post_actions_media.ibrahim_buffer.open_settings",
                         strings = settingStrings(
@@ -420,6 +384,45 @@ val ibrahimBufferControlPatch =
                         "const/4 v${result.registerA}, 0x0",
                     )
                 }
+            }
+
+            // Reuse X's own PiP manager. Its existing builder creates the real X PiP
+            // actions and calls enterPictureInPictureMode(); enable Android's automatic
+            // enter flag on that same native parameter object instead of creating a
+            // second Ibrahim-owned PiP implementation.
+            listOf(
+                "Lcom/x/media/playback/pip/g;",
+                "Lcom/x/media/playback/pip/d;",
+            ).forEach { pipClassDescriptor ->
+                val pipClass = mutableClassDefBy(pipClassDescriptor)
+                val paramsBuilder = requireExactlyOne(
+                    "X native PiP parameter builder in $pipClassDescriptor",
+                    pipClass.methods.filter { method ->
+                        method.name == "h" &&
+                            method.returnType == "Landroid/app/PictureInPictureParams;" &&
+                            method.parameterTypes.map(CharSequence::toString) ==
+                                listOf("Lcom/x/media/playback/pip/s;")
+                    },
+                )
+                val autoEnterCalls = paramsBuilder.instructions.mapIndexedNotNull { index, instruction ->
+                    val reference = instruction.getReference<MethodReference>() ?: return@mapIndexedNotNull null
+                    index.takeIf {
+                        reference.definingClass == "Landroid/app/PictureInPictureParams$Builder;" &&
+                            reference.name == "setAutoEnterEnabled" &&
+                            reference.parameterTypes.map(CharSequence::toString) == listOf("Z")
+                    }
+                }
+                val autoEnterIndex = requireExactlyOne(
+                    "X native PiP setAutoEnterEnabled call in $pipClassDescriptor",
+                    autoEnterCalls,
+                )
+                val autoEnterInvoke = paramsBuilder.instructions[autoEnterIndex]
+                val autoEnterRegister = autoEnterInvoke.registersUsed.lastOrNull()
+                    ?: throw PatchException("X native PiP auto-enter call has no boolean register")
+                paramsBuilder.addInstructions(
+                    autoEnterIndex,
+                    "const/16 v$autoEnterRegister, 0x1",
+                )
             }
 
         }
