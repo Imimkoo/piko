@@ -35,7 +35,7 @@ import app.morphe.extension.shared.Utils;
 /**
  * Automatic watch history backed by Piko's local bookmark-folder JSON store.
  * Each Media3 PlayerView is tracked independently of Ibrahim Buffer Control.
- * A visible, non-ad video is saved after two seconds of actual playback.
+ * A visible, non-ad video is saved on its first observed playing sample.
  */
 public final class IbrahimWatchHistory {
     private static final String TAG = "IbrahimWatchHistory";
@@ -170,6 +170,8 @@ public final class IbrahimWatchHistory {
             Object mediaItem = invoke(player, "getCurrentMediaItem");
             if (mediaItem == null) {
                 track.lastSampleElapsedMs = now;
+                track.wasPlaying = false;
+                track.savedThisPlayback = false;
                 IbrahimVideoTranslationOverlay.clear(track.view.get());
                 return;
             }
@@ -188,6 +190,8 @@ public final class IbrahimWatchHistory {
             View playerView = track.view.get();
             if (postId.isEmpty()) {
                 track.lastSampleElapsedMs = now;
+                track.wasPlaying = false;
+                track.savedThisPlayback = false;
                 IbrahimVideoTranslationOverlay.clear(playerView);
                 return;
             }
@@ -196,6 +200,8 @@ public final class IbrahimWatchHistory {
 
             if (Boolean.TRUE.equals(invoke(player, "isPlayingAd"))) {
                 track.lastSampleElapsedMs = now;
+                track.wasPlaying = false;
+                track.savedThisPlayback = false;
                 IbrahimVideoTranslationOverlay.clear(playerView);
                 return;
             }
