@@ -258,8 +258,8 @@ jobs:
             --enable "NewX: Unlock downloads"
             --enable "Ibrahim: Video Translation Overlay"
             --enable "NewX: Client-side bookmark folders"
-            -OpackageName=com.twitter.android.ibrahim
-            "-OappName=إبراهيم X"
+            -OpackageName=com.twitter.android.ibrahim64
+            "-OappName=إبراهيم X 64"
             --keystore ibrahim-release.p12
             --keystore-password "$IBRAHIM_SIGNING_STORE_PASSWORD"
             --keystore-entry-alias "$IBRAHIM_SIGNING_KEY_ALIAS"
@@ -302,8 +302,8 @@ jobs:
           "$AAPT2" dump badging "$APK" | tee output/patched-badging.txt
           PACKAGE="$("$AAPT2" dump packagename "$APK")"
           echo "APK package name: $PACKAGE"
-          test "$PACKAGE" = "com.twitter.android.ibrahim"
-          grep -F "application-label:'إبراهيم X'" output/patched-badging.txt
+          test "$PACKAGE" = "com.twitter.android.ibrahim64"
+          grep -F "application-label:'إبراهيم X 64'" output/patched-badging.txt
           "$AAPT2" dump resources "$APK" > output/resources-dump.txt
           grep -Fq "piko_newx_ibrahim_buffer_menu_action_title" output/resources-dump.txt
           grep -Fq "piko_newx_ibrahim_background_audio_title" output/resources-dump.txt
