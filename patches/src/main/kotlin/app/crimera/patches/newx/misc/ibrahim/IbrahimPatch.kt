@@ -4,6 +4,9 @@ import app.crimera.bytecode.RegisterLimit
 import app.crimera.bytecode.insertHook
 import app.crimera.bytecode.methodReference
 import app.crimera.patches.common.requireExactlyOne
+import app.morphe.patcher.util.registersUsed
+import app.morphe.patcher.util.getReference
+import app.crimera.patches.common.scopedMatchAll
 import app.crimera.patches.newx.misc.extension.newXExtensionPatch
 import app.crimera.patches.newx.misc.extension.newXInitHook
 import app.crimera.patches.newx.misc.bookmarks.newXBookmarkFoldersPatch
@@ -35,7 +38,6 @@ private const val IBRAHIM_CLASS = "Lapp/morphe/extension/newx/misc/Ibrahim;"
 private const val PLAYER_VIEW_CLASS = "Landroidx/media3/ui/PlayerView;"
 private const val NATIVE_BACKGROUND_CONTROLLER_CLASS = "Lcom/x/media/controller/background/e;"
 private const val NATIVE_BACKGROUND_SETTINGS_CLASS = "Lcom/x/media/playback/background/a;"
-remove duplicate-history helper
 private val X_12544_COMPATIBILITY =
     Compatibility(
         name = "Ibrahim",
