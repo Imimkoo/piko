@@ -7,6 +7,7 @@ on:
     paths:
       - .github/workflows/build-ibrahim-x-clean-piko-dev4-arm64.yml
       - patches/src/main/kotlin/app/crimera/patches/newx/misc/ibrahim/**
+      - patches/src/main/kotlin/app/crimera/patches/newx/settings/NewXSettingsContributions.kt
       - patches/src/main/kotlin/app/crimera/patches/newx/misc/ibrahimbuffer/**
       - patches/src/main/kotlin/app/crimera/patches/newx/misc/bookmarks/**
       - extensions/newx/src/main/java/app/morphe/extension/newx/misc/Ibrahim.java
