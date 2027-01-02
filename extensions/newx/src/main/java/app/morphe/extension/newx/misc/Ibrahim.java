@@ -32,9 +32,11 @@ public final class Ibrahim {
 
     // A small cap for the native Android PiP stream. The original quality parameters
     // are restored as soon as X returns to the foreground.
-    private static final int PIP_MAX_VIDEO_WIDTH = 256;
-    private static final int PIP_MAX_VIDEO_HEIGHT = 256;
-    private static final int PIP_MAX_VIDEO_BITRATE = 150_000;
+    // Hard limits apply in both Android PiP and hidden-app background playback.
+    // 640x640 accommodates portrait and landscape 360p streams without forcing HD data use.
+    private static final int BACKGROUND_MAX_VIDEO_WIDTH = 640;
+    private static final int BACKGROUND_MAX_VIDEO_HEIGHT = 640;
+    private static final int BACKGROUND_MAX_VIDEO_BITRATE = 450_000;
 
     private static final Map<Object, Object> PLAYERS =
             Collections.synchronizedMap(new WeakHashMap<>());
@@ -43,6 +45,8 @@ public final class Ibrahim {
     private static final Map<Object, Object> ORIGINAL_TRACK_SELECTION =
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<Activity, Object> PIP_LISTENERS =
+            Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<Activity, Boolean> STARTED_ACTIVITIES =
             Collections.synchronizedMap(new WeakHashMap<>());
 
     private static volatile Context appContext;
@@ -73,43 +77,52 @@ public final class Ibrahim {
             }
 
             @Override public void onActivityStarted(Activity activity) {
+                STARTED_ACTIVITIES.put(activity, Boolean.TRUE);
                 registerPiPListener(activity);
+                updateAppVisibility();
+                applyPlaybackPolicy();
             }
 
             @Override public void onActivityResumed(Activity activity) {
+                STARTED_ACTIVITIES.put(activity, Boolean.TRUE);
                 resumedActivity = activity;
                 registerPiPListener(activity);
                 pipActive = activity.isInPictureInPictureMode();
-                appUiHidden = false;
+                updateAppVisibility();
                 applyPlaybackPolicy();
             }
 
             @Override public void onActivityPaused(Activity activity) {
                 pipActive = activity.isInPictureInPictureMode();
-                if (pipActive) appUiHidden = false;
                 if (resumedActivity == activity) resumedActivity = null;
+                updateAppVisibility();
                 applyPlaybackPolicy();
             }
 
             @Override public void onActivityStopped(Activity activity) {
                 pipActive = activity.isInPictureInPictureMode();
-                appUiHidden = !pipActive;
+                STARTED_ACTIVITIES.remove(activity);
+                updateAppVisibility();
                 applyPlaybackPolicy();
             }
 
             @Override public void onActivitySaveInstanceState(Activity activity, Bundle state) { }
 
             @Override public void onActivityDestroyed(Activity activity) {
+                STARTED_ACTIVITIES.remove(activity);
                 if (resumedActivity == activity) resumedActivity = null;
                 PIP_LISTENERS.remove(activity);
+                updateAppVisibility();
+                applyPlaybackPolicy();
             }
         });
 
         application.registerComponentCallbacks(new ComponentCallbacks2() {
             @Override public void onTrimMemory(int level) {
-                if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
+                if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN
+                        && STARTED_ACTIVITIES.isEmpty() && !pipActive) {
                     appUiHidden = true;
-                    if (!pipActive) applyPlaybackPolicy();
+                    applyPlaybackPolicy();
                 }
             }
 
@@ -118,6 +131,10 @@ public final class Ibrahim {
         });
 
         installed = true;
+    }
+
+    private static void updateAppVisibility() {
+        appUiHidden = STARTED_ACTIVITIES.isEmpty() && !pipActive;
     }
 
     /** Called immediately after X binds its own Media3 PlayerView to the native player. */
@@ -261,18 +278,26 @@ public final class Ibrahim {
             Object builder = invoke(original, "buildUpon");
             if (builder == null) return;
 
-            // Do not disable the video track: several X videos have no separate audio stream.
+            // Keep video enabled: X may provide audio and video in the same rendition.
             invokeArguments(builder, "setTrackTypeDisabled", MEDIA3_TRACK_TYPE_VIDEO, false);
             if (lowQuality) {
+                // "Lowest bitrate" alone is only an adaptive preference and may leave
+                // a high-resolution rendition selected. Apply hard size/bitrate caps too.
+                try { invokeArguments(builder, "setForceLowestBitrate", true); }
+                catch (NoSuchMethodException ignored) { }
                 try {
-                    invokeArguments(builder, "setForceLowestBitrate", true);
-                } catch (NoSuchMethodException unavailable) {
-                    invokeArguments(builder, "setMaxVideoSize", 640, 640);
-                    try {
-                        invokeArguments(builder, "setMaxVideoBitrate", 600_000);
-                    } catch (NoSuchMethodException ignored) {
-                        // The resolution cap remains on older Media3 builds.
-                    }
+                    invokeArguments(
+                            builder,
+                            "setMaxVideoSize",
+                            BACKGROUND_MAX_VIDEO_WIDTH,
+                            BACKGROUND_MAX_VIDEO_HEIGHT);
+                } catch (NoSuchMethodException ignored) {
+                    Log.w(TAG, "Media3 builder has no max-video-size constraint");
+                }
+                try {
+                    invokeArguments(builder, "setMaxVideoBitrate", BACKGROUND_MAX_VIDEO_BITRATE);
+                } catch (NoSuchMethodException ignored) {
+                    // The explicit 640x640 cap still limits data use on this Media3 version.
                 }
             }
             Object updated = invoke(builder, "build");
