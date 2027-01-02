@@ -39,6 +39,10 @@ private const val CONTINUE_HOOK =
 private const val PLAYER_VIEW_CLASS = "Landroidx/media3/ui/PlayerView;"
 private const val ATTACH_PLAYER_HOOK =
     "$BUFFER_CONTROL_CLASS->attachPlayerView(Ljava/lang/Object;)V"
+private const val IMMERSIVE_VIDEO_MENU_CLASS = "Lcom/x/video/tab/id;"
+private const val IMMERSIVE_VIDEO_MENU_OPTION_DESCRIPTOR =
+    "Lapp/morphe/extension/newx/misc/IbrahimVideoMenuOption;"
+private const val LIST_DESCRIPTOR = "Ljava/util/List;"
 
 private val PLAYER_VIEW_BINDING_FINGERPRINT =
     Fingerprint(
@@ -63,7 +67,7 @@ private val IBRAHIM_X_12544_COMPATIBILITY =
 val ibrahimBufferControlPatch =
     patch(
         name = "Ibrahim: Buffer",
-        description = "Adds the compact buffer control beside X's speed control and a seek bar to inline feed videos.",
+        description = "Restores the feed-only seek bar and opens the Ibrahim buffer panel from X's native video options menu.",
         default = false,
     ) {
         unsupportedOnMount(default = false)
@@ -182,6 +186,71 @@ val ibrahimBufferControlPatch =
             }
             if (hookedCalls == 0) {
                 throw PatchException("Ibrahim Buffer: PlayerView.setPlayer hook contained no instructions")
+            }
+
+            // Append one Ibrahim action to the same menu list X renders for the
+            // currently playing immersive video. The control panel is not inserted
+            // into the speed/audio button row.
+            val immersiveMenu = mutableClassDefBy(IMMERSIVE_VIDEO_MENU_CLASS)
+            val immersiveMenuBuilder =
+                requireExactlyOne(
+                    "X immersive video options builder",
+                    immersiveMenu.methods.filter { method ->
+                        method.name == "a" &&
+                            method.returnType == "V" &&
+                            method.parameterTypes.map(CharSequence::toString) ==
+                                listOf(
+                                    "Lkotlin/jvm/functions/Function0;",
+                                    "Lcom/x/video/tab/qd;",
+                                    "Lkotlin/jvm/functions/Function0;",
+                                    "Lkotlin/jvm/functions/Function1;",
+                                    "Lkotlin/jvm/functions/Function1;",
+                                    "Lkotlin/jvm/functions/Function1;",
+                                    "Lkotlin/jvm/functions/Function1;",
+                                    "Lkotlin/jvm/functions/Function1;",
+                                    "Landroidx/compose/runtime/Composer;",
+                                    "I",
+                                )
+                    },
+                )
+            val listBuildCalls =
+                immersiveMenuBuilder.instructions.mapIndexedNotNull { index, instruction ->
+                    if (instruction.opcode != Opcode.INVOKE_STATIC &&
+                        instruction.opcode != Opcode.INVOKE_STATIC_RANGE
+                    ) return@mapIndexedNotNull null
+                    val reference = instruction.getReference<MethodReference>()
+                        ?: return@mapIndexedNotNull null
+                    index.takeIf {
+                        reference.definingClass == "Lkotlin/collections/CollectionsKt;" &&
+                            reference.name == "build" &&
+                            reference.returnType == LIST_DESCRIPTOR &&
+                            reference.parameterTypes.map(CharSequence::toString) == listOf(LIST_DESCRIPTOR)
+                    }
+                }
+            val listBuildIndex =
+                requireExactlyOne("X immersive video menu list build call", listBuildCalls)
+            val listResult =
+                immersiveMenuBuilder.instructions.getOrNull(listBuildIndex + 1) as? OneRegisterInstruction
+                    ?: throw PatchException("X immersive video menu list has no move-result object")
+            if (listResult.opcode != Opcode.MOVE_RESULT_OBJECT) {
+                throw PatchException("X immersive video menu list build result is not an object")
+            }
+            val listRegister = listResult.registerA
+            immersiveMenuBuilder.insertHook(
+                index = listBuildIndex + 2,
+                excludedRegisters =
+                    (immersiveMenuBuilder.p0Register until
+                        (immersiveMenuBuilder.p0Register +
+                            immersiveMenuBuilder.numberOfParameterRegisters)).toList() + listRegister,
+                relocateBranchTargets = false,
+            ) {
+                invokeStatic(
+                    methodReference(
+                        "$IMMERSIVE_VIDEO_MENU_OPTION_DESCRIPTOR->appendIbrahimBufferOption(Ljava/util/List;)Ljava/util/List;",
+                    ),
+                    listRegister,
+                )
+                moveResult(listRegister, LIST_DESCRIPTOR)
             }
         }
     }
