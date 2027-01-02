@@ -25,7 +25,6 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.lang.ref.WeakReference;
 import java.math.BigDecimal;
-import java.util.ArrayDeque;
 import java.util.Collections;
 import java.util.Map;
 import java.util.WeakHashMap;
@@ -68,11 +67,11 @@ public final class IbrahimBufferControl {
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<Object, WeakReference<View>> PLAYER_VIEWS =
             Collections.synchronizedMap(new WeakHashMap<>());
-    private static final Map<View, TextView> PLAYER_BUTTONS =
-            Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<View, SeekBar> PLAYER_INLINE_SEEKBARS =
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<View, Boolean> PLAYER_SEEKING =
+            Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<View, Boolean> PLAYER_LAYOUT_LISTENERS =
             Collections.synchronizedMap(new WeakHashMap<>());
 
     private static volatile Context appContext;
@@ -105,8 +104,8 @@ public final class IbrahimBufferControl {
     }
 
     private static void attachInlineControls(Activity activity, View playerView) {
-        View anchor = findBufferAnchor(activity, playerView);
-        if (anchor != null) attachBufferButton(activity, playerView, anchor);
+        // The seek bar is the original feed-only control. The buffer panel is opened
+        // from X's own immersive-video options menu, never inserted beside speed.
         attachInlineSeekBar(activity, playerView);
     }
 
@@ -125,191 +124,6 @@ public final class IbrahimBufferControl {
         return null;
     }
 
-    private static View findBufferAnchor(Activity activity, View playerView) {
-        View speed = findSpeedControl(activity, playerView);
-        if (speed != null) return speed;
-
-        String[] fallbackIds = {
-                "av_player_button_audio",
-                "av_player_button_volume",
-                "av_player_button_mute",
-                "exo_audio_track",
-                "exo_settings",
-                "av_player_button_cast",
-                "av_player_button_pip",
-                "exo_minimal_fullscreen"
-        };
-        for (String name : fallbackIds) {
-            int id = activity.getResources().getIdentifier(name, "id", activity.getPackageName());
-            if (id == 0) continue;
-            View candidate = playerView.findViewById(id);
-            if (candidate != null && candidate.isShown()) return candidate;
-        }
-        return null;
-    }
-
-    private static View findSpeedControl(Activity activity, View playerView) {
-        String[] knownIds = {
-                "exo_playback_speed",
-                "exo_styled_controls_speed",
-                "exo_controls_playback_speed",
-                "immersive_video_playback_speed_control",
-                "av_player_button_speed",
-                "av_player_button_playback_speed",
-                "playback_speed"
-        };
-        for (String name : knownIds) {
-            int id = activity.getResources().getIdentifier(name, "id", activity.getPackageName());
-            if (id == 0) continue;
-            View candidate = playerView.findViewById(id);
-            if (candidate != null && candidate.isShown()) return candidate;
-        }
-
-        ArrayDeque<View> pending = new ArrayDeque<>();
-        pending.add(playerView);
-        while (!pending.isEmpty()) {
-            View candidate = pending.removeFirst();
-            if (candidate != playerView && candidate.getVisibility() != View.GONE
-                    && isSpeedControl(activity, candidate)) return candidate;
-            if (candidate instanceof ViewGroup) {
-                ViewGroup group = (ViewGroup) candidate;
-                for (int i = 0; i < group.getChildCount(); i++) {
-                    pending.addLast(group.getChildAt(i));
-                }
-            }
-        }
-        return null;
-    }
-
-    private static boolean isSpeedControl(Activity activity, View view) {
-        try {
-            if (view.getId() != View.NO_ID) {
-                String name = activity.getResources().getResourceEntryName(view.getId())
-                        .toLowerCase(java.util.Locale.ROOT);
-                if (name.contains("speed") || name.contains("playback_rate")) return true;
-            }
-        } catch (Throwable ignored) { }
-
-        CharSequence description = view.getContentDescription();
-        if (description != null) {
-            String value = description.toString().toLowerCase(java.util.Locale.ROOT);
-            if (value.contains("speed") || value.contains("سرعة")) return true;
-        }
-
-        if (view instanceof TextView) {
-            String value = ((TextView) view).getText().toString().trim()
-                    .toLowerCase(java.util.Locale.ROOT);
-            return value.matches("([0-9٠-٩۰-۹]+([.,٫][0-9٠-٩۰-۹]+)?\\s*[x×])|(speed)|(سرعة)");
-        }
-        return false;
-    }
-
-    private static void attachBufferButton(Activity activity, View playerView, View anchor) {
-        try {
-            if (!anchor.isShown()) return;
-            ViewGroup parent = anchor.getParent() instanceof ViewGroup
-                    ? (ViewGroup) anchor.getParent() : null;
-            if (parent == null) return;
-
-            TextView button = PLAYER_BUTTONS.get(playerView);
-            if (button == null) {
-                button = createPlayerButton(activity, playerView);
-                PLAYER_BUTTONS.put(playerView, button);
-            }
-
-            if (parent instanceof LinearLayout) {
-                LinearLayout row = (LinearLayout) parent;
-                boolean isSpeed = isSpeedControl(activity, anchor);
-                int desiredIndex = row.indexOfChild(anchor) + (isSpeed ? 1 : 0);
-
-                if (button.getParent() == row) {
-                    int currentIndex = row.indexOfChild(button);
-                    if (currentIndex == desiredIndex) {
-                        button.setVisibility(anchor.isShown() ? View.VISIBLE : View.INVISIBLE);
-                        updateButton(button, playerView);
-                        return;
-                    }
-                    row.removeView(button);
-                } else if (button.getParent() instanceof ViewGroup) {
-                    ((ViewGroup) button.getParent()).removeView(button);
-                }
-
-                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                        dp(activity, 40), dp(activity, 40));
-                params.gravity = Gravity.CENTER_VERTICAL;
-                params.leftMargin = dp(activity, 1);
-                params.rightMargin = dp(activity, 1);
-                row.addView(button, Math.max(0, Math.min(desiredIndex, row.getChildCount())), params);
-            } else {
-                FrameLayout host = findFrameLayoutParent(anchor);
-                if (host == null && playerView instanceof FrameLayout) {
-                    host = (FrameLayout) playerView;
-                }
-                if (host == null) return;
-
-                if (button.getParent() instanceof ViewGroup) {
-                    ((ViewGroup) button.getParent()).removeView(button);
-                }
-
-                int[] anchorLocation = new int[2];
-                int[] hostLocation = new int[2];
-                anchor.getLocationOnScreen(anchorLocation);
-                host.getLocationOnScreen(hostLocation);
-                FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
-                        dp(activity, 40), dp(activity, 40), Gravity.TOP | Gravity.START);
-                boolean isSpeed = isSpeedControl(activity, anchor);
-                params.leftMargin = Math.max(0, isSpeed
-                        ? anchorLocation[0] - hostLocation[0] + anchor.getWidth() + dp(activity, 1)
-                        : anchorLocation[0] - hostLocation[0] - dp(activity, 41));
-                params.topMargin = Math.max(0, anchorLocation[1] - hostLocation[1]
-                        + Math.max(0, (anchor.getHeight() - dp(activity, 40)) / 2));
-                host.addView(button, params);
-                button.bringToFront();
-            }
-
-            button.setVisibility(anchor.isShown() ? View.VISIBLE : View.INVISIBLE);
-            updateButton(button, playerView);
-        } catch (Throwable error) {
-            Log.w(TAG, "Could not attach the buffer button beside X's player speed control", error);
-        }
-    }
-
-    private static FrameLayout findFrameLayoutParent(View view) {
-        android.view.ViewParent parent = view.getParent();
-        while (parent instanceof View) {
-            if (parent instanceof FrameLayout) return (FrameLayout) parent;
-            parent = ((View) parent).getParent();
-        }
-        return null;
-    }
-
-    private static TextView createPlayerButton(Activity activity, View playerView) {
-        TextView button = new TextView(activity);
-        button.setGravity(Gravity.CENTER);
-        button.setText("◷");
-        button.setTextColor(Color.WHITE);
-        button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 23);
-        button.setTypeface(android.graphics.Typeface.create("sans-serif",
-                android.graphics.Typeface.NORMAL));
-        button.setSingleLine(true);
-        button.setIncludeFontPadding(false);
-        button.setMinWidth(dp(activity, 40));
-        button.setMinHeight(dp(activity, 40));
-        button.setPadding(0, 0, 0, 0);
-        button.setElevation(0f);
-        button.setClickable(true);
-        button.setFocusable(true);
-        button.setBackgroundColor(Color.TRANSPARENT);
-        button.setContentDescription("إعدادات البفر للفيديو الحالي");
-        button.setOnClickListener(view -> {
-            Activity host = findActivity(playerView.getContext());
-            if (host != null && !host.isFinishing() && !host.isDestroyed()) {
-                showControls(host);
-            }
-        });
-        return button;
-    }
-
     private static void attachInlineSeekBar(Activity activity, View playerView) {
         if (activity == null || playerView == null) return;
         Object player = invoke(playerView, "getPlayer");
@@ -317,9 +131,13 @@ public final class IbrahimBufferControl {
                 ? (FrameLayout) playerView
                 : (invoke(playerView, "getOverlayFrameLayout") instanceof FrameLayout
                     ? (FrameLayout) invoke(playerView, "getOverlayFrameLayout") : null);
-        if (host == null || !isInlinePlayerView(activity, playerView)) return;
-
+        if (host == null) return;
+        installInlineLayoutListener(activity, playerView);
         SeekBar bar = PLAYER_INLINE_SEEKBARS.get(playerView);
+        if (!isInlinePlayerView(activity, playerView)) {
+            if (bar != null) bar.setVisibility(View.GONE);
+            return;
+        }
         if (bar == null) {
             bar = new SeekBar(activity);
             bar.setMax(1000);
@@ -366,8 +184,31 @@ public final class IbrahimBufferControl {
         updateInlineSeekBar(bar, playerView, player);
     }
 
+    /**
+     * Re-evaluate visibility only when X changes this PlayerView's bounds.
+     * Opening the standalone player expands the same view and hides the feed bar;
+     * returning to the timeline shrinks it and restores the bar. No timer is used.
+     */
+    private static void installInlineLayoutListener(Activity activity, View playerView) {
+        if (PLAYER_LAYOUT_LISTENERS.containsKey(playerView)) return;
+        View.OnLayoutChangeListener listener = (view, left, top, right, bottom,
+                                                oldLeft, oldTop, oldRight, oldBottom) -> {
+            SeekBar bar = PLAYER_INLINE_SEEKBARS.get(view);
+            if (bar == null) return;
+            if (!isInlinePlayerView(activity, view)) {
+                bar.setVisibility(View.GONE);
+                return;
+            }
+            bar.setVisibility(View.VISIBLE);
+            updateInlineSeekBar(bar, view, invoke(view, "getPlayer"));
+        };
+        playerView.addOnLayoutChangeListener(listener);
+        PLAYER_LAYOUT_LISTENERS.put(playerView, Boolean.TRUE);
+    }
+
     private static boolean isInlinePlayerView(Activity activity, View playerView) {
-        if (playerView.getWidth() <= 0 || playerView.getHeight() <= 0) return false;
+        if (playerView.getVisibility() != View.VISIBLE
+                || playerView.getWidth() <= 0 || playerView.getHeight() <= 0) return false;
         DisplayMetrics metrics = new DisplayMetrics();
         WindowManager manager = activity.getWindowManager();
         if (manager == null) return false;
@@ -452,31 +293,8 @@ public final class IbrahimBufferControl {
         View playerView = reference == null ? null : reference.get();
         if (playerView == null || !playerView.isAttachedToWindow()) return;
 
-        TextView button = PLAYER_BUTTONS.get(playerView);
-        if (button != null) updateButton(button, playerView);
-
         SeekBar bar = PLAYER_INLINE_SEEKBARS.get(playerView);
         if (bar != null) updateInlineSeekBar(bar, playerView, player);
-    }
-
-    private static void updateButton(TextView button, View playerView) {
-        Object player = invoke(playerView, "getPlayer");
-        long bufferedMs = readBufferedAheadMs(player);
-        button.setText("◷");
-        button.setContentDescription("إعدادات البفر. المحمّل حاليًا "
-                + formatSeconds(bufferedMs) + " ثانية");
-        button.setVisibility(playerView.isShown() ? View.VISIBLE : View.INVISIBLE);
-    }
-
-    private static long readBufferedAheadMs(Object player) {
-        if (player == null) return 0L;
-        try {
-            long current = ((Number) invoke(player, "getCurrentPosition")).longValue();
-            long buffered = ((Number) invoke(player, "getBufferedPosition")).longValue();
-            return Math.max(0L, buffered - current);
-        } catch (Throwable ignored) {
-            return 0L;
-        }
     }
 
     /** Called by the Media3 DefaultLoadControl.shouldStartPlayback hook. */
@@ -580,6 +398,28 @@ public final class IbrahimBufferControl {
             for (ThrottleState state : THROTTLE_STATES.values()) {
                 if (state != null) state.throttling = false;
             }
+        }
+    }
+
+    /** Opens the same buffer profile panel from X's native video settings sheet. */
+    public static void showBufferSettingsFromVideoMenu() {
+        WeakReference<View> reference = activePlayerView;
+        View playerView = reference == null ? null : reference.get();
+        if (playerView == null) return;
+        Activity activity = findActivity(playerView.getContext());
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
+        showControls(activity);
+    }
+
+    public static boolean hasActivePlayer() {
+        WeakReference<View> reference = activePlayerView;
+        View playerView = reference == null ? null : reference.get();
+        return playerView != null && playerView.isShown() && invoke(playerView, "getPlayer") != null;
+    }
+
+    public static void showBufferSettings(Activity activity) {
+        if (activity != null && !activity.isFinishing() && !activity.isDestroyed()) {
+            showControls(activity);
         }
     }
 
