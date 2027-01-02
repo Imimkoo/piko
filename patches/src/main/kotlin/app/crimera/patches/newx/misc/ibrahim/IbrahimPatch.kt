@@ -5,6 +5,7 @@ import app.crimera.bytecode.insertHook
 import app.crimera.bytecode.methodReference
 import app.crimera.patches.common.requireExactlyOne
 import app.crimera.patches.newx.misc.extension.newXExtensionPatch
+import app.crimera.patches.newx.misc.extension.newXInitHook
 import app.crimera.patches.newx.misc.bookmarks.newXBookmarkFoldersPatch
 import app.crimera.patches.newx.settings.Categories
 import app.crimera.patches.newx.settings.Groups
@@ -104,6 +105,15 @@ val ibrahimPatch =
         }
 
         execute {
+            // Register native lifecycle callbacks once from X's real Application.onCreate.
+            val applicationOnCreate = newXInitHook.fingerprint.method
+            applicationOnCreate.insertHook(0, relocateBranchTargets = false) {
+                invokeStatic(
+                    methodReference("$IBRAHIM_CLASS->install(Landroid/content/Context;)V"),
+                    applicationOnCreate.p0Register,
+                )
+            }
+
             // Connect the existing X Media3 player at the exact point X assigns it to
             // its PlayerView. No view-tree traversal or periodic polling is installed.
             val playerViewMethods =
