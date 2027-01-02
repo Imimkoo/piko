@@ -72,8 +72,7 @@ jobs:
           grep -Fq "setForceLowestBitrate" extensions/newx/src/main/java/app/morphe/extension/newx/misc/Ibrahim.java
           grep -Fq "setTrackTypeDisabled" extensions/newx/src/main/java/app/morphe/extension/newx/misc/Ibrahim.java
           grep -Fq "setMaxVideoSize" extensions/newx/src/main/java/app/morphe/extension/newx/misc/Ibrahim.java
-          grep -Fq "setAutoEnterEnabled" patches/src/main/kotlin/app/crimera/patches/newx/misc/ibrahim/IbrahimPatch.kt
-          grep -Fq "setAutoEnterEnabled" patches/src/main/kotlin/app/crimera/patches/newx/misc/ibrahim/IbrahimPatch.kt
+          ! grep -Fq "setAutoEnterEnabled" patches/src/main/kotlin/app/crimera/patches/newx/misc/ibrahim/IbrahimPatch.kt
           ! grep -Eq "postDelayed|scheduleAtFixedRate|new Timer|Handler MAIN|scanTree" extensions/newx/src/main/java/app/morphe/extension/newx/misc/Ibrahim.java
           ! grep -Eq "scheduleAtFixedRate|new Timer|scanTree" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimBufferControl.java
           ! test -e extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimWatchHistory.java
