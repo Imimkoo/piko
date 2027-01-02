@@ -127,7 +127,10 @@ public final class IbrahimBufferControl {
 
         if (player == null) {
             PLAYER_VIEW_PLAYERS.remove(playerView);
-            activePlayerView = new WeakReference<>(null);
+            WeakReference<View> activeReference = activePlayerView;
+            if (activeReference == null || activeReference.get() == playerView) {
+                activePlayerView = new WeakReference<>(null);
+            }
             LinearLayout oldControls = PLAYER_INLINE_CONTROLS.get(playerView);
             if (oldControls != null) oldControls.setVisibility(View.GONE);
             stopProgressTicker(playerView);
