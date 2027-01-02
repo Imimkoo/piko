@@ -400,6 +400,61 @@ val newXBookmarkFoldersPatch =
                 presenterClass.instanceFields.filter { it.type == postActionRepoDescriptor },
             )
 
+            // Each feed post gets this native inline-action presenter while X composes
+            // its row. Reuse that lifecycle event to save actual video posts to Piko.
+            // No PlayerView listener, feed traversal, timer, or network request is needed.
+            val presenterConstructor = requireExactlyOne(
+                "NewX inline action presenter constructor with post and navigator in $presenterDescriptor",
+                presenterClass.methods.filter { method ->
+                    method.name == "<init>" &&
+                        postModels.contextualPostDescriptor in method.parameterDescriptors() &&
+                        navigatorInterface in method.parameterDescriptors()
+                },
+            )
+            val constructorParams = presenterConstructor.parameterDescriptors()
+            val postParameterIndex = requireExactlyOne(
+                "NewX contextual-post parameter in $presenterConstructor",
+                constructorParams.indices.filter {
+                    constructorParams[it] == postModels.contextualPostDescriptor
+                },
+            )
+            val postParameterRegister = presenterConstructor.parameterRegister(postParameterIndex)
+            val presenterSuperClass = presenterClass.superclass
+                ?: throw PatchException("NewX inline action presenter has no superclass: $presenterDescriptor")
+            val superConstructorIndex = requireExactlyOne(
+                "NewX inline action presenter super constructor in $presenterConstructor",
+                presenterConstructor.instructions.indices.filter { index ->
+                    val instruction = presenterConstructor.instructions[index]
+                    if (instruction.opcode !in DIRECT_INVOKES) return@filter false
+                    val reference = instruction.getReference<MethodReference>()
+                        ?: return@filter false
+                    if (reference.definingClass != presenterSuperClass || reference.name != "<init>") {
+                        return@filter false
+                    }
+                    val receiver = instruction.registersUsed.firstOrNull()
+                        ?: return@filter false
+                    presenterConstructor.provesParameterValue(
+                        index,
+                        receiver,
+                        presenterConstructor.p0Register,
+                    )
+                },
+            )
+            presenterConstructor.insertHook(
+                superConstructorIndex + 1,
+                excludedRegisters = listOf(postParameterRegister),
+                relocateBranchTargets = true,
+            ) {
+                val post = scratchRegister(RegisterLimit.FOUR_BIT)
+                move(post, postParameterRegister, postModels.contextualPostDescriptor)
+                invokeStatic(
+                    methodReference(
+                        "$BOOKMARK_FOLDERS_DESCRIPTOR->recordVisibleVideoPost($OBJECT_DESCRIPTOR)V",
+                    ),
+                    post,
+                )
+            }
+
             patchHandleLongPressEntryBridge(
                 bridgeClass = bridgeClass,
                 inlineActionModels = inlineActionModels,
