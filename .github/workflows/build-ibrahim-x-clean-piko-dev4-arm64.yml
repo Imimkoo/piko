@@ -214,7 +214,7 @@ jobs:
             --enable "Ibrahim: Buffer"
             --enable "NewX: Client-side bookmark folders"
             --enable "NewX: Clone"
-            "-OpackageName=com.twitter.android.ibrahim64.piko"
+            "-OpackageName=com.twitter.android.ibrahim64.piko.daily"
             "-OappName=Ibrahim X"
             --keystore ibrahim-clean.p12
             --keystore-password "$IBRAHIM_SIGNING_PASSWORD"
@@ -253,7 +253,7 @@ jobs:
           "$APKSIGNER" verify --verbose "$APK"
           "$AAPT2" dump badging "$APK" | tee output/patched-badging.txt
           PACKAGE="$("$AAPT2" dump packagename "$APK")"
-          test "$PACKAGE" = "com.twitter.android.ibrahim64.piko"
+          test "$PACKAGE" = "com.twitter.android.ibrahim64.piko.daily"
           grep -F "application-label:'Ibrahim X'" output/patched-badging.txt
           "$AAPT2" dump xmltree --file AndroidManifest.xml "$APK" > output/manifest-dump.txt
           grep -Fq "supportsPictureInPicture(0x010104f7)=true" output/manifest-dump.txt
