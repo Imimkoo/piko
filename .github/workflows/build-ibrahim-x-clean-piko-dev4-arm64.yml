@@ -1,4 +1,4 @@
-name: Build clean official Piko dev.4 + four Ibrahim features (ARM64)
+name: Build Ibrahim X quality pass 1 — background data + feed seekbar (ARM64)
 
 on:
   push:
@@ -29,7 +29,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
-      - name: Checkout official Piko v3.14.0-dev.4 plus the four focused integrations
+      - name: Checkout reviewed Piko base plus Ibrahim background and feed-player fixes
         uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
@@ -76,6 +76,15 @@ jobs:
           grep -Fq "setForceLowestBitrate" extensions/newx/src/main/java/app/morphe/extension/newx/misc/Ibrahim.java
           grep -Fq "setTrackTypeDisabled" extensions/newx/src/main/java/app/morphe/extension/newx/misc/Ibrahim.java
           grep -Fq "setMaxVideoSize" extensions/newx/src/main/java/app/morphe/extension/newx/misc/Ibrahim.java
+          grep -Fq "BACKGROUND_MAX_VIDEO_WIDTH" extensions/newx/src/main/java/app/morphe/extension/newx/misc/Ibrahim.java
+          grep -Fq "BACKGROUND_MAX_VIDEO_BITRATE" extensions/newx/src/main/java/app/morphe/extension/newx/misc/Ibrahim.java
+          grep -Fq "setMaxVideoSize" extensions/newx/src/main/java/app/morphe/extension/newx/misc/Ibrahim.java
+          grep -Fq "setMaxVideoBitrate" extensions/newx/src/main/java/app/morphe/extension/newx/misc/Ibrahim.java
+          grep -Fq "STARTED_ACTIVITIES" extensions/newx/src/main/java/app/morphe/extension/newx/misc/Ibrahim.java
+          grep -Fq "PLAYER_VIEW_PLAYERS" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimBufferControl.java
+          grep -Fq "controls.setVisibility(visible ? View.VISIBLE : View.GONE)" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimBufferControl.java
+          grep -Fq "UI_HANDLER.postDelayed(this, 250L)" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimBufferControl.java
+          ! grep -Fq "attachPlayerListener(player);" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimBufferControl.java
           ! grep -Fq "setAutoEnterEnabled" patches/src/main/kotlin/app/crimera/patches/newx/misc/ibrahim/IbrahimPatch.kt
           ! grep -Eq "postDelayed|scheduleAtFixedRate|new Timer|Handler MAIN|scanTree" extensions/newx/src/main/java/app/morphe/extension/newx/misc/Ibrahim.java
           ! grep -Eq "scheduleAtFixedRate|new Timer|scanTree" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimBufferControl.java
@@ -233,13 +242,13 @@ jobs:
             --keystore-entry-alias "$IBRAHIM_SIGNING_ALIAS"
             --keystore-entry-password "$IBRAHIM_SIGNING_PASSWORD"
             --signer "Ibrahim X"
-            --out "output/ibrahim-x-clean-piko-dev4-arm64.apk"
+            --out "output/ibrahim-x-clean-piko-dev4-quality1-arm64.apk"
           )
           java -jar morphe-desktop.jar patch "${PATCH_ARGS[@]}" \
             x-official-12.54.4-arm64.xapk 2>&1 | tee output/morphe-patch.log
-          test -s output/ibrahim-x-clean-piko-dev4-arm64.apk
-          unzip -tq output/ibrahim-x-clean-piko-dev4-arm64.apk
-          sha256sum output/ibrahim-x-clean-piko-dev4-arm64.apk | tee output/apk-sha256.txt
+          test -s output/ibrahim-x-clean-piko-dev4-quality1-arm64.apk
+          unzip -tq output/ibrahim-x-clean-piko-dev4-quality1-arm64.apk
+          sha256sum output/ibrahim-x-clean-piko-dev4-quality1-arm64.apk | tee output/apk-sha256.txt
 
       - name: Preserve patch and APK diagnostics
         if: always()
@@ -247,7 +256,7 @@ jobs:
         with:
           name: Ibrahim-clean-Piko-dev4-preverification
           path: |
-            output/ibrahim-x-clean-piko-dev4-arm64.apk
+            output/ibrahim-x-clean-piko-dev4-quality1-arm64.apk
             output/morphe-patch.log
             output/patch-result.json
             output/apk-sha256.txt
@@ -257,7 +266,7 @@ jobs:
       - name: Verify four-feature APK and clean ARM64 package
         run: |
           set -euo pipefail
-          APK="output/ibrahim-x-clean-piko-dev4-arm64.apk"
+          APK="output/ibrahim-x-clean-piko-dev4-quality1-arm64.apk"
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           AAPT2="$(command -v aapt2 || find "$SDK_ROOT/build-tools" -type f -name aapt2 -perm -u+x 2>/dev/null | sort -V | tail -n 1)"
           APKSIGNER="$(command -v apksigner || find "$SDK_ROOT/build-tools" -type f -name apksigner -perm -u+x 2>/dev/null | sort -V | tail -n 1)"
@@ -272,7 +281,7 @@ jobs:
 
           python - <<'PY'
           import zipfile
-          apk = "output/ibrahim-x-clean-piko-dev4-arm64.apk"
+          apk = "output/ibrahim-x-clean-piko-dev4-quality1-arm64.apk"
           with zipfile.ZipFile(apk) as z:
               names = z.namelist()
               dex = b"".join(z.read(n) for n in names if n.startswith("classes") and n.endswith(".dex"))
@@ -282,6 +291,10 @@ jobs:
                   b"nativeBackgroundMinimumDurationSeconds",
                   b"setTrackTypeDisabled",
                   b"setForceLowestBitrate",
+                  b"setMaxVideoSize",
+                  b"setMaxVideoBitrate",
+                  b"STARTED_ACTIVITIES",
+                  b"PLAYER_VIEW_PLAYERS",
                   b"formatPlaybackTime",
                   b"PLAYER_PROGRESS_TICKERS",
                   b"ibrahim.watch_history.enabled",
@@ -329,25 +342,25 @@ jobs:
           grep -Fq "Applied: NewX: Client-side bookmark folders" output/morphe-patch.log
           grep -Fq "Applied: NewX: Show sensitive media" output/morphe-patch.log
           grep -Fq "Applied: NewX: Clone" output/morphe-patch.log
-          echo "Clean official Piko dev.4 + four Ibrahim feature APK verified."
+          echo "Quality-pass Ibrahim X APK verified: background track caps and inline seekbar checks passed."
 
       - name: Publish verified Ibrahim X APK release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ibrahim-x-clean-piko-v3.14.0-dev4-20270102
+          tag_name: ibrahim-x-clean-piko-v3.14.0-dev4-quality1-20270102
           target_commitish: ${{ github.sha }}
-          name: Ibrahim X — clean Piko v3.14.0-dev.4 (ARM64)
+          name: Ibrahim X — Piko v3.14.0-dev.4 · quality pass 1 (ARM64)
           prerelease: true
           draft: false
           overwrite_files: true
-          files: output/ibrahim-x-clean-piko-dev4-arm64.apk
+          files: output/ibrahim-x-clean-piko-dev4-quality1-arm64.apk
 
       - name: Upload final Ibrahim X ARM64 APK and evidence
         uses: actions/upload-artifact@v4
         with:
-          name: Ibrahim-X-clean-Piko-v3.14.0-dev4-ARM64
+          name: Ibrahim-X-clean-Piko-v3.14.0-dev4-quality1-ARM64
           path: |
-            output/ibrahim-x-clean-piko-dev4-arm64.apk
+            output/ibrahim-x-clean-piko-dev4-quality1-arm64.apk
             output/apk-sha256.txt
             output/morphe-patch.log
             output/patched-badging.txt
