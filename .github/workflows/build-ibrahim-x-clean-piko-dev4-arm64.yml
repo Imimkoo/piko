@@ -269,7 +269,7 @@ jobs:
                   b"attachPlayerView",
                   b"seekTo",
                   b"recordVisibleVideoPost",
-                  b"سجل الفيديوهات".decode("utf-8").encode("utf-8"),
+                  "سجل الفيديوهات".encode("utf-8"),
                   b"BookmarkFolders",
               ):
                   assert marker in dex, "Missing feature marker: " + marker.decode("utf-8", "replace")
