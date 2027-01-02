@@ -50,10 +50,18 @@ jobs:
           test -f extensions/newx/src/main/java/app/morphe/extension/newx/misc/Ibrahim.java
           test -f extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimBufferControl.java
           grep -Fq "recordVisibleVideoPost" extensions/newx/src/main/java/app/morphe/extension/newx/bookmarks/BookmarkFolders.java
-          grep -Fq 'VIDEO_HISTORY_FOLDER = "سجل الفيديوهات"' extensions/newx/src/main/java/app/morphe/extension/newx/bookmarks/BookmarkFolders.java
+          grep -Fq 'VIDEO_HISTORY_PREFIX = "سجل الفيديوهات - "' extensions/newx/src/main/java/app/morphe/extension/newx/bookmarks/BookmarkFolders.java
+          grep -Fq "dailyVideoHistoryFolderName" extensions/newx/src/main/java/app/morphe/extension/newx/bookmarks/BookmarkFolders.java
+          grep -Fq "ensureDailyVideoHistoryFolder" extensions/newx/src/main/java/app/morphe/extension/newx/bookmarks/BookmarkFolders.java
           grep -Fq 'extractMediaKind(item) == 1' extensions/newx/src/main/java/app/morphe/extension/newx/bookmarks/BookmarkFolders.java
           grep -Fq "recordVisibleVideoPost" patches/src/main/kotlin/app/crimera/patches/newx/misc/bookmarks/BookmarkFoldersPatch.kt
           grep -Fq "attachPlayerView" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimBufferControl.java
+          grep -Fq "installInlineLayoutListener" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimBufferControl.java
+          grep -Fq "showBufferSettingsFromVideoMenu" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimBufferControl.java
+          grep -Fq "appendIbrahimBufferOption" patches/src/main/kotlin/app/crimera/patches/newx/misc/ibrahimbuffer/IbrahimBufferControlPatch.kt
+          ! grep -Fq "PLAYER_BUTTONS" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimBufferControl.java
+          test -f extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimVideoMenuOption.java
+          test -f extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimBufferSettingsMenuAction.java
           grep -Fq "setTrackTypeDisabled" extensions/newx/src/main/java/app/morphe/extension/newx/misc/Ibrahim.java
           grep -Fq "setMaxVideoSize" extensions/newx/src/main/java/app/morphe/extension/newx/misc/Ibrahim.java
           grep -Fq "setAutoEnterEnabled" patches/src/main/kotlin/app/crimera/patches/newx/misc/ibrahim/IbrahimPatch.kt
@@ -62,7 +70,6 @@ jobs:
           ! grep -Eq "postDelayed|scheduleAtFixedRate|new Timer|Handler MAIN|scanTree" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimBufferControl.java
           ! test -e extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimWatchHistory.java
           ! test -e extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimVideoTranslationOverlay.java
-          ! test -e extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimVideoMenuOption.java
 
       - name: Download and verify official X 12.54.4 ARM64 split package
         run: |
@@ -269,14 +276,21 @@ jobs:
                   b"attachPlayerView",
                   b"seekTo",
                   b"recordVisibleVideoPost",
-                  "سجل الفيديوهات".encode("utf-8"),
+                  b"dailyVideoHistoryFolderName",
+                  b"ensureDailyVideoHistoryFolder",
+                  b"IbrahimVideoMenuOption",
+                  b"IbrahimBufferSettingsMenuAction",
+                  b"appendIbrahimBufferOption",
+                  b"showBufferSettingsFromVideoMenu",
+                  "سجل الفيديوهات - ".encode("utf-8"),
                   b"BookmarkFolders",
               ):
                   assert marker in dex, "Missing feature marker: " + marker.decode("utf-8", "replace")
               for obsolete in (
                   b"IbrahimWatchHistory",
                   b"IbrahimVideoTranslationOverlay",
-                  b"IbrahimVideoMenuOption",
+                  b"PLAYER_BUTTONS",
+                  b"createPlayerButton",
                   b"stop_next_video_prefetch",
                   b"patchVideoTranslationCache",
               ):
