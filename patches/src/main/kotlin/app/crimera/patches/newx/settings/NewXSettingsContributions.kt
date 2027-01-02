@@ -27,7 +27,7 @@ import app.morphe.patcher.patch.PatchBuilder
 private val NEWX_SETTINGS_CONFIG: SettingsPatchConfig by lazy {
     SettingsPatchConfig(
         basePatch = newXSettingsPatch,
-        idPattern = Regex("newx\\.[a-z0-9._-]+"),
+        idPattern = Regex("(?:newx|ibrahim)\\.[a-z0-9._-]+"),
         resourceNamePattern = Regex("piko_newx_[a-z0-9_]+"),
         label = "NewX",
     )
