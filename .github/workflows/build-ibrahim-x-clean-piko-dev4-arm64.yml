@@ -276,6 +276,7 @@ jobs:
           with zipfile.ZipFile(apk) as z:
               names = z.namelist()
               dex = b"".join(z.read(n) for n in names if n.startswith("classes") and n.endswith(".dex"))
+              resources = z.read("resources.arsc") if "resources.arsc" in names else b""
               for marker in (
                   b"Ibrahim",
                   b"nativeBackgroundMinimumDurationSeconds",
@@ -302,9 +303,13 @@ jobs:
                   b"showBufferSettingsFromVideoMenu",
                   "سجل الفيديوهات - ".encode("utf-8"),
                   b"BookmarkFolders",
-                  "إضافات إبراهيم".encode("utf-8"),
               ):
                   assert marker in dex, "Missing feature marker: " + marker.decode("utf-8", "replace")
+              arabic_group_name = "إضافات إبراهيم"
+              assert (
+                  arabic_group_name.encode("utf-8") in resources
+                  or arabic_group_name.encode("utf-16le") in resources
+              ), "Missing Arabic IBRAHIM settings group in Android resources"
               for obsolete in (
                   b"IbrahimWatchHistory",
                   b"IbrahimVideoTranslationOverlay",
