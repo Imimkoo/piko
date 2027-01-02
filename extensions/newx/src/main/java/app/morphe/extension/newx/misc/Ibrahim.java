@@ -2,15 +2,12 @@ package app.morphe.extension.newx.misc;
 
 import android.app.Activity;
 import android.app.Application;
-import android.content.BroadcastReceiver;
 import android.content.ComponentCallbacks2;
 import android.content.Context;
 import android.content.Intent;
-import android.content.IntentFilter;
 import android.content.res.Configuration;
 import android.os.Build;
 import android.os.Bundle;
-import android.os.PowerManager;
 import android.util.Log;
 
 import java.lang.reflect.Method;
@@ -51,7 +48,6 @@ public final class Ibrahim {
     private static volatile Context appContext;
     private static volatile Activity resumedActivity;
     private static volatile boolean installed;
-    private static volatile boolean screenIsOff;
     private static volatile boolean appUiHidden;
     private static volatile boolean pipActive;
 
@@ -169,38 +165,6 @@ public final class Ibrahim {
         }
     }
 
-    private static void registerScreenReceiver(Application application) {
-        try {
-            IntentFilter filter = new IntentFilter();
-            filter.addAction(Intent.ACTION_SCREEN_OFF);
-            filter.addAction(Intent.ACTION_SCREEN_ON);
-            filter.addAction(Intent.ACTION_USER_PRESENT);
-            if (Build.VERSION.SDK_INT >= 33) {
-                application.registerReceiver(SCREEN_RECEIVER, filter, Context.RECEIVER_NOT_EXPORTED);
-            } else {
-                application.registerReceiver(SCREEN_RECEIVER, filter);
-            }
-            PowerManager power = application.getSystemService(PowerManager.class);
-            screenIsOff = power != null && !power.isInteractive();
-        } catch (Throwable error) {
-            Log.w(TAG, "Could not connect to Android screen-state events", error);
-        }
-    }
-
-    private static final BroadcastReceiver SCREEN_RECEIVER = new BroadcastReceiver() {
-        @Override public void onReceive(Context context, Intent intent) {
-            if (intent == null) return;
-            String action = intent.getAction();
-            if (Intent.ACTION_SCREEN_OFF.equals(action)) {
-                screenIsOff = true;
-            } else if (Intent.ACTION_SCREEN_ON.equals(action)
-                    || Intent.ACTION_USER_PRESENT.equals(action)) {
-                screenIsOff = false;
-            }
-            applyPlaybackPolicy();
-        }
-    };
-
     /** Uses the PiP callback type already exposed by X's ComponentActivity. */
     private static void registerPiPListener(Activity activity) {
         if (activity == null || Build.VERSION.SDK_INT < 26
@@ -258,7 +222,7 @@ public final class Ibrahim {
 
     private static void applyPolicyToPlayer(Object player) {
         if (player == null) return;
-        if (!isBackgroundPlaybackEnabled() || (!screenIsOff && !appUiHidden && !pipActive)) {
+        if (!isBackgroundPlaybackEnabled() || (!appUiHidden && !pipActive)) {
             restoreVideoTracks(player);
             return;
         }
