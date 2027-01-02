@@ -205,7 +205,7 @@ public final class Ibrahim {
                     (proxy, method, args) -> {
                         if ("accept".equals(method.getName()) && args != null && args.length > 0) {
                             pipActive = Boolean.TRUE.equals(invoke(args[0], "isInPictureInPictureMode"));
-                            if (pipActive) appUiHidden = false;
+                            updateAppVisibility();
                             applyPlaybackPolicy();
                             return null;
                         }
