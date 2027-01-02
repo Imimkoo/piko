@@ -17,6 +17,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -55,9 +58,11 @@ public final class BookmarkFolders {
 
     private static final int MAX_LIVE_POST_CACHE = 64;
     private static final long DYNAMIC_FETCH_TIMEOUT_MS = 4_000L;
-    private static final String VIDEO_HISTORY_FOLDER = "سجل الفيديوهات";
-    private static final String LEGACY_VIDEO_HISTORY_FOLDER = "السجل";
-    private static final int MAX_VIDEO_HISTORY_ITEMS = 2_000;
+    private static final String VIDEO_HISTORY_PREFIX = "سجل الفيديوهات - ";
+    private static final String LEGACY_VIDEO_HISTORY_FOLDER = "سجل الفيديوهات";
+    private static final String LEGACY_OLDER_HISTORY_FOLDER = "السجل";
+    private static final String ARCHIVED_HISTORY_FOLDER = "سجل الفيديوهات - الأرشيف";
+    private static final int MAX_VIDEO_HISTORY_ITEMS_PER_DAY = 2_000;
     private static final Set<String> AUTO_HISTORY_PENDING = ConcurrentHashMap.newKeySet();
     private static final ExecutorService AUTO_HISTORY_EXECUTOR = Executors.newSingleThreadExecutor(task -> {
         Thread thread = new Thread(task, "Piko-Video-History");
@@ -101,7 +106,7 @@ public final class BookmarkFolders {
             AUTO_HISTORY_EXECUTOR.execute(() -> {
                 try {
                     BookmarkFolderStore.shared().migrateIfNeeded(app);
-                    ensureVideoHistoryFolder(app);
+                    archiveLegacyVideoHistoryFolders(app);
                 } catch (Throwable throwable) {
                     NewXLogger.printException(
                             () -> "Could not initialize the local video-history folder",
@@ -113,28 +118,41 @@ public final class BookmarkFolders {
     }
 
     /**
-     * Creates one Piko-native folder for all automatically observed feed videos.
-     * Reuses and renames the folder created by earlier Ibrahim builds so its contents
-     * are preserved. This operation only writes to Piko's local database.
+     * Piko-native daily history. Dates use the phone's local timezone, so the day
+     * changes at local midnight. Older single-list history is retained as an archive.
      */
-    @Nullable
-    public static String ensureVideoHistoryFolder(@Nullable Context context) {
-        if (context == null) return null;
+    private static void archiveLegacyVideoHistoryFolders(@Nullable Context context) {
+        if (context == null) return;
         synchronized (VIDEO_HISTORY_FOLDER_LOCK) {
             BookmarkFolderStore store = BookmarkFolderStore.shared();
             for (BookmarkFolderStore.BookmarkFolder folder : store.folders(context)) {
                 String name = folder.getName() == null ? "" : folder.getName().trim();
-                if (VIDEO_HISTORY_FOLDER.equalsIgnoreCase(name)) return folder.getId();
-            }
-            for (BookmarkFolderStore.BookmarkFolder folder : store.folders(context)) {
-                String name = folder.getName() == null ? "" : folder.getName().trim();
-                if (LEGACY_VIDEO_HISTORY_FOLDER.equalsIgnoreCase(name)) {
-                    store.renameFolder(context, folder.getId(), VIDEO_HISTORY_FOLDER);
-                    return folder.getId();
+                if (LEGACY_VIDEO_HISTORY_FOLDER.equals(name)
+                        || LEGACY_OLDER_HISTORY_FOLDER.equals(name)) {
+                    store.renameFolder(context, folder.getId(), ARCHIVED_HISTORY_FOLDER);
                 }
             }
+        }
+    }
+
+    private static String dailyVideoHistoryFolderName(long observedAtMillis) {
+        SimpleDateFormat formatter =
+                new SimpleDateFormat("d MMMM yyyy", new Locale("ar"));
+        return VIDEO_HISTORY_PREFIX + formatter.format(new Date(observedAtMillis));
+    }
+
+    @Nullable
+    private static String ensureDailyVideoHistoryFolder(
+            @Nullable Context context, String folderName) {
+        if (context == null || folderName == null || folderName.trim().isEmpty()) return null;
+        synchronized (VIDEO_HISTORY_FOLDER_LOCK) {
+            BookmarkFolderStore store = BookmarkFolderStore.shared();
+            for (BookmarkFolderStore.BookmarkFolder folder : store.folders(context)) {
+                String name = folder.getName() == null ? "" : folder.getName().trim();
+                if (folderName.equals(name)) return folder.getId();
+            }
             BookmarkFolderStore.BookmarkFolder created =
-                    store.createFolder(context, VIDEO_HISTORY_FOLDER);
+                    store.createFolder(context, folderName);
             return created == null ? null : created.getId();
         }
     }
@@ -173,11 +191,15 @@ public final class BookmarkFolders {
             );
             return;
         }
-        if (!containsVideo || !AUTO_HISTORY_PENDING.add(postId)) return;
+        if (!containsVideo) return;
+        final long observedAtMillis = System.currentTimeMillis();
+        final String folderName = dailyVideoHistoryFolderName(observedAtMillis);
+        final String pendingKey = folderName + "|" + postId;
+        if (!AUTO_HISTORY_PENDING.add(pendingKey)) return;
 
         Context raw = Utils.getContext();
         if (raw == null) {
-            AUTO_HISTORY_PENDING.remove(postId);
+            AUTO_HISTORY_PENDING.remove(pendingKey);
             return;
         }
         Context context = raw.getApplicationContext() != null
@@ -187,7 +209,7 @@ public final class BookmarkFolders {
             AUTO_HISTORY_EXECUTOR.execute(() -> {
                 try {
                     BookmarkFolderStore store = BookmarkFolderStore.shared();
-                    String folderId = ensureVideoHistoryFolder(context);
+                    String folderId = ensureDailyVideoHistoryFolder(context, folderName);
                     if (folderId == null) return;
                     BookmarkFolderStore.BookmarkFolder folder = store.folder(context, folderId);
                     if (folder == null || folder.getPostIds().contains(postId)) return;
@@ -200,7 +222,7 @@ public final class BookmarkFolders {
                     if (updated == null) return;
                     List<String> ids = updated.getPostIds();
                     for (int index = ids.size() - 1;
-                         index >= MAX_VIDEO_HISTORY_ITEMS;
+                         index >= MAX_VIDEO_HISTORY_ITEMS_PER_DAY;
                          index--) {
                         store.removePostFromFolder(context, folderId, ids.get(index));
                     }
@@ -210,11 +232,11 @@ public final class BookmarkFolders {
                             throwable
                     );
                 } finally {
-                    AUTO_HISTORY_PENDING.remove(postId);
+                    AUTO_HISTORY_PENDING.remove(pendingKey);
                 }
             });
         } catch (Throwable rejected) {
-            AUTO_HISTORY_PENDING.remove(postId);
+            AUTO_HISTORY_PENDING.remove(pendingKey);
             NewXLogger.printException(
                     () -> "Could not queue visible video " + postId + " for Piko history",
                     rejected
