@@ -190,7 +190,7 @@ val newXBookmarkFoldersPatch =
             newXDrawerRowInjectionPatch,
         )
 
-        execute {        execute {
+        execute {
             val postModels = resolvedNewXPostModels()
             val postMediaModels = resolvedNewXPostMediaModels()
             val inlineActionModels = resolvedNewXInlineActionModels()
