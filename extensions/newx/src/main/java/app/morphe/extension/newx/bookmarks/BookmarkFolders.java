@@ -17,6 +17,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import kotlin.coroutines.Continuation;
@@ -52,6 +55,16 @@ public final class BookmarkFolders {
 
     private static final int MAX_LIVE_POST_CACHE = 64;
     private static final long DYNAMIC_FETCH_TIMEOUT_MS = 4_000L;
+    private static final String VIDEO_HISTORY_FOLDER = "سجل الفيديوهات";
+    private static final String LEGACY_VIDEO_HISTORY_FOLDER = "السجل";
+    private static final int MAX_VIDEO_HISTORY_ITEMS = 2_000;
+    private static final Set<String> AUTO_HISTORY_PENDING = ConcurrentHashMap.newKeySet();
+    private static final ExecutorService AUTO_HISTORY_EXECUTOR = Executors.newSingleThreadExecutor(task -> {
+        Thread thread = new Thread(task, "Piko-Video-History");
+        thread.setDaemon(true);
+        return thread;
+    });
+    private static final Object VIDEO_HISTORY_FOLDER_LOCK = new Object();
 
     private static final FolderReturn<BookmarkFoldersScreen.SavedViewState> MEDIA_GALLERY_RETURN =
             new FolderReturn<>();
@@ -83,7 +96,129 @@ public final class BookmarkFolders {
     public static void init(@Nullable Context context) {
         NewXUtils.initialize(context);
         if (context != null) {
-            Utils.runOnBackgroundThread(() -> BookmarkFolderStore.shared().migrateIfNeeded(context));
+            Context app = context.getApplicationContext() != null
+                    ? context.getApplicationContext() : context;
+            AUTO_HISTORY_EXECUTOR.execute(() -> {
+                try {
+                    BookmarkFolderStore.shared().migrateIfNeeded(app);
+                    ensureVideoHistoryFolder(app);
+                } catch (Throwable throwable) {
+                    NewXLogger.printException(
+                            () -> "Could not initialize the local video-history folder",
+                            throwable
+                    );
+                }
+            });
+        }
+    }
+
+    /**
+     * Creates one Piko-native folder for all automatically observed feed videos.
+     * Reuses and renames the folder created by earlier Ibrahim builds so its contents
+     * are preserved. This operation only writes to Piko's local database.
+     */
+    @Nullable
+    public static String ensureVideoHistoryFolder(@Nullable Context context) {
+        if (context == null) return null;
+        synchronized (VIDEO_HISTORY_FOLDER_LOCK) {
+            BookmarkFolderStore store = BookmarkFolderStore.shared();
+            for (BookmarkFolderStore.BookmarkFolder folder : store.folders(context)) {
+                String name = folder.getName() == null ? "" : folder.getName().trim();
+                if (VIDEO_HISTORY_FOLDER.equalsIgnoreCase(name)) return folder.getId();
+            }
+            for (BookmarkFolderStore.BookmarkFolder folder : store.folders(context)) {
+                String name = folder.getName() == null ? "" : folder.getName().trim();
+                if (LEGACY_VIDEO_HISTORY_FOLDER.equalsIgnoreCase(name)) {
+                    store.renameFolder(context, folder.getId(), VIDEO_HISTORY_FOLDER);
+                    return folder.getId();
+                }
+            }
+            BookmarkFolderStore.BookmarkFolder created =
+                    store.createFolder(context, VIDEO_HISTORY_FOLDER);
+            return created == null ? null : created.getId();
+        }
+    }
+
+    /**
+     * Called by X's own inline-action presenter constructor when a native post enters
+     * the feed. Only actual video posts are recorded. It queues local DB work and does
+     * not download a thumbnail, resolve a URL, start a player, or poll the interface.
+     */
+    public static void recordVisibleVideoPost(@Nullable Object post) {
+        if (post == null) return;
+        final String postId;
+        try {
+            long id = extractPostId(post);
+            if (id <= 0L) return;
+            postId = Long.toString(id);
+        } catch (Throwable ignored) {
+            return;
+        }
+
+        // Inspect only the media objects already present on X's ContextualPost.
+        boolean containsVideo = false;
+        try {
+            Iterable<?> media = extractPostMedia(post);
+            if (media == null) return;
+            for (Object item : media) {
+                if (item != null && extractMediaKind(item) == 1) {
+                    containsVideo = true;
+                    break;
+                }
+            }
+        } catch (Throwable throwable) {
+            NewXLogger.printException(
+                    () -> "Could not inspect the native media model for video " + postId,
+                    throwable
+            );
+            return;
+        }
+        if (!containsVideo || !AUTO_HISTORY_PENDING.add(postId)) return;
+
+        Context raw = Utils.getContext();
+        if (raw == null) {
+            AUTO_HISTORY_PENDING.remove(postId);
+            return;
+        }
+        Context context = raw.getApplicationContext() != null
+                ? raw.getApplicationContext() : raw;
+
+        try {
+            AUTO_HISTORY_EXECUTOR.execute(() -> {
+                try {
+                    BookmarkFolderStore store = BookmarkFolderStore.shared();
+                    String folderId = ensureVideoHistoryFolder(context);
+                    if (folderId == null) return;
+                    BookmarkFolderStore.BookmarkFolder folder = store.folder(context, folderId);
+                    if (folder == null || folder.getPostIds().contains(postId)) return;
+
+                    BookmarkFolderStore.SavedPost snapshot = snapshotOf(post);
+                    if (snapshot == null || !postId.equals(snapshot.getId())) return;
+                    if (!store.addPostToFolder(context, folderId, snapshot)) return;
+
+                    BookmarkFolderStore.BookmarkFolder updated = store.folder(context, folderId);
+                    if (updated == null) return;
+                    List<String> ids = updated.getPostIds();
+                    for (int index = ids.size() - 1;
+                         index >= MAX_VIDEO_HISTORY_ITEMS;
+                         index--) {
+                        store.removePostFromFolder(context, folderId, ids.get(index));
+                    }
+                } catch (Throwable throwable) {
+                    NewXLogger.printException(
+                            () -> "Could not save visible video " + postId + " to Piko history",
+                            throwable
+                    );
+                } finally {
+                    AUTO_HISTORY_PENDING.remove(postId);
+                }
+            });
+        } catch (Throwable rejected) {
+            AUTO_HISTORY_PENDING.remove(postId);
+            NewXLogger.printException(
+                    () -> "Could not queue visible video " + postId + " for Piko history",
+                    rejected
+            );
         }
     }
 
