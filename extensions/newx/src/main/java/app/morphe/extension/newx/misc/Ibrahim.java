@@ -22,7 +22,6 @@ import java.util.WeakHashMap;
 
 import app.morphe.extension.shared.Utils;
 import app.morphe.extension.crimera.settings.SettingsRegistry;
-import app.morphe.extension.newx.bookmarks.BookmarkFolders;
 
 /**
  * Ibrahim's native X playback wiring.
@@ -71,7 +70,6 @@ public final class Ibrahim {
 
         Application application = (Application) applicationContext;
         appContext = applicationContext;
-        BookmarkFolders.init(context);
 
         application.registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
             @Override public void onActivityCreated(Activity activity, Bundle state) {
