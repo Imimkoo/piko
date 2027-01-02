@@ -74,6 +74,8 @@ public final class IbrahimBufferControl {
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<Object, WeakReference<View>> PLAYER_VIEWS =
             Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<View, WeakReference<Object>> PLAYER_VIEW_PLAYERS =
+            Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<View, SeekBar> PLAYER_INLINE_SEEKBARS =
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<View, LinearLayout> PLAYER_INLINE_CONTROLS =
@@ -110,10 +112,27 @@ public final class IbrahimBufferControl {
         if (!isBufferControlEnabled() && !isHomeSeekBarEnabled()) return;
 
         Object player = invoke(playerView, "getPlayer");
-        if (player != null) {
-            PLAYER_VIEWS.put(player, new WeakReference<>(playerView));
-            attachPlayerListener(player);
+        WeakReference<Object> previousReference = PLAYER_VIEW_PLAYERS.get(playerView);
+        Object previousPlayer = previousReference == null ? null : previousReference.get();
+        if (previousPlayer != null && previousPlayer != player) {
+            WeakReference<View> oldViewReference = PLAYER_VIEWS.get(previousPlayer);
+            if (oldViewReference != null && oldViewReference.get() == playerView) {
+                PLAYER_VIEWS.remove(previousPlayer);
+            }
         }
+
+        if (player == null) {
+            PLAYER_VIEW_PLAYERS.remove(playerView);
+            activePlayerView = new WeakReference<>(null);
+            LinearLayout oldControls = PLAYER_INLINE_CONTROLS.get(playerView);
+            if (oldControls != null) oldControls.setVisibility(View.GONE);
+            stopProgressTicker(playerView);
+            return;
+        }
+
+        PLAYER_VIEW_PLAYERS.put(playerView, new WeakReference<>(player));
+        PLAYER_VIEWS.put(player, new WeakReference<>(playerView));
+        attachPlayerListener(player, playerView);
 
         // One post after X binds the player lets its native controls finish layout.
         // This is a one-shot view-local lookup, not a recurring scan or monitor.
@@ -171,7 +190,15 @@ public final class IbrahimBufferControl {
             controls.setOrientation(LinearLayout.HORIZONTAL);
             controls.setGravity(Gravity.CENTER_VERTICAL);
             controls.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-            controls.setPadding(dp(activity, 6), 0, dp(activity, 6), 0);
+            controls.setPadding(dp(activity, 7), 0, dp(activity, 7), 0);
+            android.graphics.drawable.GradientDrawable rail =
+                    new android.graphics.drawable.GradientDrawable();
+            rail.setShape(android.graphics.drawable.GradientDrawable.RECTANGLE);
+            rail.setCornerRadius(dp(activity, 10));
+            rail.setColor(0xB30A1018);
+            rail.setStroke(dp(activity, 1), 0x447D91A5);
+            controls.setBackground(rail);
+            controls.setElevation(dp(activity, 3));
 
             TextView currentLabel = createTimeLabel(activity);
             TextView durationLabel = createTimeLabel(activity);
@@ -284,12 +311,25 @@ public final class IbrahimBufferControl {
         }
         if (player == null) {
             if (controls != null) controls.setVisibility(View.GONE);
+            stopProgressTicker(playerView);
             return;
         }
 
         long duration = readPlayerTime(player, "getDuration");
         if (duration <= 0L) {
             if (controls != null) controls.setVisibility(View.GONE);
+            stopProgressTicker(playerView);
+            return;
+        }
+
+        Activity activity = findActivity(playerView.getContext());
+        boolean visible = isHomeSeekBarEnabled()
+                && playerView.isAttachedToWindow()
+                && playerView.isShown()
+                && isInlinePlayerView(activity, playerView);
+        if (controls != null) controls.setVisibility(visible ? View.VISIBLE : View.GONE);
+        if (!visible) {
+            stopProgressTicker(playerView);
             return;
         }
         if (Boolean.TRUE.equals(PLAYER_SEEKING.get(playerView))) return;
@@ -341,7 +381,11 @@ public final class IbrahimBufferControl {
                     return;
                 }
                 if (activeBar != null) updateInlineSeekBar(activeBar, playerView, activePlayer);
-                UI_HANDLER.postDelayed(this, 500L);
+                if (controls.getVisibility() == View.VISIBLE) {
+                    UI_HANDLER.postDelayed(this, 250L);
+                } else {
+                    stopProgressTicker(playerView);
+                }
             }
         };
         PLAYER_PROGRESS_TICKERS.put(playerView, ticker);
@@ -380,8 +424,13 @@ public final class IbrahimBufferControl {
         }
     }
 
-    private static void attachPlayerListener(Object player) {
-        if (player == null || PLAYER_LISTENERS.containsKey(player)) return;
+    private static void attachPlayerListener(Object player, View playerView) {
+        if (player == null || playerView == null) return;
+        PLAYER_VIEWS.put(player, new WeakReference<>(playerView));
+        if (PLAYER_LISTENERS.containsKey(player)) {
+            applyCurrentPlayerSettings(player, readSpeed(player));
+            return;
+        }
         try {
             ClassLoader loader = player.getClass().getClassLoader();
             Class<?> listenerClass = Class.forName(
@@ -415,8 +464,6 @@ public final class IbrahimBufferControl {
                     });
             player.getClass().getMethod("addListener", listenerClass).invoke(player, listener);
             PLAYER_LISTENERS.put(player, listener);
-            PLAYER_VIEWS.put(player, new WeakReference<>(
-                    activePlayerView == null ? null : activePlayerView.get()));
             applyCurrentPlayerSettings(player, readSpeed(player));
         } catch (Throwable error) {
             Log.w(TAG, "Could not attach to X's native Media3 player events", error);
@@ -427,10 +474,13 @@ public final class IbrahimBufferControl {
         WeakReference<View> reference = PLAYER_VIEWS.get(player);
         View playerView = reference == null ? null : reference.get();
         if (playerView == null || !playerView.isAttachedToWindow()) return;
+        Activity activity = findActivity(playerView.getContext());
+        if (activity != null && PLAYER_INLINE_SEEKBARS.get(playerView) == null) {
+            attachInlineControls(activity, playerView);
+        }
         SeekBar bar = PLAYER_INLINE_SEEKBARS.get(playerView);
         if (bar == null) return;
         updateInlineSeekBar(bar, playerView, player);
-        Activity activity = findActivity(playerView.getContext());
         if (activity != null) updateProgressTicker(activity, playerView, player);
     }
 
