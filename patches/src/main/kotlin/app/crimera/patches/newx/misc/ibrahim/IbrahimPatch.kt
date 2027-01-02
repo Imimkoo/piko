@@ -32,7 +32,9 @@ import app.morphe.patcher.patch.Compatibility
 import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.mutableClassDefBy
 import app.morphe.patcher.patch.patch
+import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
+import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 
 private const val IBRAHIM_CLASS = "Lapp/morphe/extension/newx/misc/Ibrahim;"
 private const val PLAYER_VIEW_CLASS = "Landroidx/media3/ui/PlayerView;"
@@ -169,7 +171,6 @@ val ibrahimPatch =
             // The local history bridge is supplied by the hidden BookmarkFolders base patch.
             // Its user-facing Piko folder settings are removed and folder controls default off.
 
-            // Keep X's own background MediaSession and audio service.
             // Keep X's own background MediaSession and audio service. Only open the
             // native minimum-duration gate; do not create another service/player.
             val backgroundController = mutableClassDefBy(NATIVE_BACKGROUND_CONTROLLER_CLASS)
