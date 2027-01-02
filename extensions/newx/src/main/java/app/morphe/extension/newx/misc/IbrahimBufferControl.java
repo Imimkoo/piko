@@ -410,20 +410,24 @@ public final class IbrahimBufferControl {
             ClassLoader loader = player.getClass().getClassLoader();
             Class<?> listenerClass = Class.forName(
                     "androidx.media3.common.Player$Listener", false, loader);
+            WeakReference<Object> playerReference = new WeakReference<>(player);
             Object listener = Proxy.newProxyInstance(loader, new Class<?>[]{listenerClass},
                     (proxy, method, args) -> {
                         String event = method.getName();
-                        if ("onPlaybackParametersChanged".equals(event)
-                                && args != null && args.length > 0 && args[0] != null) {
-                            applyCurrentPlayerSettings(player, readSpeedFromParameters(args[0]));
-                        }
-                        if ("onEvents".equals(event)
-                                || "onPlaybackStateChanged".equals(event)
-                                || "onMediaItemTransition".equals(event)
-                                || "onPositionDiscontinuity".equals(event)
-                                || "onIsPlayingChanged".equals(event)
-                                || "onTimelineChanged".equals(event)) {
-                            refreshPlayerUi(player);
+                        Object currentPlayer = playerReference.get();
+                        if (currentPlayer != null) {
+                            if ("onPlaybackParametersChanged".equals(event)
+                                    && args != null && args.length > 0 && args[0] != null) {
+                                applyCurrentPlayerSettings(currentPlayer, readSpeedFromParameters(args[0]));
+                            }
+                            if ("onEvents".equals(event)
+                                    || "onPlaybackStateChanged".equals(event)
+                                    || "onMediaItemTransition".equals(event)
+                                    || "onPositionDiscontinuity".equals(event)
+                                    || "onIsPlayingChanged".equals(event)
+                                    || "onTimelineChanged".equals(event)) {
+                                refreshPlayerUi(currentPlayer);
+                            }
                         }
 
                         if (method.getDeclaringClass() == Object.class) {
@@ -682,7 +686,6 @@ public final class IbrahimBufferControl {
             @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
                 if (resume.getProgress() > progress) resume.setProgress(progress);
                 refreshLabels.run();
-                if (fromUser) persist.run();
             }
         });
 
@@ -692,7 +695,6 @@ public final class IbrahimBufferControl {
             @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
                 if (progress > forward.getProgress()) forward.setProgress(progress);
                 refreshLabels.run();
-                if (fromUser) persist.run();
             }
         });
     }
