@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
   packages: read
 
 concurrency:
@@ -62,12 +62,20 @@ jobs:
           ! grep -Fq "PLAYER_BUTTONS" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimBufferControl.java
           test -f extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimVideoMenuOption.java
           test -f extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimBufferSettingsMenuAction.java
+          grep -Fq "ibrahim.watch_history.enabled" patches/src/main/kotlin/app/crimera/patches/newx/misc/ibrahim/IbrahimPatch.kt
+          grep -Fq "ibrahim.background_playback.enabled" patches/src/main/kotlin/app/crimera/patches/newx/misc/ibrahim/IbrahimPatch.kt
+          grep -Fq "ibrahim.buffer.enabled" patches/src/main/kotlin/app/crimera/patches/newx/misc/ibrahim/IbrahimPatch.kt
+          grep -Fq "ibrahim.home_seekbar.enabled" patches/src/main/kotlin/app/crimera/patches/newx/misc/ibrahim/IbrahimPatch.kt
+          grep -Fq "ibrahim.show_sensitive_media" patches/src/main/kotlin/app/crimera/patches/newx/timeline/ShowSensitiveMediaPatch.kt
+          grep -Fq "formatPlaybackTime" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimBufferControl.java
+          grep -Fq "PLAYER_PROGRESS_TICKERS" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimBufferControl.java
+          grep -Fq "setForceLowestBitrate" extensions/newx/src/main/java/app/morphe/extension/newx/misc/Ibrahim.java
           grep -Fq "setTrackTypeDisabled" extensions/newx/src/main/java/app/morphe/extension/newx/misc/Ibrahim.java
           grep -Fq "setMaxVideoSize" extensions/newx/src/main/java/app/morphe/extension/newx/misc/Ibrahim.java
           grep -Fq "setAutoEnterEnabled" patches/src/main/kotlin/app/crimera/patches/newx/misc/ibrahim/IbrahimPatch.kt
           grep -Fq "setAutoEnterEnabled" patches/src/main/kotlin/app/crimera/patches/newx/misc/ibrahim/IbrahimPatch.kt
           ! grep -Eq "postDelayed|scheduleAtFixedRate|new Timer|Handler MAIN|scanTree" extensions/newx/src/main/java/app/morphe/extension/newx/misc/Ibrahim.java
-          ! grep -Eq "postDelayed|scheduleAtFixedRate|new Timer|Handler MAIN|scanTree" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimBufferControl.java
+          ! grep -Eq "scheduleAtFixedRate|new Timer|scanTree" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimBufferControl.java
           ! test -e extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimWatchHistory.java
           ! test -e extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimVideoTranslationOverlay.java
 
@@ -212,7 +220,7 @@ jobs:
             --result-file "output/patch-result.json"
             --enable "Ibrahim"
             --enable "Ibrahim: Buffer"
-            --enable "NewX: Client-side bookmark folders"
+            --enable "NewX: Show sensitive media"
             --enable "NewX: Clone"
             "-OpackageName=com.twitter.android.ibrahim64.piko.daily"
             "-OappName=Ibrahim X"
@@ -268,8 +276,14 @@ jobs:
                   b"Ibrahim",
                   b"nativeBackgroundMinimumDurationSeconds",
                   b"setTrackTypeDisabled",
-                  b"setMaxVideoSize",
-                  b"setAutoEnterEnabled",
+                  b"setForceLowestBitrate",
+                  b"formatPlaybackTime",
+                  b"PLAYER_PROGRESS_TICKERS",
+                  b"ibrahim.watch_history.enabled",
+                  b"ibrahim.background_playback.enabled",
+                  b"ibrahim.buffer.enabled",
+                  b"ibrahim.home_seekbar.enabled",
+                  b"ibrahim.show_sensitive_media",
                   b"IbrahimBufferControl",
                   b"shouldThrottle",
                   b"beforeShouldStartPlayback",
@@ -284,6 +298,7 @@ jobs:
                   b"showBufferSettingsFromVideoMenu",
                   "سجل الفيديوهات - ".encode("utf-8"),
                   b"BookmarkFolders",
+                  "إضافات إبراهيم".encode("utf-8"),
               ):
                   assert marker in dex, "Missing feature marker: " + marker.decode("utf-8", "replace")
               for obsolete in (
@@ -302,9 +317,20 @@ jobs:
 
           grep -Fq "Applied: Ibrahim" output/morphe-patch.log
           grep -Fq "Applied: Ibrahim: Buffer" output/morphe-patch.log
-          grep -Fq "Applied: NewX: Client-side bookmark folders" output/morphe-patch.log
+          grep -Fq "Applied: NewX: Show sensitive media" output/morphe-patch.log
           grep -Fq "Applied: NewX: Clone" output/morphe-patch.log
           echo "Clean official Piko dev.4 + four Ibrahim feature APK verified."
+
+      - name: Publish verified Ibrahim X APK release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ibrahim-x-clean-piko-v3.14.0-dev4-20270102
+          target_commitish: ${{ github.sha }}
+          name: Ibrahim X — clean Piko v3.14.0-dev.4 (ARM64)
+          prerelease: true
+          draft: false
+          overwrite_files: true
+          files: output/ibrahim-x-clean-piko-dev4-arm64.apk
 
       - name: Upload final Ibrahim X ARM64 APK and evidence
         uses: actions/upload-artifact@v4

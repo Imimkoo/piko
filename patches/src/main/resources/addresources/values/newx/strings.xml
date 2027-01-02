@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="piko_newx_settings_title">Piko Settings</string>
+    <string name="piko_newx_settings_title">IBRAHIM</string>
     <string name="piko_newx_settings_ok">OK</string>
     <string name="piko_newx_settings_cancel">Cancel</string>
-    <string name="piko_newx_patch_version" translatable="false">Piko %s</string>
+    <string name="piko_newx_patch_version" translatable="false">IBRAHIM %s</string>
     <string name="piko_newx_settings_open_failed">Could not open Piko NewX settings</string>
     <string name="piko_newx_category_timeline_title">Timeline</string>
     <string name="piko_newx_category_content_title">Content</string>
@@ -12,6 +12,21 @@
     <string name="piko_newx_category_links_title">Links</string>
     <string name="piko_newx_category_navigation_title">Navigation</string>
     <string name="piko_newx_category_advanced_title">Advanced</string>
+    <string name="piko_newx_category_ibrahim_title">IBRAHIM</string>
+    <string name="piko_newx_group_ibrahim_features_title">IBRAHIM features</string>
+    <string name="piko_newx_group_ibrahim_features_summary">Lightweight playback and local history controls</string>
+    <string name="piko_newx_ibrahim_watch_history_title">Daily watch history</string>
+    <string name="piko_newx_ibrahim_watch_history_summary">Save video posts locally by day. No upload, analytics, or network monitoring.</string>
+    <string name="piko_newx_ibrahim_background_title">Background playback</string>
+    <string name="piko_newx_ibrahim_background_summary">Keep the native X player running in the background with video enabled and the lowest available bitrate. Restore normal quality on return.</string>
+    <string name="piko_newx_ibrahim_buffer_title">Buffer control</string>
+    <string name="piko_newx_ibrahim_buffer_summary">Use Ibrahim buffer thresholds for 1×, 1.5× and 2× playback.</string>
+    <string name="piko_newx_ibrahim_seekbar_title">Home-feed seek bar</string>
+    <string name="piko_newx_ibrahim_seekbar_summary">Show a working seek bar with elapsed and total time on inline feed videos.</string>
+    <string name="piko_newx_ibrahim_history_open_title">Open watch history</string>
+    <string name="piko_newx_ibrahim_history_open_summary">Browse the locally saved daily video history.</string>
+    <string name="piko_newx_ibrahim_sensitive_media_title">Hide media warning screens</string>
+    <string name="piko_newx_ibrahim_sensitive_media_summary">Display media marked sensitive by X without the extra confirmation screen.</string>
     <string name="piko_newx_backup_restore_title">Backup and restore</string>
     <string name="piko_newx_backup_restore_summary">Save or restore your Piko NewX settings</string>
 

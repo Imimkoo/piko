@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="piko_newx_settings_title">إعدادات Piko</string>
+    <string name="piko_newx_settings_title">إبراهيم</string>
     <string name="piko_newx_settings_ok">موافق</string>
     <string name="piko_newx_settings_cancel">إلغاء</string>
     <string name="piko_newx_settings_open_failed">تعذر فتح إعدادات Piko NewX</string>
@@ -11,6 +11,21 @@
     <string name="piko_newx_category_links_title">الروابط</string>
     <string name="piko_newx_category_navigation_title">التنقّل</string>
     <string name="piko_newx_category_advanced_title">متقدم</string>
+    <string name="piko_newx_category_ibrahim_title">إبراهيم</string>
+    <string name="piko_newx_group_ibrahim_features_title">إضافات إبراهيم</string>
+    <string name="piko_newx_group_ibrahim_features_summary">تحكم خفيف في التشغيل وسجل المشاهدة المحلي</string>
+    <string name="piko_newx_ibrahim_watch_history_title">سجل المشاهدة اليومي</string>
+    <string name="piko_newx_ibrahim_watch_history_summary">يحفظ منشورات الفيديو محليًا حسب اليوم، دون رفع البيانات أو التحليلات أو مراقبة الشبكة.</string>
+    <string name="piko_newx_ibrahim_background_title">التشغيل في الخلفية</string>
+    <string name="piko_newx_ibrahim_background_summary">استمرار مشغل X الأصلي في الخلفية مع إبقاء الفيديو مفعّلًا واختيار أقل معدل بت متاح، ثم استعادة الجودة عند الرجوع.</string>
+    <string name="piko_newx_ibrahim_buffer_title">التحكم في البفر</string>
+    <string name="piko_newx_ibrahim_buffer_summary">استخدام حدود بفر إبراهيم لسرعات 1× و1.5× و2×.</string>
+    <string name="piko_newx_ibrahim_seekbar_title">شريط التقديم في الصفحة الرئيسية</string>
+    <string name="piko_newx_ibrahim_seekbar_summary">إظهار شريط تقديم فعلي مع الوقت المنقضي والمدة الكاملة داخل فيديوهات الخلاصة.</string>
+    <string name="piko_newx_ibrahim_history_open_title">فتح سجل المشاهدة</string>
+    <string name="piko_newx_ibrahim_history_open_summary">تصفح سجل الفيديوهات المحفوظ محليًا حسب كل يوم.</string>
+    <string name="piko_newx_ibrahim_sensitive_media_title">إخفاء شاشات التحذير من الوسائط</string>
+    <string name="piko_newx_ibrahim_sensitive_media_summary">عرض الوسائط التي يصنفها X على أنها حساسة دون شاشة التأكيد الإضافية.</string>
     <string name="piko_newx_backup_restore_title">النسخ الاحتياطي والإستعادة</string>
     <string name="piko_newx_backup_restore_summary">حفظ أو استعادة إعدادات Piko NewX الخاصة بك</string>
     <string name="piko_newx_disable_timeline_refresh_title">تعطيل التحديث التلقائي للخطّ الزمنيّ</string>

@@ -81,9 +81,9 @@ val newXShowSensitiveMediaPatch =
 
         val showSensitiveMedia =
             newXToggle(
-                id = "newx.content.show_sensitive_media",
-                category = Categories.CONTENT,
-                strings = settingStrings("piko_newx_show_sensitive_media_title", summary = "piko_newx_show_sensitive_media_summary"),
+                id = "ibrahim.show_sensitive_media",
+                category = Categories.IBRAHIM,
+                strings = settingStrings("piko_newx_ibrahim_sensitive_media_title", summary = "piko_newx_ibrahim_sensitive_media_summary"),
                 order = 300,
                 defaultValue = true,
             )

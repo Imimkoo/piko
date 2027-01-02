@@ -52,6 +52,14 @@ internal object Categories {
             order = 500,
         )
 
+    val IBRAHIM =
+        SettingsCategory(
+            id = "newx.ibrahim",
+            titleResourceName = "piko_newx_category_ibrahim_title",
+            iconResourceName = "ic_vector_settings_stroke",
+            order = 50,
+        )
+
     val ADVANCED =
         SettingsCategory(
             id = "newx.advanced",
@@ -159,5 +167,14 @@ internal object Groups {
             summaryResourceName = "piko_newx_group_debug_tools_summary",
             iconResourceName = "ic_vector_bug_stroke",
             order = 300,
+        )
+
+    val IBRAHIM_FEATURES =
+        SettingsGroupMetadata(
+            id = "newx.ibrahim.features",
+            titleResourceName = "piko_newx_group_ibrahim_features_title",
+            summaryResourceName = "piko_newx_group_ibrahim_features_summary",
+            iconResourceName = "ic_vector_settings_stroke",
+            order = 100,
         )
 }

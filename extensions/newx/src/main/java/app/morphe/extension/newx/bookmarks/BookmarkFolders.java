@@ -48,6 +48,7 @@ import app.morphe.extension.shared.Utils;
  */
 public final class BookmarkFolders {
     static final String SETTING_ENABLED = "newx.bookmarks.enabled";
+    private static final String SETTING_WATCH_HISTORY_ENABLED = "ibrahim.watch_history.enabled";
     static final String SETTING_AUTO_BOOKMARK = "newx.bookmarks.auto_bookmark";
     static final String SETTING_AUTO_DOWNLOAD = "newx.bookmarks.auto_download";
     static final String SETTING_SHOW_IN_DRAWER = "newx.bookmarks.show_in_drawer";
@@ -163,7 +164,7 @@ public final class BookmarkFolders {
      * not download a thumbnail, resolve a URL, start a player, or poll the interface.
      */
     public static void recordVisibleVideoPost(@Nullable Object post) {
-        if (post == null) return;
+        if (post == null || !isWatchHistoryEnabled()) return;
         final String postId;
         try {
             long id = extractPostId(post);
@@ -985,6 +986,10 @@ public final class BookmarkFolders {
             if (items.size() == 4) break;
         }
         return items;
+    }
+
+    private static boolean isWatchHistoryEnabled() {
+        return isToggleEnabled(SETTING_WATCH_HISTORY_ENABLED, true);
     }
 
     private static boolean isEnabled() {

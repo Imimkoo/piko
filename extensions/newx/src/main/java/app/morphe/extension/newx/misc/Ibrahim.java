@@ -21,6 +21,8 @@ import java.util.Map;
 import java.util.WeakHashMap;
 
 import app.morphe.extension.shared.Utils;
+import app.morphe.extension.crimera.settings.SettingsRegistry;
+import app.morphe.extension.newx.bookmarks.BookmarkFolders;
 
 /**
  * Ibrahim's native X playback wiring.
@@ -69,7 +71,7 @@ public final class Ibrahim {
 
         Application application = (Application) applicationContext;
         appContext = applicationContext;
-        registerScreenReceiver(application);
+        BookmarkFolders.init(context);
 
         application.registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
             @Override public void onActivityCreated(Activity activity, Bundle state) {
@@ -97,7 +99,7 @@ public final class Ibrahim {
 
             @Override public void onActivityStopped(Activity activity) {
                 pipActive = activity.isInPictureInPictureMode();
-                if (pipActive) appUiHidden = false;
+                appUiHidden = !pipActive;
                 applyPlaybackPolicy();
             }
 
@@ -258,16 +260,22 @@ public final class Ibrahim {
 
     private static void applyPolicyToPlayer(Object player) {
         if (player == null) return;
-        // Foreground restoration must also run while the player is paused.
-        if (!screenIsOff && !appUiHidden && !pipActive) {
+        if (!isBackgroundPlaybackEnabled() || (!screenIsOff && !appUiHidden && !pipActive)) {
             restoreVideoTracks(player);
             return;
         }
         if (!playbackRequested(player)) return;
-        if (screenIsOff || (appUiHidden && !pipActive)) {
-            setVideoPolicy(player, true, false);
-        } else if (pipActive) {
-            setVideoPolicy(player, false, true);
+        // Keep video enabled even when X provides no separate audio-only stream.
+        setVideoPolicy(player, false, true);
+    }
+
+    private static boolean isBackgroundPlaybackEnabled() {
+        final String key = "ibrahim.background_playback.enabled";
+        try {
+            return !SettingsRegistry.isRegistered(key)
+                    || SettingsRegistry.getBooleanOrDefault(key, true);
+        } catch (RuntimeException ignored) {
+            return true;
         }
     }
 
@@ -291,13 +299,18 @@ public final class Ibrahim {
             Object builder = invoke(original, "buildUpon");
             if (builder == null) return;
 
-            invokeArguments(builder, "setTrackTypeDisabled", MEDIA3_TRACK_TYPE_VIDEO, audioOnly);
+            // Do not disable the video track: several X videos have no separate audio stream.
+            invokeArguments(builder, "setTrackTypeDisabled", MEDIA3_TRACK_TYPE_VIDEO, false);
             if (lowQuality) {
-                invokeArguments(builder, "setMaxVideoSize", PIP_MAX_VIDEO_WIDTH, PIP_MAX_VIDEO_HEIGHT);
                 try {
-                    invokeArguments(builder, "setMaxVideoBitrate", PIP_MAX_VIDEO_BITRATE);
-                } catch (NoSuchMethodException ignored) {
-                    // The resolution limit still applies on Media3 versions without this setter.
+                    invokeArguments(builder, "setForceLowestBitrate", true);
+                } catch (NoSuchMethodException unavailable) {
+                    invokeArguments(builder, "setMaxVideoSize", 640, 640);
+                    try {
+                        invokeArguments(builder, "setMaxVideoBitrate", 600_000);
+                    } catch (NoSuchMethodException ignored) {
+                        // The resolution cap remains on older Media3 builds.
+                    }
                 }
             }
             Object updated = invoke(builder, "build");

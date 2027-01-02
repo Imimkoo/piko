@@ -5,6 +5,8 @@ import android.app.AlertDialog;
 import android.content.Context;
 import android.content.ContextWrapper;
 import android.content.SharedPreferences;
+import android.os.Handler;
+import android.os.Looper;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.util.DisplayMetrics;
@@ -27,9 +29,11 @@ import java.lang.ref.WeakReference;
 import java.math.BigDecimal;
 import java.util.Collections;
 import java.util.Map;
+import java.util.Locale;
 import java.util.WeakHashMap;
 
 import app.morphe.extension.shared.Utils;
+import app.morphe.extension.crimera.settings.SettingsRegistry;
 
 /**
  * Small event-driven buffer controls for X's existing Media3 player.
@@ -37,8 +41,9 @@ import app.morphe.extension.shared.Utils;
  * - The buffer button is attached once beside X's native speed control.
  * - A seek bar is attached to inline PlayerViews in the home feed.
  * - Buffer thresholds are changed only on native playback-speed events.
- * - Seek-bar state is refreshed only from native Player.Listener events.
- * - No timer, polling loop, Activity-wide scan, network request, or extra player is used.
+ * - Seek-bar state follows native Player.Listener events and a short view-local ticker only
+ *   while an inline feed video is actively playing, so the visible clock moves.
+ * - No background polling, Activity-wide scan, network request, or extra player is used.
  */
 public final class IbrahimBufferControl {
     private static final String TAG = "IbrahimBuffer";
@@ -51,6 +56,8 @@ public final class IbrahimBufferControl {
     private static final String FORWARD_2X = "forward_ms_200";
     private static final String RESUME_2X = "resume_ms_200";
     private static final String PROFILE_SCHEMA = "buffer_profile_schema";
+    private static final String SETTING_BUFFER_ENABLED = "ibrahim.buffer.enabled";
+    private static final String SETTING_HOME_SEEKBAR_ENABLED = "ibrahim.home_seekbar.enabled";
 
     private static final int DEFAULT_1X_FORWARD = 3;
     private static final int DEFAULT_1X_RESUME = 2;
@@ -69,6 +76,17 @@ public final class IbrahimBufferControl {
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<View, SeekBar> PLAYER_INLINE_SEEKBARS =
             Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<View, LinearLayout> PLAYER_INLINE_CONTROLS =
+            Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<View, TextView> PLAYER_INLINE_CURRENT_LABELS =
+            Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<View, TextView> PLAYER_INLINE_DURATION_LABELS =
+            Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<View, Runnable> PLAYER_PROGRESS_TICKERS =
+            Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<Object, long[]> ORIGINAL_LOAD_THRESHOLDS =
+            Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Handler UI_HANDLER = new Handler(Looper.getMainLooper());
     private static final Map<View, Boolean> PLAYER_SEEKING =
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<View, Boolean> PLAYER_LAYOUT_LISTENERS =
@@ -89,6 +107,7 @@ public final class IbrahimBufferControl {
         Context application = activity.getApplicationContext();
         appContext = application != null ? application : activity;
         activePlayerView = new WeakReference<>(playerView);
+        if (!isBufferControlEnabled() && !isHomeSeekBarEnabled()) return;
 
         Object player = invoke(playerView, "getPlayer");
         if (player != null) {
@@ -104,9 +123,13 @@ public final class IbrahimBufferControl {
     }
 
     private static void attachInlineControls(Activity activity, View playerView) {
-        // The seek bar is the original feed-only control. The buffer panel is opened
-        // from X's own immersive-video options menu, never inserted beside speed.
-        attachInlineSeekBar(activity, playerView);
+        if (isHomeSeekBarEnabled()) {
+            attachInlineSeekBar(activity, playerView);
+        } else {
+            LinearLayout controls = PLAYER_INLINE_CONTROLS.get(playerView);
+            if (controls != null) controls.setVisibility(View.GONE);
+            stopProgressTicker(playerView);
+        }
     }
 
     private static Activity findActivity(Context context) {
@@ -126,6 +149,13 @@ public final class IbrahimBufferControl {
 
     private static void attachInlineSeekBar(Activity activity, View playerView) {
         if (activity == null || playerView == null) return;
+        if (!isHomeSeekBarEnabled()) {
+            LinearLayout old = PLAYER_INLINE_CONTROLS.get(playerView);
+            if (old != null) old.setVisibility(View.GONE);
+            stopProgressTicker(playerView);
+            return;
+        }
+
         Object player = invoke(playerView, "getPlayer");
         FrameLayout host = playerView instanceof FrameLayout
                 ? (FrameLayout) playerView
@@ -133,98 +163,133 @@ public final class IbrahimBufferControl {
                     ? (FrameLayout) invoke(playerView, "getOverlayFrameLayout") : null);
         if (host == null) return;
         installInlineLayoutListener(activity, playerView);
+
+        LinearLayout controls = PLAYER_INLINE_CONTROLS.get(playerView);
         SeekBar bar = PLAYER_INLINE_SEEKBARS.get(playerView);
-        if (!isInlinePlayerView(activity, playerView)) {
-            if (bar != null) bar.setVisibility(View.GONE);
-            return;
-        }
-        if (bar == null) {
+        if (controls == null || bar == null) {
+            controls = new LinearLayout(activity);
+            controls.setOrientation(LinearLayout.HORIZONTAL);
+            controls.setGravity(Gravity.CENTER_VERTICAL);
+            controls.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+            controls.setPadding(dp(activity, 6), 0, dp(activity, 6), 0);
+
+            TextView currentLabel = createTimeLabel(activity);
+            TextView durationLabel = createTimeLabel(activity);
             bar = new SeekBar(activity);
             bar.setMax(1000);
-            bar.setPadding(dp(activity, 8), 0, dp(activity, 8), 0);
+            bar.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+            bar.setPadding(dp(activity, 4), 0, dp(activity, 4), 0);
             bar.setBackgroundColor(Color.TRANSPARENT);
             bar.setProgressTintList(ColorStateList.valueOf(0xFF1D9BF0));
             bar.setSecondaryProgressTintList(ColorStateList.valueOf(0x887E8A98));
             bar.setThumbTintList(ColorStateList.valueOf(Color.WHITE));
             bar.setContentDescription("تقديم الفيديو من الصفحة الرئيسية");
+
+            controls.addView(currentLabel, new LinearLayout.LayoutParams(dp(activity, 43), -2));
+            controls.addView(bar, new LinearLayout.LayoutParams(0, dp(activity, 30), 1f));
+            controls.addView(durationLabel, new LinearLayout.LayoutParams(dp(activity, 43), -2));
+
             bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
                 @Override public void onStartTrackingTouch(SeekBar seekBar) {
                     PLAYER_SEEKING.put(playerView, true);
                 }
-
                 @Override public void onStopTrackingTouch(SeekBar seekBar) {
                     PLAYER_SEEKING.remove(playerView);
                     Object currentPlayer = invoke(playerView, "getPlayer");
                     long duration = readPlayerTime(currentPlayer, "getDuration");
                     if (currentPlayer != null && duration > 0L) {
-                        long target = duration * seekBar.getProgress() / 1000L;
-                        invokeSeekTo(currentPlayer, target);
+                        invokeSeekTo(currentPlayer, duration * seekBar.getProgress() / 1000L);
+                        updateInlineSeekBar(seekBar, playerView, currentPlayer);
                     }
                 }
-
                 @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) { }
             });
+
+            PLAYER_INLINE_CONTROLS.put(playerView, controls);
             PLAYER_INLINE_SEEKBARS.put(playerView, bar);
+            PLAYER_INLINE_CURRENT_LABELS.put(playerView, currentLabel);
+            PLAYER_INLINE_DURATION_LABELS.put(playerView, durationLabel);
         }
 
-        if (bar.getParent() instanceof ViewGroup && bar.getParent() != host) {
-            ((ViewGroup) bar.getParent()).removeView(bar);
+        if (controls.getParent() instanceof ViewGroup && controls.getParent() != host) {
+            ((ViewGroup) controls.getParent()).removeView(controls);
         }
-        if (bar.getParent() != host) {
+        if (controls.getParent() != host) {
             FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 22), Gravity.BOTTOM);
-            params.leftMargin = dp(activity, 12);
-            params.rightMargin = dp(activity, 12);
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 32), Gravity.BOTTOM);
+            params.leftMargin = dp(activity, 8);
+            params.rightMargin = dp(activity, 8);
             params.bottomMargin = dp(activity, 3);
-            host.addView(bar, params);
+            host.addView(controls, params);
         }
 
-        bar.setVisibility(View.VISIBLE);
-        bar.bringToFront();
+        boolean inline = isInlinePlayerView(activity, playerView);
+        controls.setVisibility(inline ? View.VISIBLE : View.GONE);
+        controls.bringToFront();
         updateInlineSeekBar(bar, playerView, player);
+        updateProgressTicker(activity, playerView, player);
     }
 
-    /**
-     * Re-evaluate visibility only when X changes this PlayerView's bounds.
-     * Opening the standalone player expands the same view and hides the feed bar;
-     * returning to the timeline shrinks it and restores the bar. No timer is used.
-     */
+    private static TextView createTimeLabel(Activity activity) {
+        TextView label = new TextView(activity);
+        label.setText("٠٠:٠٠");
+        label.setTextColor(Color.WHITE);
+        label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
+        label.setGravity(Gravity.CENTER);
+        label.setSingleLine(true);
+        label.setIncludeFontPadding(false);
+        label.setShadowLayer(2f, 0f, 1f, 0xCC000000);
+        label.setTextDirection(View.TEXT_DIRECTION_LTR);
+        return label;
+    }
+
     private static void installInlineLayoutListener(Activity activity, View playerView) {
         if (PLAYER_LAYOUT_LISTENERS.containsKey(playerView)) return;
         View.OnLayoutChangeListener listener = (view, left, top, right, bottom,
                                                 oldLeft, oldTop, oldRight, oldBottom) -> {
+            LinearLayout controls = PLAYER_INLINE_CONTROLS.get(view);
             SeekBar bar = PLAYER_INLINE_SEEKBARS.get(view);
-            if (bar == null) return;
-            if (!isInlinePlayerView(activity, view)) {
-                bar.setVisibility(View.GONE);
+            if (controls == null || bar == null) return;
+            if (!isHomeSeekBarEnabled() || !isInlinePlayerView(activity, view)) {
+                controls.setVisibility(View.GONE);
+                stopProgressTicker(view);
                 return;
             }
-            bar.setVisibility(View.VISIBLE);
-            updateInlineSeekBar(bar, view, invoke(view, "getPlayer"));
+            controls.setVisibility(View.VISIBLE);
+            Object activePlayer = invoke(view, "getPlayer");
+            updateInlineSeekBar(bar, view, activePlayer);
+            updateProgressTicker(activity, view, activePlayer);
         };
         playerView.addOnLayoutChangeListener(listener);
         PLAYER_LAYOUT_LISTENERS.put(playerView, Boolean.TRUE);
     }
 
     private static boolean isInlinePlayerView(Activity activity, View playerView) {
-        if (playerView.getVisibility() != View.VISIBLE
+        if (activity == null || playerView.getVisibility() != View.VISIBLE
                 || playerView.getWidth() <= 0 || playerView.getHeight() <= 0) return false;
         DisplayMetrics metrics = new DisplayMetrics();
         WindowManager manager = activity.getWindowManager();
         if (manager == null) return false;
         manager.getDefaultDisplay().getMetrics(metrics);
-        return playerView.getHeight() < metrics.heightPixels * 0.88f;
+        return playerView.getHeight() < metrics.heightPixels * 0.96f;
     }
 
     private static void updateInlineSeekBar(SeekBar bar, View playerView, Object player) {
-        if (bar == null || playerView == null || bar.getVisibility() != View.VISIBLE) return;
-        if (player == null) {
-            bar.setVisibility(View.GONE);
+        if (bar == null || playerView == null) return;
+        LinearLayout controls = PLAYER_INLINE_CONTROLS.get(playerView);
+        if (!isHomeSeekBarEnabled()) {
+            if (controls != null) controls.setVisibility(View.GONE);
+            stopProgressTicker(playerView);
             return;
         }
+        if (player == null) {
+            if (controls != null) controls.setVisibility(View.GONE);
+            return;
+        }
+
         long duration = readPlayerTime(player, "getDuration");
         if (duration <= 0L) {
-            bar.setVisibility(View.GONE);
+            if (controls != null) controls.setVisibility(View.GONE);
             return;
         }
         if (Boolean.TRUE.equals(PLAYER_SEEKING.get(playerView))) return;
@@ -233,6 +298,76 @@ public final class IbrahimBufferControl {
         long buffered = Math.max(current, Math.min(duration, readPlayerTime(player, "getBufferedPosition")));
         bar.setProgress((int) (current * 1000L / duration));
         bar.setSecondaryProgress((int) (buffered * 1000L / duration));
+
+        TextView currentLabel = PLAYER_INLINE_CURRENT_LABELS.get(playerView);
+        TextView durationLabel = PLAYER_INLINE_DURATION_LABELS.get(playerView);
+        if (currentLabel != null) currentLabel.setText(formatPlaybackTime(current));
+        if (durationLabel != null) durationLabel.setText(formatPlaybackTime(duration));
+    }
+
+    private static String formatPlaybackTime(long milliseconds) {
+        long seconds = Math.max(0L, milliseconds) / 1000L;
+        long hours = seconds / 3600L;
+        long minutes = (seconds % 3600L) / 60L;
+        long remainder = seconds % 60L;
+        String value = hours > 0L
+                ? String.format(Locale.ROOT, "%d:%02d:%02d", hours, minutes, remainder)
+                : String.format(Locale.ROOT, "%02d:%02d", minutes, remainder);
+        return toArabicDigits(value);
+    }
+
+    private static void updateProgressTicker(Activity activity, View playerView, Object player) {
+        if (!isHomeSeekBarEnabled()
+                || !playerView.isAttachedToWindow()
+                || !playerView.isShown()
+                || !isInlinePlayerView(activity, playerView)
+                || !Boolean.TRUE.equals(invoke(player, "isPlaying"))) {
+            stopProgressTicker(playerView);
+            return;
+        }
+        if (PLAYER_PROGRESS_TICKERS.containsKey(playerView)) return;
+
+        Runnable ticker = new Runnable() {
+            @Override public void run() {
+                Object activePlayer = invoke(playerView, "getPlayer");
+                LinearLayout controls = PLAYER_INLINE_CONTROLS.get(playerView);
+                SeekBar activeBar = PLAYER_INLINE_SEEKBARS.get(playerView);
+                if (!isHomeSeekBarEnabled()
+                        || !playerView.isAttachedToWindow()
+                        || !playerView.isShown()
+                        || controls == null || controls.getVisibility() != View.VISIBLE
+                        || !Boolean.TRUE.equals(invoke(activePlayer, "isPlaying"))) {
+                    stopProgressTicker(playerView);
+                    return;
+                }
+                if (activeBar != null) updateInlineSeekBar(activeBar, playerView, activePlayer);
+                UI_HANDLER.postDelayed(this, 500L);
+            }
+        };
+        PLAYER_PROGRESS_TICKERS.put(playerView, ticker);
+        UI_HANDLER.postDelayed(ticker, 250L);
+    }
+
+    private static void stopProgressTicker(View playerView) {
+        Runnable ticker = PLAYER_PROGRESS_TICKERS.remove(playerView);
+        if (ticker != null) UI_HANDLER.removeCallbacks(ticker);
+    }
+
+    private static boolean isSettingEnabled(String key, boolean defaultValue) {
+        try {
+            return !SettingsRegistry.isRegistered(key)
+                    || SettingsRegistry.getBooleanOrDefault(key, defaultValue);
+        } catch (RuntimeException ignored) {
+            return defaultValue;
+        }
+    }
+
+    private static boolean isBufferControlEnabled() {
+        return isSettingEnabled(SETTING_BUFFER_ENABLED, true);
+    }
+
+    private static boolean isHomeSeekBarEnabled() {
+        return isSettingEnabled(SETTING_HOME_SEEKBAR_ENABLED, true);
     }
 
     private static void invokeSeekTo(Object player, long positionMs) {
@@ -292,14 +427,20 @@ public final class IbrahimBufferControl {
         WeakReference<View> reference = PLAYER_VIEWS.get(player);
         View playerView = reference == null ? null : reference.get();
         if (playerView == null || !playerView.isAttachedToWindow()) return;
-
         SeekBar bar = PLAYER_INLINE_SEEKBARS.get(playerView);
-        if (bar != null) updateInlineSeekBar(bar, playerView, player);
+        if (bar == null) return;
+        updateInlineSeekBar(bar, playerView, player);
+        Activity activity = findActivity(playerView.getContext());
+        if (activity != null) updateProgressTicker(activity, playerView, player);
     }
 
     /** Called by the Media3 DefaultLoadControl.shouldStartPlayback hook. */
     public static void beforeShouldStartPlayback(Object loadControl, Object playbackInfo) {
         if (loadControl == null || playbackInfo == null) return;
+        if (!isBufferControlEnabled()) {
+            restoreOriginalThresholds(loadControl);
+            return;
+        }
         try {
             float speed = findField(playbackInfo.getClass(), "e").getFloat(playbackInfo);
             applyThresholds(loadControl, speed);
@@ -310,6 +451,7 @@ public final class IbrahimBufferControl {
 
     /** Called by DefaultLoadControl.shouldContinueLoading; true stops extra loading. */
     public static boolean shouldThrottle(Object loadingParameters) {
+        if (!isBufferControlEnabled()) return false;
         try {
             if (loadingParameters == null) return false;
             Object playerKey = findField(loadingParameters.getClass(), "a").get(loadingParameters);
@@ -359,6 +501,17 @@ public final class IbrahimBufferControl {
             Field resumeRemote = findField(loadControl.getClass(), "j");
             Field resumeLocal = findField(loadControl.getClass(), "k");
 
+            synchronized (ORIGINAL_LOAD_THRESHOLDS) {
+                if (!ORIGINAL_LOAD_THRESHOLDS.containsKey(loadControl)) {
+                    ORIGINAL_LOAD_THRESHOLDS.put(loadControl, new long[]{
+                            forwardRemote.getLong(loadControl),
+                            forwardLocal.getLong(loadControl),
+                            resumeRemote.getLong(loadControl),
+                            resumeLocal.getLong(loadControl)
+                    });
+                }
+            }
+
             int[] profile = readProfile(preferences(), speed);
             long forwardUs = Math.max(1L, profile[0]) * 1_000_000L;
             long resumeUs = Math.max(1L, profile[1]) * 1_000_000L;
@@ -372,6 +525,19 @@ public final class IbrahimBufferControl {
         }
     }
 
+    private static void restoreOriginalThresholds(Object loadControl) {
+        long[] original = ORIGINAL_LOAD_THRESHOLDS.get(loadControl);
+        if (original == null || original.length != 4) return;
+        try {
+            findField(loadControl.getClass(), "h").setLong(loadControl, original[0]);
+            findField(loadControl.getClass(), "i").setLong(loadControl, original[1]);
+            findField(loadControl.getClass(), "j").setLong(loadControl, original[2]);
+            findField(loadControl.getClass(), "k").setLong(loadControl, original[3]);
+        } catch (Throwable error) {
+            Log.w(TAG, "Could not restore X's native buffer thresholds", error);
+        }
+    }
+
     private static void applyCurrentPlayerSettings(Object player, float speed) {
         try {
             Object internalPlayer = findField(player.getClass(), "l").get(player);
@@ -381,7 +547,10 @@ public final class IbrahimBufferControl {
             if (loadControl == null || playbackHandler == null) return;
 
             Method post = findMethod(playbackHandler.getClass(), "f", Runnable.class);
-            post.invoke(playbackHandler, (Runnable) () -> applyThresholds(loadControl, speed));
+            post.invoke(playbackHandler, (Runnable) () -> {
+                if (isBufferControlEnabled()) applyThresholds(loadControl, speed);
+                else restoreOriginalThresholds(loadControl);
+            });
         } catch (Throwable error) {
             // Some Player implementations do not expose ExoPlayer's internal LoadControl.
             Log.d(TAG, "Player buffer thresholds are not externally writable", error);
@@ -403,6 +572,7 @@ public final class IbrahimBufferControl {
 
     /** Opens the same buffer profile panel from X's native video settings sheet. */
     public static void showBufferSettingsFromVideoMenu() {
+        if (!isBufferControlEnabled()) return;
         WeakReference<View> reference = activePlayerView;
         View playerView = reference == null ? null : reference.get();
         if (playerView == null) return;
@@ -412,18 +582,20 @@ public final class IbrahimBufferControl {
     }
 
     public static boolean hasActivePlayer() {
+        if (!isBufferControlEnabled()) return false;
         WeakReference<View> reference = activePlayerView;
         View playerView = reference == null ? null : reference.get();
         return playerView != null && playerView.isShown() && invoke(playerView, "getPlayer") != null;
     }
 
     public static void showBufferSettings(Activity activity) {
-        if (activity != null && !activity.isFinishing() && !activity.isDestroyed()) {
+        if (isBufferControlEnabled() && activity != null && !activity.isFinishing() && !activity.isDestroyed()) {
             showControls(activity);
         }
     }
 
     private static void showControls(Activity activity) {
+        if (!isBufferControlEnabled()) return;
         SharedPreferences prefs = preferences();
         if (prefs == null || activity == null) return;
         ensureProfilePreferences(prefs);
