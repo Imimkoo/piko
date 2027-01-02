@@ -343,7 +343,10 @@ public final class IbrahimBufferControl {
         }
 
         Activity activity = findActivity(playerView.getContext());
+        WeakReference<View> ownerReference = PLAYER_VIEWS.get(player);
+        boolean ownsPlayer = ownerReference != null && ownerReference.get() == playerView;
         boolean visible = isHomeSeekBarEnabled()
+                && ownsPlayer
                 && playerView.isAttachedToWindow()
                 && playerView.isShown()
                 && isInlinePlayerView(activity, playerView);
