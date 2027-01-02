@@ -108,8 +108,12 @@ public final class IbrahimBufferControl {
 
         Context application = activity.getApplicationContext();
         appContext = application != null ? application : activity;
-        activePlayerView = new WeakReference<>(playerView);
-        if (!isBufferControlEnabled() && !isHomeSeekBarEnabled()) return;
+        if (!isBufferControlEnabled() && !isHomeSeekBarEnabled()) {
+            LinearLayout controls = PLAYER_INLINE_CONTROLS.get(playerView);
+            if (controls != null) controls.setVisibility(View.GONE);
+            stopProgressTicker(playerView);
+            return;
+        }
 
         Object player = invoke(playerView, "getPlayer");
         WeakReference<Object> previousReference = PLAYER_VIEW_PLAYERS.get(playerView);
@@ -130,8 +134,21 @@ public final class IbrahimBufferControl {
             return;
         }
 
+        // X recycles one native Media3 player across feed/fullscreen PlayerViews.
+        // Hide the previous overlay before binding this same player elsewhere.
+        WeakReference<View> previousPlayerViewReference = PLAYER_VIEWS.get(player);
+        View previousPlayerView = previousPlayerViewReference == null
+                ? null : previousPlayerViewReference.get();
+        if (previousPlayerView != null && previousPlayerView != playerView) {
+            LinearLayout previousControls = PLAYER_INLINE_CONTROLS.get(previousPlayerView);
+            if (previousControls != null) previousControls.setVisibility(View.GONE);
+            stopProgressTicker(previousPlayerView);
+            PLAYER_VIEW_PLAYERS.remove(previousPlayerView);
+        }
+
         PLAYER_VIEW_PLAYERS.put(playerView, new WeakReference<>(player));
         PLAYER_VIEWS.put(player, new WeakReference<>(playerView));
+        activePlayerView = new WeakReference<>(playerView);
         attachPlayerListener(player, playerView);
 
         // One post after X binds the player lets its native controls finish layout.
