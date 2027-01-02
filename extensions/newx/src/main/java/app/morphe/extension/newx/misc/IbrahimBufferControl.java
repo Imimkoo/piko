@@ -1,6 +1,7 @@
 package app.morphe.extension.newx.misc;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Context;
 import android.content.ContextWrapper;
 import android.content.SharedPreferences;
@@ -18,7 +19,6 @@ import android.widget.LinearLayout;
 import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.ScrollView;
-import android.widget.AlertDialog;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
