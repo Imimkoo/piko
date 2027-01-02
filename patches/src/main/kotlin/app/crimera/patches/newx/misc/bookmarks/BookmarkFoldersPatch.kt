@@ -190,63 +190,7 @@ val newXBookmarkFoldersPatch =
             newXDrawerRowInjectionPatch,
         )
 
-        newXSettings {
-            category(Categories.POST_ACTIONS_MEDIA) {
-                group(Groups.BOOKMARK_FOLDERS) {
-                    toggle(
-                        id = "newx.bookmarks.enabled",
-                        strings = settingStrings("piko_newx_bookmark_folders_title", summary = "piko_newx_bookmark_folders_summary"),
-                        order = 100,
-                        defaultValue = true,
-                    )
-                    toggle(
-                        id = "newx.bookmarks.auto_bookmark",
-                        strings = settingStrings("piko_newx_bookmark_folders_auto_bookmark_title"),
-                        order = 200,
-                        defaultValue = true,
-                    )
-                    toggle(
-                        id = "newx.bookmarks.auto_download",
-                        strings = settingStrings("piko_newx_bookmark_folders_auto_download_title", summary = "piko_newx_bookmark_folders_auto_download_summary"),
-                        order = 225,
-                        defaultValue = false,
-                    )
-                    toggle(
-                        id = "newx.bookmarks.show_in_drawer",
-                        strings = settingStrings("piko_newx_bookmark_folders_show_in_drawer_title", summary = "piko_newx_bookmark_folders_show_in_drawer_summary"),
-                        order = 250,
-                        defaultValue = true,
-                    )
-                    action(
-                        id = "newx.bookmarks.open_folders",
-                        strings = settingStrings("piko_newx_open_bookmark_folders_title", summary = "piko_newx_open_bookmark_folders_summary"),
-                        order = 300,
-                        handlerClassDescriptor = OPEN_BOOKMARK_FOLDERS_ACTION_DESCRIPTOR,
-                    )
-                }
-            }
-            category(Categories.ADVANCED) {
-                group(Groups.BACKUP_RESTORE) {
-                    action(
-                        id = "newx.advanced.backup_restore.export_bookmarks",
-                        strings = settingStrings("piko_newx_export_bookmark_folders_title"),
-                        order = 300,
-                        handlerClassDescriptor = EXPORT_BOOKMARK_FOLDERS_ACTION_DESCRIPTOR,
-                    )
-                    action(
-                        id = "newx.advanced.backup_restore.import_bookmarks",
-                        strings = settingStrings(
-                            "piko_newx_import_bookmark_folders_title",
-                            summary = "piko_newx_import_bookmark_folders_summary",
-                        ),
-                        order = 400,
-                        handlerClassDescriptor = IMPORT_BOOKMARK_FOLDERS_ACTION_DESCRIPTOR,
-                    )
-                }
-            }
-        }
-
-        execute {
+        execute {        execute {
             val postModels = resolvedNewXPostModels()
             val postMediaModels = resolvedNewXPostMediaModels()
             val inlineActionModels = resolvedNewXInlineActionModels()

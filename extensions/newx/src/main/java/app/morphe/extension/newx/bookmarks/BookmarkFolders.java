@@ -993,7 +993,9 @@ public final class BookmarkFolders {
     }
 
     private static boolean isEnabled() {
-        return isToggleEnabled(SETTING_ENABLED, true);
+        // This extension is included only as Ibrahim's local history storage bridge.
+        // Keep Piko bookmark-folder UI features disabled by default.
+        return isToggleEnabled(SETTING_ENABLED, false);
     }
 
     private static boolean isAutoBookmarkEnabled() {

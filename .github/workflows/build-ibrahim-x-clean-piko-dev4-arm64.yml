@@ -55,6 +55,8 @@ jobs:
           grep -Fq "ensureDailyVideoHistoryFolder" extensions/newx/src/main/java/app/morphe/extension/newx/bookmarks/BookmarkFolders.java
           grep -Fq 'extractMediaKind(item) == 1' extensions/newx/src/main/java/app/morphe/extension/newx/bookmarks/BookmarkFolders.java
           grep -Fq "recordVisibleVideoPost" patches/src/main/kotlin/app/crimera/patches/newx/misc/bookmarks/BookmarkFoldersPatch.kt
+          ! grep -Fq "newXSettings {" patches/src/main/kotlin/app/crimera/patches/newx/misc/bookmarks/BookmarkFoldersPatch.kt
+          grep -Fq "isToggleEnabled(SETTING_ENABLED, false)" extensions/newx/src/main/java/app/morphe/extension/newx/bookmarks/BookmarkFolders.java
           grep -Fq "attachPlayerView" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimBufferControl.java
           grep -Fq "installInlineLayoutListener" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimBufferControl.java
           grep -Fq "showBufferSettingsFromVideoMenu" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimBufferControl.java
@@ -219,6 +221,7 @@ jobs:
             --result-file "output/patch-result.json"
             --enable "Ibrahim"
             --enable "Ibrahim: Buffer"
+            --enable "NewX: Client-side bookmark folders"
             --enable "NewX: Show sensitive media"
             --enable "NewX: Clone"
             "-OpackageName=com.twitter.android.ibrahim64.piko.daily"
@@ -316,6 +319,7 @@ jobs:
 
           grep -Fq "Applied: Ibrahim" output/morphe-patch.log
           grep -Fq "Applied: Ibrahim: Buffer" output/morphe-patch.log
+          grep -Fq "Applied: NewX: Client-side bookmark folders" output/morphe-patch.log
           grep -Fq "Applied: NewX: Show sensitive media" output/morphe-patch.log
           grep -Fq "Applied: NewX: Clone" output/morphe-patch.log
           echo "Clean official Piko dev.4 + four Ibrahim feature APK verified."
