@@ -1,0 +1,311 @@
+name: Build clean official Piko dev.4 + four Ibrahim features (ARM64)
+
+on:
+  push:
+    branches:
+      - ibrahim/clean-piko-v3.14.0-dev4-four-features-arm64
+    paths:
+      - .github/workflows/build-ibrahim-x-clean-piko-dev4-arm64.yml
+      - patches/src/main/kotlin/app/crimera/patches/newx/misc/ibrahim/**
+      - patches/src/main/kotlin/app/crimera/patches/newx/misc/ibrahimbuffer/**
+      - patches/src/main/kotlin/app/crimera/patches/newx/misc/bookmarks/**
+      - extensions/newx/src/main/java/app/morphe/extension/newx/misc/Ibrahim.java
+      - extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimBufferControl.java
+      - extensions/newx/src/main/java/app/morphe/extension/newx/bookmarks/BookmarkFolders.java
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: ibrahim-clean-piko-dev4-arm64-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout official Piko v3.14.0-dev.4 plus the four focused integrations
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Setup Java 17 for Piko
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Cache Gradle
+        uses: burrunan/gradle-cache-action@v3
+
+      - name: Verify clean base and lightweight Ibrahim source
+        run: |
+          set -euo pipefail
+          test -f patches/src/main/kotlin/app/crimera/patches/newx/misc/ibrahim/IbrahimPatch.kt
+          test -f patches/src/main/kotlin/app/crimera/patches/newx/misc/ibrahimbuffer/IbrahimBufferControlPatch.kt
+          test -f extensions/newx/src/main/java/app/morphe/extension/newx/misc/Ibrahim.java
+          test -f extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimBufferControl.java
+          grep -Fq "recordVisibleVideoPost" extensions/newx/src/main/java/app/morphe/extension/newx/bookmarks/BookmarkFolders.java
+          grep -Fq 'VIDEO_HISTORY_FOLDER = "سجل الفيديوهات"' extensions/newx/src/main/java/app/morphe/extension/newx/bookmarks/BookmarkFolders.java
+          grep -Fq 'extractMediaKind(item) == 1' extensions/newx/src/main/java/app/morphe/extension/newx/bookmarks/BookmarkFolders.java
+          grep -Fq "recordVisibleVideoPost" patches/src/main/kotlin/app/crimera/patches/newx/misc/bookmarks/BookmarkFoldersPatch.kt
+          grep -Fq "attachPlayerView" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimBufferControl.java
+          grep -Fq "setTrackTypeDisabled" extensions/newx/src/main/java/app/morphe/extension/newx/misc/Ibrahim.java
+          grep -Fq "setMaxVideoSize" extensions/newx/src/main/java/app/morphe/extension/newx/misc/Ibrahim.java
+          grep -Fq "setAutoEnterEnabled" patches/src/main/kotlin/app/crimera/patches/newx/misc/ibrahim/IbrahimPatch.kt
+          grep -Fq "setAutoEnterEnabled" patches/src/main/kotlin/app/crimera/patches/newx/misc/ibrahim/IbrahimPatch.kt
+          ! grep -Eq "postDelayed|scheduleAtFixedRate|new Timer|Handler MAIN|scanTree" extensions/newx/src/main/java/app/morphe/extension/newx/misc/Ibrahim.java
+          ! grep -Eq "postDelayed|scheduleAtFixedRate|new Timer|Handler MAIN|scanTree" extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimBufferControl.java
+          ! test -e extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimWatchHistory.java
+          ! test -e extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimVideoTranslationOverlay.java
+          ! test -e extensions/newx/src/main/java/app/morphe/extension/newx/misc/IbrahimVideoMenuOption.java
+
+      - name: Download and verify official X 12.54.4 ARM64 split package
+        run: |
+          set -euo pipefail
+          RELEASE_BASE="https://github.com/wyrtensi/wystore-library/releases/download/com.twitter.android-library"
+          mkdir -p x-source
+          fetch_asset() {
+            local hash="$1" target="$2"
+            curl -fL --retry 3 --retry-all-errors --max-time 900 \
+              -A "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131 Safari/537.36" \
+              "$RELEASE_BASE/$hash.apk" -o "$target"
+            echo "$hash  $target" | sha256sum -c -
+          }
+
+          fetch_asset "6c9198b0368b85542123efc4d06f6ce9c4dfb27538a62511ed0e3851fd690d4d" "x-source/com.twitter.android.apk"
+          fetch_asset "06909e4c2dd24d29e02486b96d4f2f1fab42576ccec8ffc8125be513e0d24fea" "x-source/config.arm64_v8a.apk"
+          fetch_asset "b12e6cab416515febb08209be837cf7c049d467d2f38519568f60510fca9ecee" "x-source/config.en.apk"
+          fetch_asset "fac594304afce1465d9c02cbc929f46336c443c59b66127fd2c429d272cb32c9" "x-source/config.xxhdpi.apk"
+
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          AAPT2="$(command -v aapt2 || find "$SDK_ROOT/build-tools" -type f -name aapt2 -perm -u+x 2>/dev/null | sort -V | tail -n 1)"
+          APKSIGNER="$(command -v apksigner || find "$SDK_ROOT/build-tools" -type f -name apksigner -perm -u+x 2>/dev/null | sort -V | tail -n 1)"
+          test -n "$AAPT2" && test -n "$APKSIGNER"
+          "$AAPT2" dump badging x-source/com.twitter.android.apk | tee x-badging.txt
+          grep -Fq "package: name='com.twitter.android' versionCode='312544001' versionName='12.54.4-prod.01'" x-badging.txt
+
+          : > x-signature-checks.txt
+          while IFS= read -r split; do
+            "$APKSIGNER" verify --print-certs "$split" > /tmp/x-split-certificate.txt
+            grep -Fqi "40f3166bb567d3144bca7da466bb948b782270ea" /tmp/x-split-certificate.txt
+            printf '%s: verified original X signer\\n' "$split" >> x-signature-checks.txt
+          done < <(find x-source -maxdepth 1 -type f -name '*.apk' | sort)
+
+          python - <<'PY'
+          import json, os, zipfile
+          files = [
+              ("x-source/com.twitter.android.apk", "com.twitter.android.apk", "base"),
+              ("x-source/config.arm64_v8a.apk", "config.arm64_v8a.apk", "config.arm64_v8a"),
+              ("x-source/config.en.apk", "config.en.apk", "config.en"),
+              ("x-source/config.xxhdpi.apk", "config.xxhdpi.apk", "config.xxhdpi"),
+          ]
+          total = sum(os.path.getsize(src) for src, _, _ in files)
+          manifest = {
+              "xapk_version": 2,
+              "package_name": "com.twitter.android",
+              "name": "X",
+              "version_code": "312544001",
+              "version_name": "12.54.4-prod.01",
+              "min_sdk_version": "32",
+              "target_sdk_version": "36",
+              "split_configs": ["config.arm64_v8a", "config.en", "config.xxhdpi"],
+              "total_size": total,
+              "split_apks": [{"file": dst, "id": ident} for _, dst, ident in files],
+          }
+          out = "x-official-12.54.4-arm64.xapk"
+          with zipfile.ZipFile(out, "w", compression=zipfile.ZIP_STORED) as z:
+              for src, dst, _ in files:
+                  z.write(src, dst)
+              z.writestr("manifest.json", json.dumps(manifest, separators=(",", ":")))
+          with zipfile.ZipFile(out) as z:
+              assert z.testzip() is None
+              assert "config.arm64_v8a.apk" in z.namelist()
+              assert not any("armeabi" in n for n in z.namelist())
+          print(f"Verified official X ARM64 splits ({total} bytes).")
+          PY
+          sha256sum x-official-12.54.4-arm64.xapk | tee x-package-sha256.txt
+
+      - name: Upload verified official X source package
+        uses: actions/upload-artifact@v4
+        with:
+          name: X-12.54.4-official-source-ARM64
+          path: |
+            x-official-12.54.4-arm64.xapk
+            x-badging.txt
+            x-signature-checks.txt
+            x-package-sha256.txt
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Build official Piko dev.4 MPP and integrations
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon clean buildAndroid
+          MPP="$(find patches/build/libs -maxdepth 1 -type f -name '*.mpp' -print -quit)"
+          test -n "$MPP" && test -s "$MPP"
+          unzip -tq "$MPP"
+          sha256sum "$MPP" | tee mpp-sha256.txt
+          echo "MPP_PATH=$MPP" >> "$GITHUB_ENV"
+
+      - name: Upload official Piko dev.4 MPP
+        uses: actions/upload-artifact@v4
+        with:
+          name: Piko-v3.14.0-dev.4-plus-four-Ibrahim-features-MPP
+          path: |
+            ${{ env.MPP_PATH }}
+            mpp-sha256.txt
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Download verified Morphe Desktop CLI 2.9.0
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 \
+            "https://github.com/MorpheApp/morphe-desktop/releases/download/v2.9.0/morphe-desktop-2.9.0-all.jar" \
+            -o morphe-desktop.jar
+          echo "3da858a137836cf0c98499183320d8689a4df90c7fc62e560156ff6c9d4b54bd  morphe-desktop.jar" | sha256sum -c -
+
+      - name: Setup Java 21 for Morphe
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Prepare temporary CI signing key
+        run: |
+          set -euo pipefail
+          SIGNING_PASSWORD="$(openssl rand -hex 24)"
+          SIGNING_ALIAS="ibrahim-clean-ci"
+          keytool -genkeypair -noprompt -storetype PKCS12 \
+            -keystore ibrahim-clean.p12 -alias "$SIGNING_ALIAS" \
+            -keyalg RSA -keysize 4096 -validity 10000 \
+            -dname "CN=Ibrahim X, OU=Release, O=Ibrahim, C=EG" \
+            -storepass "$SIGNING_PASSWORD" -keypass "$SIGNING_PASSWORD"
+          chmod 600 ibrahim-clean.p12
+          echo "::add-mask::$SIGNING_PASSWORD"
+          {
+            echo "IBRAHIM_SIGNING_PASSWORD=$SIGNING_PASSWORD"
+            echo "IBRAHIM_SIGNING_ALIAS=$SIGNING_ALIAS"
+          } >> "$GITHUB_ENV"
+
+      - name: Patch official X with official Piko dev.4 and four Ibrahim features
+        run: |
+          set -euo pipefail
+          mkdir -p output
+          PATCH_ARGS=(
+            --patches "$MPP_PATH"
+            --continue-on-error
+            --result-file "output/patch-result.json"
+            --enable "Ibrahim"
+            --enable "Ibrahim: Buffer"
+            --enable "NewX: Client-side bookmark folders"
+            --enable "NewX: Clone"
+            "-OpackageName=com.twitter.android.ibrahim64.piko"
+            "-OappName=Ibrahim X"
+            --keystore ibrahim-clean.p12
+            --keystore-password "$IBRAHIM_SIGNING_PASSWORD"
+            --keystore-entry-alias "$IBRAHIM_SIGNING_ALIAS"
+            --keystore-entry-password "$IBRAHIM_SIGNING_PASSWORD"
+            --signer "Ibrahim X"
+            --out "output/ibrahim-x-clean-piko-dev4-arm64.apk"
+          )
+          java -jar morphe-desktop.jar patch "${PATCH_ARGS[@]}" \
+            x-official-12.54.4-arm64.xapk 2>&1 | tee output/morphe-patch.log
+          test -s output/ibrahim-x-clean-piko-dev4-arm64.apk
+          unzip -tq output/ibrahim-x-clean-piko-dev4-arm64.apk
+          sha256sum output/ibrahim-x-clean-piko-dev4-arm64.apk | tee output/apk-sha256.txt
+
+      - name: Preserve patch and APK diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Ibrahim-clean-Piko-dev4-preverification
+          path: |
+            output/ibrahim-x-clean-piko-dev4-arm64.apk
+            output/morphe-patch.log
+            output/patch-result.json
+            output/apk-sha256.txt
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Verify four-feature APK and clean ARM64 package
+        run: |
+          set -euo pipefail
+          APK="output/ibrahim-x-clean-piko-dev4-arm64.apk"
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          AAPT2="$(command -v aapt2 || find "$SDK_ROOT/build-tools" -type f -name aapt2 -perm -u+x 2>/dev/null | sort -V | tail -n 1)"
+          APKSIGNER="$(command -v apksigner || find "$SDK_ROOT/build-tools" -type f -name apksigner -perm -u+x 2>/dev/null | sort -V | tail -n 1)"
+          test -n "$AAPT2" && test -n "$APKSIGNER"
+          "$APKSIGNER" verify --verbose "$APK"
+          "$AAPT2" dump badging "$APK" | tee output/patched-badging.txt
+          PACKAGE="$("$AAPT2" dump packagename "$APK")"
+          test "$PACKAGE" = "com.twitter.android.ibrahim64.piko"
+          grep -F "application-label:'Ibrahim X'" output/patched-badging.txt
+          "$AAPT2" dump xmltree --file AndroidManifest.xml "$APK" > output/manifest-dump.txt
+          grep -Fq "supportsPictureInPicture(0x010104f7)=true" output/manifest-dump.txt
+
+          python - <<'PY'
+          import zipfile
+          apk = "output/ibrahim-x-clean-piko-dev4-arm64.apk"
+          with zipfile.ZipFile(apk) as z:
+              names = z.namelist()
+              dex = b"".join(z.read(n) for n in names if n.startswith("classes") and n.endswith(".dex"))
+              for marker in (
+                  b"Ibrahim",
+                  b"nativeBackgroundMinimumDurationSeconds",
+                  b"setTrackTypeDisabled",
+                  b"setMaxVideoSize",
+                  b"setAutoEnterEnabled",
+                  b"IbrahimBufferControl",
+                  b"shouldThrottle",
+                  b"beforeShouldStartPlayback",
+                  b"attachPlayerView",
+                  b"seekTo",
+                  b"recordVisibleVideoPost",
+                  b"سجل الفيديوهات".decode("utf-8").encode("utf-8"),
+                  b"BookmarkFolders",
+              ):
+                  assert marker in dex, "Missing feature marker: " + marker.decode("utf-8", "replace")
+              for obsolete in (
+                  b"IbrahimWatchHistory",
+                  b"IbrahimVideoTranslationOverlay",
+                  b"IbrahimVideoMenuOption",
+                  b"stop_next_video_prefetch",
+                  b"patchVideoTranslationCache",
+              ):
+                  assert obsolete not in dex, "Obsolete Ibrahim experiment still present: " + obsolete.decode()
+              assert any("lib/arm64-v8a/" in name for name in names), "ARM64 libraries missing"
+              assert not any("lib/armeabi-v7a/" in name for name in names), "Unexpected ARM32 library"
+              print("Verified official Piko + four Ibrahim features, ARM64 only.")
+          PY
+
+          grep -Fq "Applied: Ibrahim" output/morphe-patch.log
+          grep -Fq "Applied: Ibrahim: Buffer" output/morphe-patch.log
+          grep -Fq "Applied: NewX: Client-side bookmark folders" output/morphe-patch.log
+          grep -Fq "Applied: NewX: Clone" output/morphe-patch.log
+          echo "Clean official Piko dev.4 + four Ibrahim feature APK verified."
+
+      - name: Upload final Ibrahim X ARM64 APK and evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: Ibrahim-X-clean-Piko-v3.14.0-dev4-ARM64
+          path: |
+            output/ibrahim-x-clean-piko-dev4-arm64.apk
+            output/apk-sha256.txt
+            output/morphe-patch.log
+            output/patched-badging.txt
+            output/manifest-dump.txt
+            output/patch-result.json
+            x-badging.txt
+            x-signature-checks.txt
+            x-package-sha256.txt
+            mpp-sha256.txt
+          if-no-files-found: error
+          retention-days: 14
