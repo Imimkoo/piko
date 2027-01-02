@@ -403,9 +403,10 @@ val newXBookmarkFoldersPatch =
             // Each feed post gets this native inline-action presenter while X composes
             // its row. Reuse that lifecycle event to save actual video posts to Piko.
             // No PlayerView listener, feed traversal, timer, or network request is needed.
+            val mutablePresenterClass = mutableClassDefBy(presenterDescriptor)
             val presenterConstructor = requireExactlyOne(
                 "NewX inline action presenter constructor with post and navigator in $presenterDescriptor",
-                presenterClass.methods.filter { method ->
+                mutablePresenterClass.methods.filter { method ->
                     method.name == "<init>" &&
                         postModels.contextualPostDescriptor in method.parameterDescriptors() &&
                         navigatorInterface in method.parameterDescriptors()
@@ -419,12 +420,13 @@ val newXBookmarkFoldersPatch =
                 },
             )
             val postParameterRegister = presenterConstructor.parameterRegister(postParameterIndex)
-            val presenterSuperClass = presenterClass.superclass
+            val presenterSuperClass = mutablePresenterClass.superclass
                 ?: throw PatchException("NewX inline action presenter has no superclass: $presenterDescriptor")
+            val constructorInstructions = presenterConstructor.instructions.toList()
             val superConstructorIndex = requireExactlyOne(
                 "NewX inline action presenter super constructor in $presenterConstructor",
-                presenterConstructor.instructions.indices.filter { index ->
-                    val instruction = presenterConstructor.instructions[index]
+                constructorInstructions.indices.filter { index ->
+                    val instruction = constructorInstructions[index]
                     if (instruction.opcode !in DIRECT_INVOKES) return@filter false
                     val reference = instruction.getReference<MethodReference>()
                         ?: return@filter false
